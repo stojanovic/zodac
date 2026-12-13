@@ -1,0 +1,27 @@
+{
+  "name": "zodac-workspace",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "check:words": "node scripts/word-blocklist.mjs",
+    "decision": "node scripts/decision-log.mjs",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lean:build": "cd lean && lake build",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "typecheck": "pnpm -r --if-present typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "packageManager": "pnpm@10.33.2"
+}

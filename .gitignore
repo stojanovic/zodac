@@ -1,0 +1,9 @@
+.pnpm-store/
+node_modules/
+dist/
+coverage/
+lean/.lake/
+# Session state for the status line and the decision ticker
+tmp/
+# /feature-prep briefs are working notes, not part of the record
+roadmap/prep/

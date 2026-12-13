@@ -1,0 +1,41 @@
+{
+  "permissions": {
+    "allow": ["Workflow"],
+    "deny": ["Bash(npx:*)", "Bash(git checkout:*)", "Bash(git stash:*)", "Bash(git commit:*)", "Bash(git pull:*)", "Bash(git push:*)"]
+  },
+  "env": {
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "true",
+    "DISABLE_AUTOUPDATER": "1"
+  },
+  "idleCompaction": false,
+  "plansDirectory": "roadmap",
+  "spinnerTipsEnabled": false,
+  "statusLine": {
+    "type": "command",
+    "command": "bash \"${CLAUDE_PROJECT_DIR:-$PROJECT_DIR}/.claude/statusline.sh\""
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/claude-bash-regulator/bin/regulate.mjs\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/lint-changed.mjs\""
+          }
+        ]
+      }
+    ]
+  }
+}

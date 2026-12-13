@@ -1,0 +1,63 @@
+# Contributing
+
+These rules apply to people and agents alike. The tooling in `.claude/` assumes them.
+
+## How to work
+
+- **Think before coding.** State your assumptions, list the interpretations, push back when something simpler exists, and stop to ask when something is unclear.
+- **Simplicity first.** Write the minimum code that solves the problem. No speculative features, abstractions or configurability.
+- **Surgical changes.** Every changed line traces back to the request. Remove only the orphans your own change created.
+- **Goal-driven.** Turn a task into a check you can verify, a failing test first, and loop until it passes.
+- **At most 3 attempts per task.** After 3 failures, stop and write down what you tried, the exact errors, and why you think it failed.
+
+## Code
+
+- **At most 3 function parameters.** Use one typed object parameter instead. oxlint warns at 4.
+- **Comments: none by default.** Write only the non-obvious why. Never mention roadmap steps, waves, PR numbers or tickets: plans go stale, and the commit message holds the history.
+- **Banned words.** `scripts/word-blocklist.mjs` lists vague filler and words that read as machine-written, each with the replacement to use. `pnpm check:words` runs it. It has no inline ignore. To add a word, add a `RULES` entry and fix the existing violations in the same change.
+- **Tests live in `tests/` beside the code they cover**, named `<source stem>.test.ts`, so `make step-test` can find them from the source file. Use `test()`, not `it()`.
+- **Lean:** a `sorry` is never a finished state. `make step-check` fails on one in the files you touched.
+
+## Layout
+
+| Path | What it holds |
+| --- | --- |
+| `packages/*` | TypeScript packages, one pnpm workspace each. Each has its own `tsconfig.json` and a `typecheck` script. |
+| `lean/` | The Lake project. The toolchain is pinned in `lean/lean-toolchain` and in `devtools/docker/Dockerfile`; they move together. |
+| `scripts/` | Repo tooling: the decision log and the word blocklist. |
+| `.claude/` | Agent tooling: hooks, agents, commands, and the guides they follow. |
+| `roadmap/` | Feature briefs, agent plans, their workflow scripts, and the decision log. |
+| `devtools/` | The dev container. |
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `pnpm test` | Every vitest project: each package plus the repo tooling. |
+| `pnpm lint` | oxlint from the root. A package's own `oxlint.config.mts` applies inside that package. |
+| `pnpm typecheck` | `tsc --noEmit` in every package that has a `typecheck` script. |
+| `pnpm format` / `pnpm format:check` | oxfmt over JS and TS. |
+| `pnpm lean:build` | `lake build` in `lean/`. |
+| `pnpm check:words` | The banned-words list. |
+| `pnpm decision verify` | Fails if a committed row of `roadmap/decision-log.csv` was edited or removed. |
+| `make step-test FILES="..."` | The tests that cover exactly those files: vitest for JS/TS, `lake build <Module>` for Lean. |
+| `make step-check FILES="..."` | Format, lint, type-check, Lean build with the `sorry` check, and banned words, for exactly those files. |
+
+## Lint policy
+
+1. **`error` is enforced now; `warn` is a ratchet.** A rule existing code violates starts as `warn` with a comment saying why. New code adds no warnings. Promote the rule to `error` once its count reaches zero.
+2. **Baselines only shrink.** When a structural rule arrives with existing violators, list them in a JSON baseline passed as a rule option (`{ baseline: [...] }`), with the comment "Remove an entry once it follows the rules; never add one."
+3. **An escape hatch names the rule and the reason.** A disable comment without a reason is not accepted.
+4. **Every custom rule message names the fix**, not only the problem. Custom rules live in `oxlint-plugin/repo.mjs` and encode this repo's architecture and its incidents, not style.
+5. **Every rule is listed explicitly**, with `correctness` off, so an oxlint upgrade changes nothing until a rule is added.
+6. **Tightening a rule CI enforces is a decision**, classed under `.claude/DECISION-CLASS.md`: it can fail code outside the change.
+
+This lint setup is for the repo's own code. The lint plugin Zodac ships for `.theorem.ts` files is a product package with its own rules.
+
+## Decisions
+
+Every decision gets a class from `.claude/DECISION-CLASS.md`, by what it costs to put right if it turns out wrong. Decisions above Undo go into `roadmap/decision-log.csv` through `pnpm decision add`, the only writer of that file.
+
+## Staging and publishing
+
+Agents never `git add`, `git commit`, push or publish. Staging, commits and releases are the developer's.
