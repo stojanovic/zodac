@@ -1,12 +1,13 @@
 import { defineConfig } from 'vitest/config'
 
-// One runner for the whole repo: each package under packages/ is its own project,
-// and the repo tooling (the Bash regulator, the decision log, the word blocklist)
-// is one more.
+// One runner for the whole repo: each package under packages/ and examples/ is its
+// own project, and the repo tooling (the Bash regulator, the decision log, the word
+// blocklist) is one more.
 export default defineConfig({
   test: {
     projects: [
       'packages/*',
+      'examples/*',
       {
         test: {
           name: 'tooling',

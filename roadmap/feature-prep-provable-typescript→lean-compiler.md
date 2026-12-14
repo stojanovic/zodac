@@ -42,7 +42,7 @@ Zodac is generic, and nothing specific to an adopter lives in it. Vacation Track
 | Zodac, open source | The subset and lint plugin, the frontend, `eval`, the elaborator, the statement checker, the gate, the lock file, the codec, the DRT and replay harnesses, and the golden example. |
 | Vacation Tracker, private | Its real balance rules as theorem files, its days and hours converter, recorded production cases, its properties and its policy decisions. |
 
-The golden example is a capped balance over a list of events. It ships with an old-style implementation to replay against. Test details from Vacation Tracker shape it, so it carries the same hard cases without carrying the product's rules.
+The golden example is an approval policy for buying AI API tokens, the kind of rule a software factory needs around its agents' spending. Purchases within a month are auto-approved while the month's committed spend stays at or under $250, escalated to a person up to $1,000, and rejected beyond that. Amounts are held in cents. It ships with an old-style implementation, written with floating-point dollars the way such code usually is, to replay against. It is invented, so it carries hard cases (thresholds, ties, float rounding) without carrying any adopter's rules.
 
 v1 covers all six phases. Phases 1 to 5 build Zodac against the golden example. Phase 6 is the first adoption, which tests whether Zodac is usable on real code.
 
@@ -258,8 +258,8 @@ The work starts with a tracer bullet that exercises the whole trust chain on a t
 
 | Phase | Scope | Exit gate |
 | --- | --- | --- |
-| 1. Tracer bullet | Integers, records, `const`, `if`, and one fold over a list of events. Frontend, statement checker, `eval`, elaborator, shared codec, both DRT loops. The .theorem.ts convention and its first lint rules. Recorded inputs and outputs from the golden example's old-style implementation. | Conservation and exact clipping proven for the generated Lean definition of the golden example's balance rule. The original TypeScript agrees on the recorded and generated cases. All six acceptance checks pass. Equivalence theorems prove automatically for every function in the sample. |
-| 2. Data modelling | Discriminated unions, exhaustive `switch`, `T \| null`, `Result`. | A sample with realistic domain types compiles, and its equivalence theorems still prove automatically. A brand with a checked constructor becomes a Lean subtype. A brand without one is erased to its base type. |
+| 1. Tracer bullet | Integers, records, `const`, `if`, and one fold over a list of purchase requests. Frontend, statement checker, `eval`, elaborator, shared codec, both DRT loops. The .theorem.ts convention and its first lint rules. Recorded inputs and outputs from the golden example's old-style implementation. | Conservation and exact tiers proven for the generated Lean definition of the golden example's approval rule. The original TypeScript agrees on the recorded and generated cases. All six acceptance checks pass. Equivalence theorems prove automatically for every function in the sample. |
+| 2. Data modelling | Discriminated unions, exhaustive `switch`, `T \| null`, `Result`. Boolean values (`true`, `false`, `&&`, `\|\|`, `!`, comparisons as values), which phase 1 leaves out. Division and modulo, through `Result` or a checked non-zero operand. | A sample with realistic domain types compiles, and its equivalence theorems still prove automatically. Boolean operators short-circuit in `eval` as they do in JavaScript, and division truncates toward zero. A brand with a checked constructor becomes a Lean subtype. A brand without one is erased to its base type. |
 | 3. Collections | Immutable arrays and their combinators, the ordered map, `for…of`. | Standard-library lemmas proven for every combinator in the subset. |
 | 4. Recursion and modules | Structural recursion, imports across files, generics, higher-order functions. | Every function in a must-prove module has its translation proven. Elsewhere the share is reported, with a recorded reason for each unproven function. If it is low, the subset is narrowed. |
 | 5. Developer loop | Subset diagnostics in the editor, verdict report, DRT and proofs in CI. Random testing of stated properties. Mutation testing. Property governance: read-back, freeze, guard and gate. | A code change that breaks a theorem or leaves the subset fails CI with a readable message. Mutation score is reported per module. |
@@ -269,15 +269,15 @@ Phase 1 is the cheapest test of the riskiest idea: that equivalence theorems can
 
 ### Phase 1 acceptance checks
 
-Phase 1 uses the golden example's balance rule over a list of events, and passes only when six deliberate changes give the expected results.
+Phase 1 uses the golden example's approval rule over a month's purchase requests, and passes only when six deliberate changes give the expected results.
 
 | Deliberate change | Expected result |
 | --- | --- |
 | Subtraction changed to addition in the frontend | Node and Lean disagree on a saved nonzero example. |
 | The same change made in the TypeScript business logic | Node and Lean still agree. An independently stated business property fails with a counterexample. |
-| Another function's AST substituted into the equivalence theorem, or a hypothesis such as `used = 0` added to it | Lean accepts both proofs and Node comparisons pass. The statement checker rejects both. |
-| A wrong cap policy that still balances: start at 90, credit 20, cap 100, return 90 with 20 clipped | Conservation still holds. The clipping rule fails on that saved example. |
-| The port changes half-day rounding or the order of same-time events | Replay against the current calculator disagrees. The policy owner approves only intentional differences. |
+| Another function's AST substituted into the equivalence theorem, or a hypothesis such as `amount = 0` added to it | Lean accepts both proofs and Node comparisons pass. The statement checker rejects both. |
+| A wrong tier policy that still balances: $200 committed, a $40 request, escalated instead of approved | Conservation still holds. The exact-tiers rule fails on that saved example. |
+| The port rounds amounts differently from the old implementation, or orders same-time requests differently | Replay against the old-style implementation disagrees. The policy owner approves only intentional differences. |
 | A behavior-preserving refactor, such as extracting a helper | Translation proofs regenerate, and the existing business properties still prove. |
 
 The checks show which mechanism catches a bad translation, a product bug, a weak theorem statement, a wrong policy and an accidental change from production behaviour, and what a harmless refactor costs. Passing them at a cost the team will pay is the go/no-go for widening the subset.
@@ -292,19 +292,21 @@ If the automatic-proof gate fails, the fallback is still useful: translation tes
 
 ### First properties
 
-The golden example carries these properties, modelled on a leave-balance calculation. Vacation Tracker states its own versions in its own repository. Conservation and exact clipping are the phase 1 theorems; the other three follow as the subset widens. Each statement is rewritten precisely before any proof starts.
+The golden example carries these properties. An adopter states its own versions of such properties in its own repository. Conservation and exact tiers are the phase 1 theorems; the other three follow as the subset widens. Each statement is rewritten precisely before any proof starts.
+
+Each request is decided whole. A month's committed spend is what was approved plus what was escalated, since an escalated request may still be bought; rejected amounts commit nothing.
 
 | Property | Precise statement | Product decision it forces |
 | --- | --- | --- |
-| Conservation | The balance equals credits posted minus leave deducted, with clipped and expired credits counted as their own terms. | How clipping at a cap and expiry of carried-over time are recorded. |
-| Exact deduction | A successful approval that has not been applied before lowers the balance by exactly its amount. | What makes an approval count as already applied. |
-| Order independence | Permuting the input rows does not change the result, because events are processed by effective time with a defined tie-breaker. | The tie-breaker for two events with the same effective time. |
-| Limits respected | After every event, the balance is within the configured negative limit and cap. | The point at which a cap applies: when an accrual posts, or later. |
-| Exact clipping | An accrual is clipped by exactly the amount that would take the balance past the cap, and by nothing otherwise. | Uses the cap timing decided for limits. |
+| Conservation | The amounts requested in a month equal the approved total plus the escalated total plus the rejected total. | Whether a request is decided whole or split across tiers. |
+| Exact tiers | A request is approved when committed spend plus its amount is at most the auto-approve limit, escalated when that sum is above it and at most the hard limit, and rejected otherwise. | Whether escalated requests count toward committed spend. |
+| No double counting | A request whose id was already decided this month changes no total. | What makes two requests the same request. |
+| Order | Requests are decided in order of request time, with the request id breaking ties, so permuting the input rows does not change any decision. | The tie-breaker for two requests with the same time. |
+| Limits respected | After every request, committed spend is at most the hard limit, and the approved total is at most the auto-approve limit. | Holds only when the month starts at or under the limits; the input domain says so. |
 
-The plain versions of these properties are false under ordinary policies. Start at a balance of 90 units with a cap of 100. Accruing 20 and then using 20 leaves 80; using 20 and then accruing 20 leaves 90. Both are correct if the cap applies when an accrual posts.
+Order matters by design. With $200 committed and two $40 requests, the first is approved ($240) and the second escalated ($280); swapping them swaps which one is approved. So the policy fixes a processing order instead of claiming the result does not depend on one.
 
-Conservation alone admits a wrong policy that still balances. Start at 90, credit 20, cap at 100. An implementation that returns 90 and reports 20 clipped satisfies 90 = 90 + 20 − 20. The correct result is 100 with 10 clipped. So clipping gets its own rule, derived from the policy, and this example is kept as a saved test.
+Conservation alone admits a wrong policy that still balances. With $200 committed, a $40 request that is escalated instead of approved leaves every total summing correctly, yet $240 is within the $250 limit. So the tiers get their own rule, derived from the policy, and this example is kept as a saved test.
 
 The policy owner approves concrete examples like this one alongside each theorem statement. The golden example fixes one answer for each decision. An adopter settles its own before writing the matching theorem.
 
@@ -387,7 +389,7 @@ The risk that decides the project is whether equivalence theorems can be proven 
 
 | Risk | Why it matters | Containment |
 | --- | --- | --- |
-| Automatic equivalence proofs fail on recursion and folds | Without them, generated definitions are only tested, which is where Thales already is. | Phase 1 tests a fold over a list of events first. Restrict recursion to shapes with a generated induction. A hand-written proof is the escape hatch for a hard function. The verdict ladder keeps failures non-blocking. |
+| Automatic equivalence proofs fail on recursion and folds | Without them, generated definitions are only tested, which is where Thales already is. | Phase 1 tests a fold over a list of purchase requests first. Restrict recursion to shapes with a generated induction. A hand-written proof is the escape hatch for a hard function. The verdict ladder keeps failures non-blocking. |
 | `eval` differs from V8 where DRT does not look | Theorems would be about the wrong semantics. | Type-directed program generators, a small standard library, and the matching slice of test262. Track what the generators actually produce. |
 | The subset is too strict for real business logic | Nobody ports code into it. | Phase 6 ports a real module. Widen the subset on demand, not by guesswork. |
 | Proof churn | Code changes break theorems. Cedar's proofs ran about 3.4 lines per line of model. | State theorems about stable invariants. Use AI provers for repair. Keep failed proofs visible, not blocking. |
@@ -432,7 +434,7 @@ The factory's [README](https://github.com/simalexan/neurosymbolic-ai-software-fa
 
 [Strata](https://github.com/strata-org/strata) could prove the integer-arithmetic properties with no proof written, and return counterexamples for mutants. It would also add three dependencies, a hand-written translation from TypeScript to Laurel with no proof behind it, and trust in the solvers instead of Lean's kernel. It is weak on inductive properties such as order independence.
 
-The default is Lean only. A spike is optional, and runs only if phase 1 shows that arithmetic proofs in Lean are costly: write the phase 1 balance rule in Laurel by hand. Strata earns a place only if it proves conservation and exact clipping unaided, and finds counterexamples that random testing misses.
+The default is Lean only. A spike is optional, and runs only if phase 1 shows that arithmetic proofs in Lean are costly: write the phase 1 approval rule in Laurel by hand. Strata earns a place only if it proves conservation and exact tiers unaided, and finds counterexamples that random testing misses.
 
 Strata's README, architecture document and parts of its Lean-export and verification-mode documents were read at commit a857195. It was not built or run.
 
@@ -441,7 +443,6 @@ Strata's README, architecture document and parts of its Lean-export and verifica
 These belong to the first adopter and live in its own repository. None of them blocks Zodac's phases 1 to 5.
 
 - [ ] Document the rounding and half-day rules of today's calculator, and where they apply when values become scaled integers.
-- [ ] Provide the test details that shape Zodac's golden example.
 - [ ] Settle the policy decisions its properties force: the tie-breaker for same-time events, when a cap applies, how clipped and expired credits are recorded, and what counts as already applied.
 - [ ] Build the converter for days × 10,000 and hours × 100.
 - [ ] Record production inputs and outputs for replay.

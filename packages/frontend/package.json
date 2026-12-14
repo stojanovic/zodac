@@ -1,0 +1,16 @@
+{
+  "name": "@zodac/frontend",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Checks the TypeScript subset and emits the AST JSON the Lean side reads.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "typescript": "6.0.3"
+  }
+}

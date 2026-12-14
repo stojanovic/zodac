@@ -1,1 +1,45 @@
 name = "zodac"
+defaultTargets = ["Semantics", "Ast", "Translate", "StatementCheck", "CheckFixtures", "Golden", "translate", "check-statements"]
+
+# Every library builds all of its modules through `globs`, so test modules run in
+# `lake build` without a root module importing them into everything downstream.
+# Each root module imports only the library's public modules.
+
+# The meaning of the subset: values, the AST, eval, and the translation tactic. Trusted.
+[[lean_lib]]
+name = "Semantics"
+globs = ["Semantics.*"]
+
+# Reads the frontend's AST JSON.
+[[lean_lib]]
+name = "Ast"
+globs = ["Ast.*"]
+
+# Renders generated Lean from the AST JSON. Untrusted: its output is checked.
+[[lean_lib]]
+name = "Translate"
+globs = ["Translate.*"]
+
+# Confirms each equivalence theorem is the exact expected statement.
+[[lean_lib]]
+name = "StatementCheck"
+globs = ["StatementCheck.*"]
+
+# Deliberately wrong theorems the statement checker must reject.
+[[lean_lib]]
+name = "CheckFixtures"
+globs = ["CheckFixtures.*"]
+
+# The golden example: generated definitions, equivalence theorems, business properties.
+[[lean_lib]]
+name = "Golden"
+globs = ["Golden.*"]
+
+[[lean_exe]]
+name = "translate"
+root = "Translate.Main"
+
+[[lean_exe]]
+name = "check-statements"
+root = "StatementCheck.Main"
+supportInterpreter = true

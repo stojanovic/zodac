@@ -1,0 +1,16 @@
+{
+  "name": "@zodac/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The command people run: compile theorem files to Lean and verify the translation.",
+  "bin": {
+    "zodac": "./src/main.ts"
+  },
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zodac/frontend": "workspace:*"
+  }
+}

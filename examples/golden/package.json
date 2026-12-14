@@ -1,0 +1,10 @@
+{
+  "name": "@zodac/golden-example",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The golden example: an approval policy for buying AI API tokens.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}
