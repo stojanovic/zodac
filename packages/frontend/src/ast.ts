@@ -14,7 +14,7 @@ export type AstFunction = {
 }
 
 export type AstModule = {
-  readonly version: 1
+  readonly version: 2
   readonly source: string
   readonly types: readonly AstTypeDecl[]
   readonly functions: readonly AstFunction[]
@@ -30,9 +30,10 @@ export type AstExpr =
   | { readonly kind: 'bin'; readonly op: BinOp; readonly left: AstExpr; readonly right: AstExpr }
   | { readonly kind: 'cmp'; readonly op: CmpOp; readonly left: AstExpr; readonly right: AstExpr }
   | { readonly kind: 'if'; readonly cond: AstExpr; readonly then: AstExpr; readonly else: AstExpr }
-  | { readonly kind: 'let'; readonly name: string; readonly value: AstExpr; readonly body: AstExpr }
+  | { readonly kind: 'let'; readonly name: string; readonly type: AstType; readonly value: AstExpr; readonly body: AstExpr }
   | {
       readonly kind: 'record'
+      readonly type: string
       readonly fields: readonly { readonly name: string; readonly value: AstExpr }[]
     }
   | { readonly kind: 'field'; readonly record: AstExpr; readonly name: string }

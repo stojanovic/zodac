@@ -1,0 +1,7453 @@
+{
+  "note": "Generated with seed 20261214 from examples/golden/replay/legacy.ts; amounts in dollars.",
+  "cases": [
+    {
+      "id": "c001",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 53.11
+        },
+        {
+          "id": 2,
+          "amount": 14.19
+        },
+        {
+          "id": 3,
+          "amount": 55.13
+        },
+        {
+          "id": 4,
+          "amount": 47.95
+        },
+        {
+          "id": 5,
+          "amount": 56.67
+        },
+        {
+          "id": 6,
+          "amount": 474.57
+        },
+        {
+          "id": 7,
+          "amount": 36.03
+        },
+        {
+          "id": 8,
+          "amount": 37.26
+        }
+      ],
+      "output": {
+        "approved": 227.05,
+        "escalated": 547.86,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c002",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 169.14,
+        "escalated": 17.48,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 200.5
+        },
+        {
+          "id": 2,
+          "amount": 398.94
+        },
+        {
+          "id": 3,
+          "amount": 56.9
+        },
+        {
+          "id": 4,
+          "amount": 41.27
+        },
+        {
+          "id": 5,
+          "amount": 4.54
+        },
+        {
+          "id": 6,
+          "amount": 39.55
+        },
+        {
+          "id": 7,
+          "amount": 13.43
+        }
+      ],
+      "output": {
+        "approved": 169.14,
+        "escalated": 772.6099999999998,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c003",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 54.36
+        },
+        {
+          "id": 2,
+          "amount": 349.71
+        }
+      ],
+      "output": {
+        "approved": 54.36,
+        "escalated": 349.71,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c004",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 293.62
+        },
+        {
+          "id": 2,
+          "amount": 56.53
+        },
+        {
+          "id": 3,
+          "amount": 177
+        },
+        {
+          "id": 4,
+          "amount": 37.06
+        },
+        {
+          "id": 5,
+          "amount": 43.44
+        },
+        {
+          "id": 6,
+          "amount": 46.43
+        }
+      ],
+      "output": {
+        "approved": 0,
+        "escalated": 654.08,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c005",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 425.2
+        },
+        {
+          "id": 2,
+          "amount": 156.97
+        },
+        {
+          "id": 3,
+          "amount": 3.84
+        },
+        {
+          "id": 4,
+          "amount": 30.9
+        }
+      ],
+      "output": {
+        "approved": 0,
+        "escalated": 616.91,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c006",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 30.69
+        },
+        {
+          "id": 2,
+          "amount": 20.93
+        },
+        {
+          "id": 3,
+          "amount": 50.82
+        },
+        {
+          "id": 4,
+          "amount": 56.48
+        },
+        {
+          "id": 5,
+          "amount": 40.76
+        },
+        {
+          "id": 6,
+          "amount": 449.55
+        },
+        {
+          "id": 7,
+          "amount": 21.55
+        }
+      ],
+      "output": {
+        "approved": 199.67999999999998,
+        "escalated": 471.1,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c007",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 84.97,
+        "escalated": 74.52,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 455.86
+        }
+      ],
+      "output": {
+        "approved": 84.97,
+        "escalated": 530.38,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c008",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 58.83
+        }
+      ],
+      "output": {
+        "approved": 58.83,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c009",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 119.06,
+        "escalated": 77.34,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 48.27
+        },
+        {
+          "id": 2,
+          "amount": 487.67
+        },
+        {
+          "id": 3,
+          "amount": 27.56
+        },
+        {
+          "id": 4,
+          "amount": 39.62
+        },
+        {
+          "id": 5,
+          "amount": 33.2
+        },
+        {
+          "id": 6,
+          "amount": 1.76
+        },
+        {
+          "id": 7,
+          "amount": 15.82
+        }
+      ],
+      "output": {
+        "approved": 167.33,
+        "escalated": 682.97,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c010",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 44.11
+        },
+        {
+          "id": 2,
+          "amount": 4.25
+        },
+        {
+          "id": 3,
+          "amount": 31.87
+        },
+        {
+          "id": 4,
+          "amount": 3.9
+        },
+        {
+          "id": 5,
+          "amount": 43.89
+        },
+        {
+          "id": 6,
+          "amount": 6.43
+        },
+        {
+          "id": 7,
+          "amount": 58.34
+        },
+        {
+          "id": 8,
+          "amount": 45.3
+        }
+      ],
+      "output": {
+        "approved": 238.09000000000003,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c011",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 25.66,
+        "escalated": 1.82,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 33.12
+        },
+        {
+          "id": 2,
+          "amount": 51.33
+        },
+        {
+          "id": 3,
+          "amount": 192.29
+        }
+      ],
+      "output": {
+        "approved": 110.11,
+        "escalated": 194.10999999999999,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c012",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 60.43,
+        "escalated": 50.7,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 55.21
+        },
+        {
+          "id": 2,
+          "amount": 55.89
+        },
+        {
+          "id": 3,
+          "amount": 21.51
+        },
+        {
+          "id": 4,
+          "amount": 11.84
+        },
+        {
+          "id": 5,
+          "amount": 38.68
+        },
+        {
+          "id": 6,
+          "amount": 11.1
+        },
+        {
+          "id": 7,
+          "amount": 31.55
+        }
+      ],
+      "output": {
+        "approved": 193.04,
+        "escalated": 143.87,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c013",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 26.6
+        },
+        {
+          "id": 2,
+          "amount": 220.71
+        }
+      ],
+      "output": {
+        "approved": 247.31,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c014",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 17.16
+        },
+        {
+          "id": 2,
+          "amount": 13.18
+        },
+        {
+          "id": 3,
+          "amount": 32.35
+        },
+        {
+          "id": 4,
+          "amount": 24.69
+        },
+        {
+          "id": 5,
+          "amount": 170.93
+        },
+        {
+          "id": 6,
+          "amount": 10.25
+        },
+        {
+          "id": 7,
+          "amount": 49.45
+        },
+        {
+          "id": 8,
+          "amount": 55.55
+        }
+      ],
+      "output": {
+        "approved": 87.38,
+        "escalated": 286.18,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c015",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 105.6,
+        "escalated": 72.48,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 164.35
+        },
+        {
+          "id": 2,
+          "amount": 50.61
+        },
+        {
+          "id": 3,
+          "amount": 7.76
+        },
+        {
+          "id": 4,
+          "amount": 4.94
+        },
+        {
+          "id": 5,
+          "amount": 16.88
+        },
+        {
+          "id": 6,
+          "amount": 481.32
+        },
+        {
+          "id": 7,
+          "amount": 12.58
+        }
+      ],
+      "output": {
+        "approved": 105.6,
+        "escalated": 810.92,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c016",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 41.97
+        },
+        {
+          "id": 2,
+          "amount": 10.44
+        },
+        {
+          "id": 3,
+          "amount": 55.76
+        }
+      ],
+      "output": {
+        "approved": 108.16999999999999,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c017",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 50.05,
+        "escalated": 53.12,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 52.62
+        },
+        {
+          "id": 2,
+          "amount": 122.62
+        },
+        {
+          "id": 3,
+          "amount": 57.8
+        },
+        {
+          "id": 4,
+          "amount": 39.39
+        },
+        {
+          "id": 5,
+          "amount": 16
+        },
+        {
+          "id": 6,
+          "amount": 329.58
+        },
+        {
+          "id": 7,
+          "amount": 24.94
+        }
+      ],
+      "output": {
+        "approved": 102.66999999999999,
+        "escalated": 643.45,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c018",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 0.66
+        },
+        {
+          "id": 2,
+          "amount": 393.97
+        },
+        {
+          "id": 3,
+          "amount": 5.36
+        }
+      ],
+      "output": {
+        "approved": 0.66,
+        "escalated": 399.33000000000004,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c019",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 34.27
+        }
+      ],
+      "output": {
+        "approved": 34.27,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c020",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 30.26
+        },
+        {
+          "id": 2,
+          "amount": 457.13
+        },
+        {
+          "id": 3,
+          "amount": 49.56
+        }
+      ],
+      "output": {
+        "approved": 30.26,
+        "escalated": 506.69,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c021",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 181,
+        "escalated": 74.15,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 42.53
+        },
+        {
+          "id": 2,
+          "amount": 51.37
+        },
+        {
+          "id": 3,
+          "amount": 142.84
+        }
+      ],
+      "output": {
+        "approved": 181,
+        "escalated": 310.89,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c022",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 108.72,
+        "escalated": 3.47,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 34.85
+        },
+        {
+          "id": 2,
+          "amount": 484.56
+        }
+      ],
+      "output": {
+        "approved": 143.57,
+        "escalated": 488.03000000000003,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c023",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 91.07
+        },
+        {
+          "id": 2,
+          "amount": 53.47
+        }
+      ],
+      "output": {
+        "approved": 144.54,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c024",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 37.35,
+        "escalated": 82.44,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 186.57
+        },
+        {
+          "id": 2,
+          "amount": 158.25
+        }
+      ],
+      "output": {
+        "approved": 37.35,
+        "escalated": 427.26,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c025",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 3.71
+        },
+        {
+          "id": 2,
+          "amount": 35.79
+        },
+        {
+          "id": 3,
+          "amount": 74.18
+        },
+        {
+          "id": 4,
+          "amount": 16.31
+        },
+        {
+          "id": 5,
+          "amount": 50.96
+        },
+        {
+          "id": 6,
+          "amount": 14.36
+        }
+      ],
+      "output": {
+        "approved": 195.31,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c026",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 26.15,
+        "escalated": 59.44,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 237.46
+        }
+      ],
+      "output": {
+        "approved": 26.15,
+        "escalated": 296.9,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c027",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 28.83
+        },
+        {
+          "id": 2,
+          "amount": 87.99
+        },
+        {
+          "id": 3,
+          "amount": 56.99
+        },
+        {
+          "id": 4,
+          "amount": 6.21
+        },
+        {
+          "id": 5,
+          "amount": 13.18
+        }
+      ],
+      "output": {
+        "approved": 193.20000000000002,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c028",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 3.23
+        },
+        {
+          "id": 2,
+          "amount": 302.81
+        }
+      ],
+      "output": {
+        "approved": 3.23,
+        "escalated": 302.81,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c029",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 18.59
+        },
+        {
+          "id": 2,
+          "amount": 35.92
+        }
+      ],
+      "output": {
+        "approved": 54.510000000000005,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c030",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 70.58,
+        "escalated": 48.6,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 20.04
+        },
+        {
+          "id": 2,
+          "amount": 197.9
+        },
+        {
+          "id": 3,
+          "amount": 41.44
+        },
+        {
+          "id": 4,
+          "amount": 210.55
+        }
+      ],
+      "output": {
+        "approved": 90.62,
+        "escalated": 498.49,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c031",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 31.97
+        },
+        {
+          "id": 2,
+          "amount": 11.63
+        }
+      ],
+      "output": {
+        "approved": 43.6,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c032",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 131.77,
+        "escalated": 65.68,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 22.82
+        },
+        {
+          "id": 2,
+          "amount": 363.55
+        },
+        {
+          "id": 3,
+          "amount": 395.51
+        },
+        {
+          "id": 4,
+          "amount": 329.08
+        }
+      ],
+      "output": {
+        "approved": 154.59,
+        "escalated": 824.74,
+        "rejected": 329.08
+      }
+    },
+    {
+      "id": "c033",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 27.02
+        },
+        {
+          "id": 2,
+          "amount": 2.08
+        },
+        {
+          "id": 3,
+          "amount": 19.41
+        },
+        {
+          "id": 4,
+          "amount": 44.51
+        }
+      ],
+      "output": {
+        "approved": 93.02000000000001,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c034",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 189.14,
+        "escalated": 39.15,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 21.76
+        }
+      ],
+      "output": {
+        "approved": 189.14,
+        "escalated": 60.91,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c035",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 120.58,
+        "escalated": 58.09,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 56.36
+        },
+        {
+          "id": 2,
+          "amount": 347.92
+        },
+        {
+          "id": 3,
+          "amount": 4.46
+        },
+        {
+          "id": 4,
+          "amount": 498.59
+        },
+        {
+          "id": 5,
+          "amount": 4.27
+        }
+      ],
+      "output": {
+        "approved": 176.94,
+        "escalated": 414.73999999999995,
+        "rejected": 498.59
+      }
+    },
+    {
+      "id": "c036",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 16.08
+        },
+        {
+          "id": 2,
+          "amount": 25.37
+        },
+        {
+          "id": 3,
+          "amount": 121.29
+        },
+        {
+          "id": 4,
+          "amount": 433.09
+        },
+        {
+          "id": 5,
+          "amount": 356.7
+        }
+      ],
+      "output": {
+        "approved": 162.74,
+        "escalated": 789.79,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c037",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 39.17
+        },
+        {
+          "id": 2,
+          "amount": 99.08
+        },
+        {
+          "id": 3,
+          "amount": 46.86
+        }
+      ],
+      "output": {
+        "approved": 185.11,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c038",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 60.56
+        },
+        {
+          "id": 2,
+          "amount": 256.34
+        },
+        {
+          "id": 3,
+          "amount": 20.18
+        }
+      ],
+      "output": {
+        "approved": 60.56,
+        "escalated": 276.52,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c039",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 38.63,
+        "escalated": 42.05,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 25.56
+        },
+        {
+          "id": 2,
+          "amount": 4.24
+        },
+        {
+          "id": 3,
+          "amount": 54.56
+        }
+      ],
+      "output": {
+        "approved": 122.99,
+        "escalated": 42.05,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c040",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 105.04,
+        "escalated": 99.34,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 57.61
+        },
+        {
+          "id": 2,
+          "amount": 246.01
+        },
+        {
+          "id": 3,
+          "amount": 0.19
+        },
+        {
+          "id": 4,
+          "amount": 40.51
+        },
+        {
+          "id": 5,
+          "amount": 26.79
+        },
+        {
+          "id": 6,
+          "amount": 31.68
+        }
+      ],
+      "output": {
+        "approved": 105.04,
+        "escalated": 502.13,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c041",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 156.36,
+        "escalated": 47.17,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 9.11
+        },
+        {
+          "id": 2,
+          "amount": 17.46
+        },
+        {
+          "id": 3,
+          "amount": 308.16
+        },
+        {
+          "id": 4,
+          "amount": 4.86
+        },
+        {
+          "id": 5,
+          "amount": 19
+        }
+      ],
+      "output": {
+        "approved": 182.93000000000004,
+        "escalated": 379.19000000000005,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c042",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 21.03
+        },
+        {
+          "id": 2,
+          "amount": 169.12
+        },
+        {
+          "id": 3,
+          "amount": 367.53
+        },
+        {
+          "id": 4,
+          "amount": 57.66
+        },
+        {
+          "id": 5,
+          "amount": 55.98
+        },
+        {
+          "id": 6,
+          "amount": 130.35
+        },
+        {
+          "id": 7,
+          "amount": 45.23
+        }
+      ],
+      "output": {
+        "approved": 190.15,
+        "escalated": 656.75,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c043",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 40.93
+        },
+        {
+          "id": 2,
+          "amount": 28.66
+        }
+      ],
+      "output": {
+        "approved": 69.59,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c044",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 40.37
+        },
+        {
+          "id": 2,
+          "amount": 33.99
+        },
+        {
+          "id": 3,
+          "amount": 47.9
+        },
+        {
+          "id": 4,
+          "amount": 16.33
+        },
+        {
+          "id": 5,
+          "amount": 54.21
+        },
+        {
+          "id": 6,
+          "amount": 5.19
+        }
+      ],
+      "output": {
+        "approved": 197.98999999999998,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c045",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 149.63
+        },
+        {
+          "id": 2,
+          "amount": 313.99
+        },
+        {
+          "id": 3,
+          "amount": 5.56
+        },
+        {
+          "id": 4,
+          "amount": 8.04
+        },
+        {
+          "id": 5,
+          "amount": 28.9
+        },
+        {
+          "id": 6,
+          "amount": 226.53
+        },
+        {
+          "id": 7,
+          "amount": 53.91
+        },
+        {
+          "id": 8,
+          "amount": 23.66
+        }
+      ],
+      "output": {
+        "approved": 149.63,
+        "escalated": 660.5899999999999,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c046",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 13.01
+        },
+        {
+          "id": 2,
+          "amount": 24.53
+        }
+      ],
+      "output": {
+        "approved": 37.54,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c047",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 477.18
+        },
+        {
+          "id": 2,
+          "amount": 32.31
+        },
+        {
+          "id": 3,
+          "amount": 45.22
+        },
+        {
+          "id": 4,
+          "amount": 421.87
+        },
+        {
+          "id": 5,
+          "amount": 37.11
+        }
+      ],
+      "output": {
+        "approved": 0,
+        "escalated": 976.58,
+        "rejected": 37.11
+      }
+    },
+    {
+      "id": "c048",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 46.43
+        },
+        {
+          "id": 2,
+          "amount": 56.11
+        }
+      ],
+      "output": {
+        "approved": 102.53999999999999,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c049",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 42.92
+        },
+        {
+          "id": 2,
+          "amount": 34.88
+        },
+        {
+          "id": 3,
+          "amount": 34.03
+        },
+        {
+          "id": 4,
+          "amount": 467.54
+        }
+      ],
+      "output": {
+        "approved": 111.83000000000001,
+        "escalated": 467.54,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c050",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 114.77,
+        "escalated": 10.67,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 47.5
+        },
+        {
+          "id": 2,
+          "amount": 289.64
+        },
+        {
+          "id": 3,
+          "amount": 32.97
+        },
+        {
+          "id": 4,
+          "amount": 9.37
+        },
+        {
+          "id": 5,
+          "amount": 59.88
+        },
+        {
+          "id": 6,
+          "amount": 158.11
+        }
+      ],
+      "output": {
+        "approved": 162.26999999999998,
+        "escalated": 560.64,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c051",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 244.12
+        },
+        {
+          "id": 2,
+          "amount": 16.76
+        },
+        {
+          "id": 3,
+          "amount": 223.51
+        },
+        {
+          "id": 4,
+          "amount": 7.9
+        },
+        {
+          "id": 5,
+          "amount": 0.13
+        },
+        {
+          "id": 6,
+          "amount": 8.1
+        },
+        {
+          "id": 7,
+          "amount": 12.26
+        }
+      ],
+      "output": {
+        "approved": 244.12,
+        "escalated": 268.65999999999997,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c052",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 4.81,
+        "escalated": 29.66,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 17.33
+        },
+        {
+          "id": 2,
+          "amount": 59.76
+        },
+        {
+          "id": 3,
+          "amount": 59.15
+        },
+        {
+          "id": 4,
+          "amount": 52.18
+        },
+        {
+          "id": 5,
+          "amount": 414.38
+        },
+        {
+          "id": 6,
+          "amount": 57.99
+        },
+        {
+          "id": 7,
+          "amount": 43.09
+        }
+      ],
+      "output": {
+        "approved": 193.23,
+        "escalated": 545.12,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c053",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 163.25,
+        "escalated": 80.87,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 36.19
+        },
+        {
+          "id": 2,
+          "amount": 16.18
+        }
+      ],
+      "output": {
+        "approved": 163.25,
+        "escalated": 133.24,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c054",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 33.04
+        },
+        {
+          "id": 2,
+          "amount": 22.61
+        },
+        {
+          "id": 3,
+          "amount": 16.65
+        },
+        {
+          "id": 4,
+          "amount": 40.1
+        },
+        {
+          "id": 5,
+          "amount": 17.66
+        }
+      ],
+      "output": {
+        "approved": 130.06,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c055",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 105.42,
+        "escalated": 99.74,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 309.55
+        },
+        {
+          "id": 2,
+          "amount": 24.15
+        },
+        {
+          "id": 3,
+          "amount": 3.19
+        },
+        {
+          "id": 4,
+          "amount": 14.71
+        },
+        {
+          "id": 5,
+          "amount": 111.63
+        },
+        {
+          "id": 6,
+          "amount": 443.34
+        },
+        {
+          "id": 7,
+          "amount": 39.66
+        }
+      ],
+      "output": {
+        "approved": 105.42,
+        "escalated": 602.63,
+        "rejected": 443.34
+      }
+    },
+    {
+      "id": "c056",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 15.54,
+        "escalated": 17.2,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 7.95
+        }
+      ],
+      "output": {
+        "approved": 23.49,
+        "escalated": 17.2,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c057",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 40.81
+        },
+        {
+          "id": 2,
+          "amount": 14.51
+        },
+        {
+          "id": 3,
+          "amount": 55.34
+        },
+        {
+          "id": 4,
+          "amount": 58.24
+        },
+        {
+          "id": 5,
+          "amount": 31.35
+        },
+        {
+          "id": 6,
+          "amount": 412.99
+        }
+      ],
+      "output": {
+        "approved": 200.25,
+        "escalated": 412.99,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c058",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 18.97
+        },
+        {
+          "id": 2,
+          "amount": 7.39
+        },
+        {
+          "id": 3,
+          "amount": 169.22
+        },
+        {
+          "id": 4,
+          "amount": 28.56
+        },
+        {
+          "id": 5,
+          "amount": 24.15
+        }
+      ],
+      "output": {
+        "approved": 248.29,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c059",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 191.98,
+        "escalated": 16.41,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 15.18
+        },
+        {
+          "id": 2,
+          "amount": 452.68
+        },
+        {
+          "id": 3,
+          "amount": 41.58
+        },
+        {
+          "id": 4,
+          "amount": 52.97
+        },
+        {
+          "id": 5,
+          "amount": 49.6
+        },
+        {
+          "id": 6,
+          "amount": 16.9
+        },
+        {
+          "id": 7,
+          "amount": 41.14
+        },
+        {
+          "id": 8,
+          "amount": 3.46
+        }
+      ],
+      "output": {
+        "approved": 207.16,
+        "escalated": 674.74,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c060",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 47.63
+        },
+        {
+          "id": 2,
+          "amount": 51.83
+        },
+        {
+          "id": 3,
+          "amount": 6.95
+        },
+        {
+          "id": 4,
+          "amount": 60.41
+        },
+        {
+          "id": 5,
+          "amount": 198.41
+        }
+      ],
+      "output": {
+        "approved": 166.82,
+        "escalated": 198.41,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c061",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 311.06
+        },
+        {
+          "id": 2,
+          "amount": 54.63
+        },
+        {
+          "id": 3,
+          "amount": 405.61
+        },
+        {
+          "id": 4,
+          "amount": 29.39
+        },
+        {
+          "id": 5,
+          "amount": 19.08
+        }
+      ],
+      "output": {
+        "approved": 0,
+        "escalated": 819.77,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c062",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 79.61,
+        "escalated": 20.22,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 14.98
+        },
+        {
+          "id": 2,
+          "amount": 411.53
+        },
+        {
+          "id": 3,
+          "amount": 45.8
+        },
+        {
+          "id": 4,
+          "amount": 5.14
+        },
+        {
+          "id": 5,
+          "amount": 37.81
+        },
+        {
+          "id": 6,
+          "amount": 35.23
+        }
+      ],
+      "output": {
+        "approved": 94.59,
+        "escalated": 555.73,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c063",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 498.27
+        },
+        {
+          "id": 2,
+          "amount": 14.94
+        },
+        {
+          "id": 3,
+          "amount": 31.33
+        },
+        {
+          "id": 4,
+          "amount": 31.01
+        },
+        {
+          "id": 5,
+          "amount": 58.7
+        },
+        {
+          "id": 6,
+          "amount": 26.02
+        },
+        {
+          "id": 7,
+          "amount": 54.43
+        },
+        {
+          "id": 8,
+          "amount": 33.66
+        }
+      ],
+      "output": {
+        "approved": 0,
+        "escalated": 748.36,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c064",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 58.5
+        },
+        {
+          "id": 2,
+          "amount": 41.02
+        },
+        {
+          "id": 3,
+          "amount": 34.73
+        }
+      ],
+      "output": {
+        "approved": 134.25,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c065",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 132.58,
+        "escalated": 27.58,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 52.69
+        },
+        {
+          "id": 2,
+          "amount": 29.99
+        },
+        {
+          "id": 3,
+          "amount": 41.91
+        }
+      ],
+      "output": {
+        "approved": 215.26000000000002,
+        "escalated": 69.49,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c066",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 145.58,
+        "escalated": 60.01,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 28.22
+        },
+        {
+          "id": 2,
+          "amount": 9.73
+        },
+        {
+          "id": 3,
+          "amount": 11.19
+        },
+        {
+          "id": 4,
+          "amount": 1.53
+        },
+        {
+          "id": 5,
+          "amount": 36.62
+        },
+        {
+          "id": 6,
+          "amount": 31.97
+        },
+        {
+          "id": 7,
+          "amount": 12.85
+        },
+        {
+          "id": 8,
+          "amount": 65.1
+        }
+      ],
+      "output": {
+        "approved": 183.53,
+        "escalated": 219.26999999999998,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c067",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 80.13,
+        "escalated": 63.4,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 23.51
+        },
+        {
+          "id": 2,
+          "amount": 55.68
+        },
+        {
+          "id": 3,
+          "amount": 29.8
+        },
+        {
+          "id": 4,
+          "amount": 31.17
+        }
+      ],
+      "output": {
+        "approved": 159.32,
+        "escalated": 124.37,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c068",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 166.79,
+        "escalated": 96.19,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 54.06
+        },
+        {
+          "id": 2,
+          "amount": 81.35
+        },
+        {
+          "id": 3,
+          "amount": 13.37
+        }
+      ],
+      "output": {
+        "approved": 166.79,
+        "escalated": 244.97,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c069",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 148.94,
+        "escalated": 49.8,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 32.95
+        },
+        {
+          "id": 2,
+          "amount": 44.51
+        },
+        {
+          "id": 3,
+          "amount": 30.38
+        },
+        {
+          "id": 4,
+          "amount": 15.86
+        },
+        {
+          "id": 5,
+          "amount": 25.95
+        },
+        {
+          "id": 6,
+          "amount": 6.77
+        },
+        {
+          "id": 7,
+          "amount": 379.87
+        }
+      ],
+      "output": {
+        "approved": 181.89,
+        "escalated": 553.14,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c070",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 9.26
+        },
+        {
+          "id": 2,
+          "amount": 21.6
+        },
+        {
+          "id": 3,
+          "amount": 19.4
+        },
+        {
+          "id": 4,
+          "amount": 6.69
+        },
+        {
+          "id": 5,
+          "amount": 11.29
+        },
+        {
+          "id": 6,
+          "amount": 24.7
+        },
+        {
+          "id": 7,
+          "amount": 55.93
+        },
+        {
+          "id": 8,
+          "amount": 31.96
+        }
+      ],
+      "output": {
+        "approved": 180.83,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c071",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 183.34
+        },
+        {
+          "id": 2,
+          "amount": 100.83
+        },
+        {
+          "id": 3,
+          "amount": 12.74
+        }
+      ],
+      "output": {
+        "approved": 183.34,
+        "escalated": 113.57,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c072",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 18.41,
+        "escalated": 97.19,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 33.13
+        },
+        {
+          "id": 2,
+          "amount": 41.23
+        },
+        {
+          "id": 3,
+          "amount": 18.34
+        }
+      ],
+      "output": {
+        "approved": 111.11000000000001,
+        "escalated": 97.19,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c073",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 7.95,
+        "escalated": 41.83,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 50.37
+        },
+        {
+          "id": 2,
+          "amount": 460.91
+        },
+        {
+          "id": 3,
+          "amount": 4.47
+        },
+        {
+          "id": 4,
+          "amount": 97.96
+        },
+        {
+          "id": 5,
+          "amount": 54.33
+        }
+      ],
+      "output": {
+        "approved": 58.32,
+        "escalated": 659.5000000000001,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c074",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 80.62,
+        "escalated": 17.5,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 58.61
+        },
+        {
+          "id": 2,
+          "amount": 150
+        },
+        {
+          "id": 3,
+          "amount": 41.26
+        },
+        {
+          "id": 4,
+          "amount": 33.74
+        },
+        {
+          "id": 5,
+          "amount": 7.31
+        }
+      ],
+      "output": {
+        "approved": 139.23000000000002,
+        "escalated": 249.81,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c075",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 50.4
+        },
+        {
+          "id": 2,
+          "amount": 19.87
+        },
+        {
+          "id": 3,
+          "amount": 22.12
+        }
+      ],
+      "output": {
+        "approved": 92.39,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c076",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 184.72,
+        "escalated": 65.33,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 41.98
+        },
+        {
+          "id": 2,
+          "amount": 143.79
+        },
+        {
+          "id": 3,
+          "amount": 36.68
+        },
+        {
+          "id": 4,
+          "amount": 57
+        }
+      ],
+      "output": {
+        "approved": 184.72,
+        "escalated": 344.78,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c077",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 9.64
+        }
+      ],
+      "output": {
+        "approved": 9.64,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c078",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 58.32,
+        "escalated": 88.99,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 21.34
+        },
+        {
+          "id": 2,
+          "amount": 3.01
+        }
+      ],
+      "output": {
+        "approved": 82.67,
+        "escalated": 88.99,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c079",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 147.89,
+        "escalated": 57.88,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 44.27
+        },
+        {
+          "id": 2,
+          "amount": 48.52
+        },
+        {
+          "id": 3,
+          "amount": 35.86
+        },
+        {
+          "id": 4,
+          "amount": 48.39
+        },
+        {
+          "id": 5,
+          "amount": 6.53
+        },
+        {
+          "id": 6,
+          "amount": 22.59
+        }
+      ],
+      "output": {
+        "approved": 147.89,
+        "escalated": 264.04,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c080",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 155.34,
+        "escalated": 68.91,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 13.72
+        },
+        {
+          "id": 2,
+          "amount": 13.23
+        },
+        {
+          "id": 3,
+          "amount": 1.02
+        },
+        {
+          "id": 4,
+          "amount": 14.31
+        }
+      ],
+      "output": {
+        "approved": 169.06,
+        "escalated": 97.47,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c081",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 11.68,
+        "escalated": 87.35,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 41.48
+        },
+        {
+          "id": 2,
+          "amount": 44.43
+        },
+        {
+          "id": 3,
+          "amount": 12.14
+        },
+        {
+          "id": 4,
+          "amount": 68.06
+        }
+      ],
+      "output": {
+        "approved": 109.73,
+        "escalated": 155.41,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c082",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 75.19,
+        "escalated": 25.42,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 8.37
+        }
+      ],
+      "output": {
+        "approved": 83.56,
+        "escalated": 25.42,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c083",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 3.21
+        }
+      ],
+      "output": {
+        "approved": 3.21,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c084",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 90.82,
+        "escalated": 42.05,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 20.29
+        },
+        {
+          "id": 2,
+          "amount": 34.51
+        },
+        {
+          "id": 3,
+          "amount": 29.99
+        },
+        {
+          "id": 4,
+          "amount": 30.66
+        },
+        {
+          "id": 5,
+          "amount": 58.42
+        },
+        {
+          "id": 6,
+          "amount": 23.66
+        },
+        {
+          "id": 7,
+          "amount": 284.2
+        },
+        {
+          "id": 8,
+          "amount": 35.75
+        }
+      ],
+      "output": {
+        "approved": 206.26999999999998,
+        "escalated": 444.08,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c085",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 29.08,
+        "escalated": 22.18,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 52.91
+        },
+        {
+          "id": 2,
+          "amount": 355.33
+        }
+      ],
+      "output": {
+        "approved": 81.99,
+        "escalated": 377.51,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c086",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 127.9,
+        "escalated": 63.63,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 3.78
+        }
+      ],
+      "output": {
+        "approved": 131.68,
+        "escalated": 63.63,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c087",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 4.17
+        },
+        {
+          "id": 2,
+          "amount": 39.85
+        },
+        {
+          "id": 3,
+          "amount": 10.91
+        },
+        {
+          "id": 4,
+          "amount": 10.12
+        },
+        {
+          "id": 5,
+          "amount": 18.6
+        }
+      ],
+      "output": {
+        "approved": 83.65,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c088",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 50.07
+        },
+        {
+          "id": 2,
+          "amount": 10.27
+        },
+        {
+          "id": 3,
+          "amount": 40.28
+        }
+      ],
+      "output": {
+        "approved": 100.62,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c089",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 104.11
+        }
+      ],
+      "output": {
+        "approved": 104.11,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c090",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 87.83,
+        "escalated": 69.54,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 36.56
+        },
+        {
+          "id": 2,
+          "amount": 461.63
+        },
+        {
+          "id": 3,
+          "amount": 496.11
+        },
+        {
+          "id": 4,
+          "amount": 41.61
+        },
+        {
+          "id": 5,
+          "amount": 8.62
+        },
+        {
+          "id": 6,
+          "amount": 36.53
+        },
+        {
+          "id": 7,
+          "amount": 59.04
+        },
+        {
+          "id": 8,
+          "amount": 44.13
+        }
+      ],
+      "output": {
+        "approved": 124.39,
+        "escalated": 721.0999999999999,
+        "rejected": 496.11
+      }
+    },
+    {
+      "id": "c091",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 63.57,
+        "escalated": 75.65,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 25.74
+        }
+      ],
+      "output": {
+        "approved": 89.31,
+        "escalated": 75.65,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c092",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 51.42
+        },
+        {
+          "id": 2,
+          "amount": 37.93
+        },
+        {
+          "id": 3,
+          "amount": 415.57
+        },
+        {
+          "id": 4,
+          "amount": 5.01
+        },
+        {
+          "id": 5,
+          "amount": 55.2
+        },
+        {
+          "id": 6,
+          "amount": 1.66
+        },
+        {
+          "id": 7,
+          "amount": 58.1
+        },
+        {
+          "id": 8,
+          "amount": 40.41
+        }
+      ],
+      "output": {
+        "approved": 89.35,
+        "escalated": 575.9499999999999,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c093",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 81.36,
+        "escalated": 20.84,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 59.44
+        },
+        {
+          "id": 2,
+          "amount": 54.48
+        },
+        {
+          "id": 3,
+          "amount": 350.32
+        },
+        {
+          "id": 4,
+          "amount": 7.28
+        }
+      ],
+      "output": {
+        "approved": 195.28,
+        "escalated": 378.43999999999994,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c094",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 34.89
+        }
+      ],
+      "output": {
+        "approved": 34.89,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c095",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 35.81
+        },
+        {
+          "id": 2,
+          "amount": 433.07
+        },
+        {
+          "id": 3,
+          "amount": 332.41
+        }
+      ],
+      "output": {
+        "approved": 35.81,
+        "escalated": 765.48,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c096",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 4.41,
+        "escalated": 41.63,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 36.98
+        },
+        {
+          "id": 2,
+          "amount": 35.6
+        },
+        {
+          "id": 3,
+          "amount": 39.59
+        },
+        {
+          "id": 4,
+          "amount": 35.43
+        },
+        {
+          "id": 5,
+          "amount": 19.2
+        },
+        {
+          "id": 6,
+          "amount": 303.55
+        }
+      ],
+      "output": {
+        "approved": 171.21,
+        "escalated": 345.18,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c097",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 153.88,
+        "escalated": 28.96,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 20.43
+        },
+        {
+          "id": 2,
+          "amount": 6.21
+        },
+        {
+          "id": 3,
+          "amount": 30.48
+        },
+        {
+          "id": 4,
+          "amount": 46.02
+        },
+        {
+          "id": 5,
+          "amount": 55.17
+        },
+        {
+          "id": 6,
+          "amount": 55.88
+        }
+      ],
+      "output": {
+        "approved": 211,
+        "escalated": 186.03,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c098",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 15.76
+        }
+      ],
+      "output": {
+        "approved": 15.76,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c099",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 20.67
+        },
+        {
+          "id": 2,
+          "amount": 47.89
+        },
+        {
+          "id": 3,
+          "amount": 301
+        }
+      ],
+      "output": {
+        "approved": 68.56,
+        "escalated": 301,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c100",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 191.16,
+        "escalated": 48.25,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 34.22
+        },
+        {
+          "id": 2,
+          "amount": 37.4
+        },
+        {
+          "id": 3,
+          "amount": 0.33
+        },
+        {
+          "id": 4,
+          "amount": 10.32
+        },
+        {
+          "id": 5,
+          "amount": 14.76
+        },
+        {
+          "id": 6,
+          "amount": 0.63
+        },
+        {
+          "id": 7,
+          "amount": 4.98
+        }
+      ],
+      "output": {
+        "approved": 191.16,
+        "escalated": 150.89,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c101",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 80.92,
+        "escalated": 41.3,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 10.22
+        },
+        {
+          "id": 2,
+          "amount": 7.87
+        },
+        {
+          "id": 3,
+          "amount": 10.91
+        },
+        {
+          "id": 4,
+          "amount": 16.89
+        },
+        {
+          "id": 5,
+          "amount": 42.37
+        },
+        {
+          "id": 6,
+          "amount": 479.6
+        },
+        {
+          "id": 7,
+          "amount": 13.49
+        },
+        {
+          "id": 8,
+          "amount": 26.84
+        }
+      ],
+      "output": {
+        "approved": 169.18,
+        "escalated": 561.23,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c102",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 4.43
+        },
+        {
+          "id": 2,
+          "amount": 79.15
+        },
+        {
+          "id": 3,
+          "amount": 426.54
+        }
+      ],
+      "output": {
+        "approved": 83.58000000000001,
+        "escalated": 426.54,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c103",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 130,
+        "escalated": 61.73,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 51.27
+        },
+        {
+          "id": 2,
+          "amount": 11.04
+        },
+        {
+          "id": 3,
+          "amount": 22.8
+        },
+        {
+          "id": 4,
+          "amount": 39.15
+        },
+        {
+          "id": 5,
+          "amount": 41.37
+        },
+        {
+          "id": 6,
+          "amount": 35.23
+        },
+        {
+          "id": 7,
+          "amount": 74.27
+        }
+      ],
+      "output": {
+        "approved": 181.27,
+        "escalated": 285.59,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c104",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 183.3,
+        "escalated": 9.68,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 110.99
+        },
+        {
+          "id": 2,
+          "amount": 12.22
+        },
+        {
+          "id": 3,
+          "amount": 59.52
+        },
+        {
+          "id": 4,
+          "amount": 50.02
+        },
+        {
+          "id": 5,
+          "amount": 29.11
+        },
+        {
+          "id": 6,
+          "amount": 47.58
+        },
+        {
+          "id": 7,
+          "amount": 17.33
+        }
+      ],
+      "output": {
+        "approved": 183.3,
+        "escalated": 336.45,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c105",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 252.36
+        },
+        {
+          "id": 2,
+          "amount": 50.32
+        }
+      ],
+      "output": {
+        "approved": 0,
+        "escalated": 302.68,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c106",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 14.82
+        },
+        {
+          "id": 2,
+          "amount": 53.34
+        }
+      ],
+      "output": {
+        "approved": 68.16,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c107",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 54.28
+        },
+        {
+          "id": 2,
+          "amount": 19.59
+        },
+        {
+          "id": 3,
+          "amount": 1.66
+        },
+        {
+          "id": 4,
+          "amount": 40.98
+        }
+      ],
+      "output": {
+        "approved": 116.50999999999999,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c108",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 192.04,
+        "escalated": 36.62,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 35.51
+        },
+        {
+          "id": 2,
+          "amount": 6.17
+        },
+        {
+          "id": 3,
+          "amount": 17.18
+        },
+        {
+          "id": 4,
+          "amount": 18.91
+        },
+        {
+          "id": 5,
+          "amount": 40.4
+        },
+        {
+          "id": 6,
+          "amount": 15.7
+        }
+      ],
+      "output": {
+        "approved": 192.04,
+        "escalated": 170.48999999999998,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c109",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 13.69
+        },
+        {
+          "id": 2,
+          "amount": 4.65
+        },
+        {
+          "id": 3,
+          "amount": 13.96
+        },
+        {
+          "id": 4,
+          "amount": 56.82
+        },
+        {
+          "id": 5,
+          "amount": 27.81
+        },
+        {
+          "id": 6,
+          "amount": 47.98
+        },
+        {
+          "id": 7,
+          "amount": 30.3
+        }
+      ],
+      "output": {
+        "approved": 195.21,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c110",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 69.06,
+        "escalated": 95.75,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 7.33
+        },
+        {
+          "id": 2,
+          "amount": 32.51
+        },
+        {
+          "id": 3,
+          "amount": 33.04
+        },
+        {
+          "id": 4,
+          "amount": 40.58
+        },
+        {
+          "id": 5,
+          "amount": 53.39
+        },
+        {
+          "id": 6,
+          "amount": 0.64
+        },
+        {
+          "id": 7,
+          "amount": 14.17
+        }
+      ],
+      "output": {
+        "approved": 141.94,
+        "escalated": 204.52999999999994,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c111",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 13.06,
+        "escalated": 45.13,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 56.39
+        },
+        {
+          "id": 2,
+          "amount": 44.82
+        },
+        {
+          "id": 3,
+          "amount": 44.49
+        },
+        {
+          "id": 4,
+          "amount": 43.61
+        },
+        {
+          "id": 5,
+          "amount": 35.24
+        },
+        {
+          "id": 6,
+          "amount": 13.55
+        },
+        {
+          "id": 7,
+          "amount": 53.76
+        }
+      ],
+      "output": {
+        "approved": 202.37,
+        "escalated": 147.68,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c112",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 140.41,
+        "escalated": 88.29,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 402.92
+        },
+        {
+          "id": 2,
+          "amount": 37.81
+        },
+        {
+          "id": 3,
+          "amount": 10.49
+        },
+        {
+          "id": 4,
+          "amount": 15.67
+        },
+        {
+          "id": 5,
+          "amount": 12
+        },
+        {
+          "id": 6,
+          "amount": 3.99
+        },
+        {
+          "id": 7,
+          "amount": 20.7
+        },
+        {
+          "id": 8,
+          "amount": 52.86
+        }
+      ],
+      "output": {
+        "approved": 140.41,
+        "escalated": 644.73,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c113",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 173.89,
+        "escalated": 72.68,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 49.7
+        },
+        {
+          "id": 2,
+          "amount": 48.38
+        },
+        {
+          "id": 3,
+          "amount": 10.4
+        },
+        {
+          "id": 4,
+          "amount": 52.99
+        },
+        {
+          "id": 5,
+          "amount": 14.71
+        },
+        {
+          "id": 6,
+          "amount": 56.97
+        },
+        {
+          "id": 7,
+          "amount": 51.37
+        }
+      ],
+      "output": {
+        "approved": 173.89,
+        "escalated": 357.20000000000005,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c114",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 0.27
+        },
+        {
+          "id": 2,
+          "amount": 22.18
+        },
+        {
+          "id": 3,
+          "amount": 1.1
+        },
+        {
+          "id": 4,
+          "amount": 41.88
+        },
+        {
+          "id": 5,
+          "amount": 52.33
+        },
+        {
+          "id": 6,
+          "amount": 51.72
+        },
+        {
+          "id": 7,
+          "amount": 25.92
+        },
+        {
+          "id": 8,
+          "amount": 58.53
+        }
+      ],
+      "output": {
+        "approved": 195.40000000000003,
+        "escalated": 58.53,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c115",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 26.76
+        },
+        {
+          "id": 2,
+          "amount": 13.74
+        },
+        {
+          "id": 3,
+          "amount": 39.03
+        },
+        {
+          "id": 4,
+          "amount": 24.2
+        },
+        {
+          "id": 5,
+          "amount": 367.19
+        },
+        {
+          "id": 6,
+          "amount": 10.66
+        }
+      ],
+      "output": {
+        "approved": 103.73,
+        "escalated": 377.85,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c116",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 2.79
+        },
+        {
+          "id": 2,
+          "amount": 476.6
+        },
+        {
+          "id": 3,
+          "amount": 161.22
+        }
+      ],
+      "output": {
+        "approved": 2.79,
+        "escalated": 637.82,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c117",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 41.87
+        },
+        {
+          "id": 2,
+          "amount": 11.44
+        },
+        {
+          "id": 3,
+          "amount": 22.58
+        },
+        {
+          "id": 4,
+          "amount": 23.84
+        },
+        {
+          "id": 5,
+          "amount": 8.6
+        },
+        {
+          "id": 6,
+          "amount": 332.98
+        },
+        {
+          "id": 7,
+          "amount": 42.83
+        },
+        {
+          "id": 8,
+          "amount": 498.62
+        }
+      ],
+      "output": {
+        "approved": 108.32999999999998,
+        "escalated": 874.4300000000001,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c118",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 52.48,
+        "escalated": 19.71,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 47.43
+        }
+      ],
+      "output": {
+        "approved": 99.91,
+        "escalated": 19.71,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c119",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 12.6
+        }
+      ],
+      "output": {
+        "approved": 12.6,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c120",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 101.29,
+        "escalated": 28.93,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 20.56
+        },
+        {
+          "id": 2,
+          "amount": 29.44
+        },
+        {
+          "id": 3,
+          "amount": 56.76
+        },
+        {
+          "id": 4,
+          "amount": 23.51
+        },
+        {
+          "id": 5,
+          "amount": 11.57
+        }
+      ],
+      "output": {
+        "approved": 208.05,
+        "escalated": 64.00999999999999,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c121",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 174.46,
+        "escalated": 11.88,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 22.07
+        },
+        {
+          "id": 2,
+          "amount": 10.9
+        },
+        {
+          "id": 3,
+          "amount": 32.61
+        },
+        {
+          "id": 4,
+          "amount": 11.74
+        },
+        {
+          "id": 5,
+          "amount": 17.5
+        }
+      ],
+      "output": {
+        "approved": 207.43,
+        "escalated": 73.73,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c122",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 50.05
+        }
+      ],
+      "output": {
+        "approved": 50.05,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c123",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 169.17,
+        "escalated": 42.08,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 9.14
+        },
+        {
+          "id": 2,
+          "amount": 29.35
+        },
+        {
+          "id": 3,
+          "amount": 26.37
+        }
+      ],
+      "output": {
+        "approved": 207.66,
+        "escalated": 68.45,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c124",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 24.85,
+        "escalated": 51.73,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 24.4
+        }
+      ],
+      "output": {
+        "approved": 49.25,
+        "escalated": 51.73,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c125",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 152.31,
+        "escalated": 24.39,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 294.35
+        },
+        {
+          "id": 2,
+          "amount": 16.44
+        },
+        {
+          "id": 3,
+          "amount": 42.3
+        },
+        {
+          "id": 4,
+          "amount": 42.85
+        }
+      ],
+      "output": {
+        "approved": 152.31,
+        "escalated": 420.33000000000004,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c126",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 409.1
+        },
+        {
+          "id": 2,
+          "amount": 2
+        },
+        {
+          "id": 3,
+          "amount": 28.04
+        },
+        {
+          "id": 4,
+          "amount": 7.74
+        },
+        {
+          "id": 5,
+          "amount": 136.49
+        },
+        {
+          "id": 6,
+          "amount": 57.13
+        }
+      ],
+      "output": {
+        "approved": 0,
+        "escalated": 640.5000000000001,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c127",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 51.55
+        },
+        {
+          "id": 2,
+          "amount": 36.6
+        },
+        {
+          "id": 3,
+          "amount": 44.66
+        },
+        {
+          "id": 4,
+          "amount": 45.47
+        },
+        {
+          "id": 5,
+          "amount": 15.53
+        },
+        {
+          "id": 6,
+          "amount": 94.16
+        },
+        {
+          "id": 7,
+          "amount": 91.37
+        },
+        {
+          "id": 8,
+          "amount": 36.51
+        }
+      ],
+      "output": {
+        "approved": 193.81,
+        "escalated": 222.04,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c128",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 36.22
+        },
+        {
+          "id": 2,
+          "amount": 20.37
+        }
+      ],
+      "output": {
+        "approved": 56.59,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c129",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 58.05
+        },
+        {
+          "id": 2,
+          "amount": 5.29
+        },
+        {
+          "id": 3,
+          "amount": 2.15
+        },
+        {
+          "id": 4,
+          "amount": 13.33
+        },
+        {
+          "id": 5,
+          "amount": 26.38
+        },
+        {
+          "id": 6,
+          "amount": 4.73
+        },
+        {
+          "id": 7,
+          "amount": 12.06
+        }
+      ],
+      "output": {
+        "approved": 121.99,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c130",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 93.64,
+        "escalated": 87.2,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 10.96
+        },
+        {
+          "id": 2,
+          "amount": 37.95
+        },
+        {
+          "id": 3,
+          "amount": 5.21
+        },
+        {
+          "id": 4,
+          "amount": 41.93
+        }
+      ],
+      "output": {
+        "approved": 147.76000000000002,
+        "escalated": 129.13,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c131",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 276.99
+        },
+        {
+          "id": 2,
+          "amount": 33.15
+        },
+        {
+          "id": 3,
+          "amount": 104.11
+        },
+        {
+          "id": 4,
+          "amount": 21.32
+        },
+        {
+          "id": 5,
+          "amount": 50.05
+        }
+      ],
+      "output": {
+        "approved": 0,
+        "escalated": 485.62,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c132",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 6.09,
+        "escalated": 90.73,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 6.22
+        },
+        {
+          "id": 2,
+          "amount": 2.26
+        },
+        {
+          "id": 3,
+          "amount": 29.21
+        },
+        {
+          "id": 4,
+          "amount": 14.77
+        },
+        {
+          "id": 5,
+          "amount": 437.68
+        },
+        {
+          "id": 6,
+          "amount": 19.38
+        }
+      ],
+      "output": {
+        "approved": 58.55,
+        "escalated": 547.79,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c133",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 53.97
+        },
+        {
+          "id": 2,
+          "amount": 151.21
+        },
+        {
+          "id": 3,
+          "amount": 19.08
+        },
+        {
+          "id": 4,
+          "amount": 33.24
+        },
+        {
+          "id": 5,
+          "amount": 20.79
+        },
+        {
+          "id": 6,
+          "amount": 141.26
+        }
+      ],
+      "output": {
+        "approved": 224.26,
+        "escalated": 195.29,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c134",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 87.4,
+        "escalated": 62.19,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 23.55
+        },
+        {
+          "id": 2,
+          "amount": 38.92
+        }
+      ],
+      "output": {
+        "approved": 149.87,
+        "escalated": 62.19,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c135",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 20
+        },
+        {
+          "id": 2,
+          "amount": 406.61
+        },
+        {
+          "id": 3,
+          "amount": 4.58
+        },
+        {
+          "id": 4,
+          "amount": 31.6
+        },
+        {
+          "id": 5,
+          "amount": 5.83
+        },
+        {
+          "id": 6,
+          "amount": 46.05
+        },
+        {
+          "id": 7,
+          "amount": 26.01
+        },
+        {
+          "id": 8,
+          "amount": 13.58
+        }
+      ],
+      "output": {
+        "approved": 20,
+        "escalated": 534.2600000000001,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c136",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 18.73,
+        "escalated": 32.31,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 17.04
+        },
+        {
+          "id": 2,
+          "amount": 51.74
+        },
+        {
+          "id": 3,
+          "amount": 47.11
+        },
+        {
+          "id": 4,
+          "amount": 44.04
+        },
+        {
+          "id": 5,
+          "amount": 21.86
+        },
+        {
+          "id": 6,
+          "amount": 26.26
+        },
+        {
+          "id": 7,
+          "amount": 53.02
+        },
+        {
+          "id": 8,
+          "amount": 17.51
+        }
+      ],
+      "output": {
+        "approved": 200.51999999999998,
+        "escalated": 129.1,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c137",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 87.78,
+        "escalated": 82.11,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 120.47
+        },
+        {
+          "id": 2,
+          "amount": 40.61
+        },
+        {
+          "id": 3,
+          "amount": 58.78
+        },
+        {
+          "id": 4,
+          "amount": 3.48
+        },
+        {
+          "id": 5,
+          "amount": 21.8
+        },
+        {
+          "id": 6,
+          "amount": 153.27
+        }
+      ],
+      "output": {
+        "approved": 87.78,
+        "escalated": 480.5200000000001,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c138",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 153.62,
+        "escalated": 83.22,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 57.86
+        },
+        {
+          "id": 2,
+          "amount": 53.03
+        },
+        {
+          "id": 3,
+          "amount": 1.65
+        },
+        {
+          "id": 4,
+          "amount": 8.1
+        }
+      ],
+      "output": {
+        "approved": 153.62,
+        "escalated": 203.85999999999999,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c139",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 2.01,
+        "escalated": 45.88,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 38.77
+        },
+        {
+          "id": 2,
+          "amount": 262.4
+        },
+        {
+          "id": 3,
+          "amount": 14.8
+        },
+        {
+          "id": 4,
+          "amount": 25.19
+        },
+        {
+          "id": 5,
+          "amount": 300.34
+        }
+      ],
+      "output": {
+        "approved": 40.78,
+        "escalated": 648.6099999999999,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c140",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 82.3,
+        "escalated": 15.18,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 341.66
+        },
+        {
+          "id": 2,
+          "amount": 18.1
+        },
+        {
+          "id": 3,
+          "amount": 6.58
+        },
+        {
+          "id": 4,
+          "amount": 37.08
+        },
+        {
+          "id": 5,
+          "amount": 5.24
+        },
+        {
+          "id": 6,
+          "amount": 59.89
+        },
+        {
+          "id": 7,
+          "amount": 24.57
+        }
+      ],
+      "output": {
+        "approved": 82.3,
+        "escalated": 508.3,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c141",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 189.54,
+        "escalated": 0.54,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 31.25
+        },
+        {
+          "id": 2,
+          "amount": 32.76
+        },
+        {
+          "id": 3,
+          "amount": 256.81
+        },
+        {
+          "id": 4,
+          "amount": 187.94
+        },
+        {
+          "id": 5,
+          "amount": 478.79
+        },
+        {
+          "id": 6,
+          "amount": 45.22
+        },
+        {
+          "id": 7,
+          "amount": 300.32
+        }
+      ],
+      "output": {
+        "approved": 220.79,
+        "escalated": 523.27,
+        "rejected": 779.11
+      }
+    },
+    {
+      "id": "c142",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 51.87
+        },
+        {
+          "id": 2,
+          "amount": 222.08
+        }
+      ],
+      "output": {
+        "approved": 51.87,
+        "escalated": 222.08,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c143",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 18.15,
+        "escalated": 52.14,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 34.48
+        },
+        {
+          "id": 2,
+          "amount": 47.21
+        },
+        {
+          "id": 3,
+          "amount": 17.23
+        },
+        {
+          "id": 4,
+          "amount": 55.76
+        },
+        {
+          "id": 5,
+          "amount": 15.08
+        }
+      ],
+      "output": {
+        "approved": 187.91000000000003,
+        "escalated": 52.14,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c144",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 52.2
+        }
+      ],
+      "output": {
+        "approved": 52.2,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c145",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 188.06,
+        "escalated": 20.29,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 66.22
+        },
+        {
+          "id": 2,
+          "amount": 46.31
+        },
+        {
+          "id": 3,
+          "amount": 46.29
+        },
+        {
+          "id": 4,
+          "amount": 54.02
+        },
+        {
+          "id": 5,
+          "amount": 40.29
+        },
+        {
+          "id": 6,
+          "amount": 26.13
+        }
+      ],
+      "output": {
+        "approved": 188.06,
+        "escalated": 299.55,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c146",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 47.16,
+        "escalated": 70,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 42.18
+        },
+        {
+          "id": 2,
+          "amount": 41.76
+        },
+        {
+          "id": 3,
+          "amount": 48.09
+        }
+      ],
+      "output": {
+        "approved": 179.19,
+        "escalated": 70,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c147",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 172.74,
+        "escalated": 51.75,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 42.19
+        }
+      ],
+      "output": {
+        "approved": 172.74,
+        "escalated": 93.94,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c148",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 159.9
+        }
+      ],
+      "output": {
+        "approved": 159.9,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c149",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 54.56
+        },
+        {
+          "id": 2,
+          "amount": 19.38
+        },
+        {
+          "id": 3,
+          "amount": 36.77
+        },
+        {
+          "id": 4,
+          "amount": 84
+        },
+        {
+          "id": 5,
+          "amount": 50.93
+        },
+        {
+          "id": 6,
+          "amount": 55.18
+        },
+        {
+          "id": 7,
+          "amount": 51.6
+        }
+      ],
+      "output": {
+        "approved": 245.64000000000001,
+        "escalated": 106.78,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c150",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 50.58
+        },
+        {
+          "id": 2,
+          "amount": 1.37
+        },
+        {
+          "id": 3,
+          "amount": 57.12
+        }
+      ],
+      "output": {
+        "approved": 109.07,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c151",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 171.36,
+        "escalated": 5.38,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 17.6
+        },
+        {
+          "id": 2,
+          "amount": 2.12
+        },
+        {
+          "id": 3,
+          "amount": 57.81
+        },
+        {
+          "id": 4,
+          "amount": 20.49
+        },
+        {
+          "id": 5,
+          "amount": 198.84
+        },
+        {
+          "id": 6,
+          "amount": 52.5
+        },
+        {
+          "id": 7,
+          "amount": 358.42
+        }
+      ],
+      "output": {
+        "approved": 191.08,
+        "escalated": 693.44,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c152",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 9.54,
+        "escalated": 45.72,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 12.84
+        },
+        {
+          "id": 2,
+          "amount": 13.21
+        },
+        {
+          "id": 3,
+          "amount": 8.06
+        },
+        {
+          "id": 4,
+          "amount": 28.47
+        }
+      ],
+      "output": {
+        "approved": 72.12,
+        "escalated": 45.72,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c153",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 186.49,
+        "escalated": 35.72,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 38.79
+        },
+        {
+          "id": 2,
+          "amount": 26.06
+        }
+      ],
+      "output": {
+        "approved": 186.49,
+        "escalated": 100.57,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c154",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 12.88,
+        "escalated": 14.34,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 29.59
+        },
+        {
+          "id": 2,
+          "amount": 30.09
+        },
+        {
+          "id": 3,
+          "amount": 35.95
+        },
+        {
+          "id": 4,
+          "amount": 25.69
+        },
+        {
+          "id": 5,
+          "amount": 254.73
+        }
+      ],
+      "output": {
+        "approved": 134.20000000000002,
+        "escalated": 269.07,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c155",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 180.19,
+        "escalated": 75.76,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 46.49
+        },
+        {
+          "id": 2,
+          "amount": 27.27
+        },
+        {
+          "id": 3,
+          "amount": 226.84
+        }
+      ],
+      "output": {
+        "approved": 180.19,
+        "escalated": 376.36,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c156",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 71.57,
+        "escalated": 37.1,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 7.8
+        },
+        {
+          "id": 2,
+          "amount": 27.11
+        },
+        {
+          "id": 3,
+          "amount": 162.41
+        },
+        {
+          "id": 4,
+          "amount": 37.79
+        },
+        {
+          "id": 5,
+          "amount": 32.65
+        },
+        {
+          "id": 6,
+          "amount": 68.65
+        }
+      ],
+      "output": {
+        "approved": 106.47999999999999,
+        "escalated": 338.6,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c157",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 12.74,
+        "escalated": 35.08,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 14.16
+        }
+      ],
+      "output": {
+        "approved": 26.9,
+        "escalated": 35.08,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c158",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 175.49,
+        "escalated": 64.87,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 5.99
+        }
+      ],
+      "output": {
+        "approved": 181.48000000000002,
+        "escalated": 64.87,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c159",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 28.43,
+        "escalated": 78.08,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 13.71
+        },
+        {
+          "id": 2,
+          "amount": 9.88
+        },
+        {
+          "id": 3,
+          "amount": 43.41
+        },
+        {
+          "id": 4,
+          "amount": 40.11
+        },
+        {
+          "id": 5,
+          "amount": 52.51
+        },
+        {
+          "id": 6,
+          "amount": 157.66
+        },
+        {
+          "id": 7,
+          "amount": 24.23
+        }
+      ],
+      "output": {
+        "approved": 135.54000000000002,
+        "escalated": 312.48,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c160",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 414.69
+        },
+        {
+          "id": 2,
+          "amount": 36.75
+        },
+        {
+          "id": 3,
+          "amount": 59.27
+        },
+        {
+          "id": 4,
+          "amount": 438.02
+        }
+      ],
+      "output": {
+        "approved": 0,
+        "escalated": 948.73,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c161",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 14.6
+        },
+        {
+          "id": 2,
+          "amount": 51.39
+        },
+        {
+          "id": 3,
+          "amount": 12.74
+        },
+        {
+          "id": 4,
+          "amount": 4.47
+        },
+        {
+          "id": 5,
+          "amount": 293.71
+        },
+        {
+          "id": 6,
+          "amount": 16.97
+        },
+        {
+          "id": 7,
+          "amount": 11.96
+        }
+      ],
+      "output": {
+        "approved": 83.19999999999999,
+        "escalated": 322.63999999999993,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c162",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 102.02,
+        "escalated": 30.13,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 58.36
+        },
+        {
+          "id": 2,
+          "amount": 357.8
+        },
+        {
+          "id": 3,
+          "amount": 30.86
+        },
+        {
+          "id": 4,
+          "amount": 18.72
+        }
+      ],
+      "output": {
+        "approved": 160.38,
+        "escalated": 437.51,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c163",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 146.21,
+        "escalated": 43.61,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 11.69
+        },
+        {
+          "id": 2,
+          "amount": 19.17
+        },
+        {
+          "id": 3,
+          "amount": 14.96
+        }
+      ],
+      "output": {
+        "approved": 192.03,
+        "escalated": 43.61,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c164",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 26.86
+        },
+        {
+          "id": 2,
+          "amount": 58.73
+        },
+        {
+          "id": 3,
+          "amount": 44.05
+        },
+        {
+          "id": 4,
+          "amount": 31.81
+        },
+        {
+          "id": 5,
+          "amount": 17.97
+        },
+        {
+          "id": 6,
+          "amount": 1.13
+        },
+        {
+          "id": 7,
+          "amount": 43.2
+        },
+        {
+          "id": 8,
+          "amount": 23.86
+        }
+      ],
+      "output": {
+        "approved": 247.61,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c165",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 159.83,
+        "escalated": 93.88,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 21.29
+        },
+        {
+          "id": 2,
+          "amount": 419.47
+        },
+        {
+          "id": 3,
+          "amount": 23.1
+        }
+      ],
+      "output": {
+        "approved": 159.83,
+        "escalated": 557.74,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c166",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 10.42
+        },
+        {
+          "id": 2,
+          "amount": 237.11
+        },
+        {
+          "id": 3,
+          "amount": 32.43
+        },
+        {
+          "id": 4,
+          "amount": 359.78
+        },
+        {
+          "id": 5,
+          "amount": 31.42
+        },
+        {
+          "id": 6,
+          "amount": 45.84
+        },
+        {
+          "id": 7,
+          "amount": 33.47
+        }
+      ],
+      "output": {
+        "approved": 247.53,
+        "escalated": 502.94000000000005,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c167",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 185.21,
+        "escalated": 56.89,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 37.09
+        },
+        {
+          "id": 2,
+          "amount": 24.75
+        },
+        {
+          "id": 3,
+          "amount": 33.41
+        },
+        {
+          "id": 4,
+          "amount": 49.5
+        },
+        {
+          "id": 5,
+          "amount": 36.65
+        }
+      ],
+      "output": {
+        "approved": 185.21,
+        "escalated": 238.29,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c168",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 5.49
+        },
+        {
+          "id": 2,
+          "amount": 444.08
+        },
+        {
+          "id": 3,
+          "amount": 31.18
+        },
+        {
+          "id": 4,
+          "amount": 453.98
+        },
+        {
+          "id": 5,
+          "amount": 52.75
+        },
+        {
+          "id": 6,
+          "amount": 4.51
+        },
+        {
+          "id": 7,
+          "amount": 24.92
+        },
+        {
+          "id": 8,
+          "amount": 23.66
+        }
+      ],
+      "output": {
+        "approved": 5.49,
+        "escalated": 986.5,
+        "rejected": 48.58
+      }
+    },
+    {
+      "id": "c169",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 11.74,
+        "escalated": 2.78,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 19.77
+        },
+        {
+          "id": 2,
+          "amount": 17.22
+        },
+        {
+          "id": 3,
+          "amount": 132.27
+        },
+        {
+          "id": 4,
+          "amount": 23.53
+        },
+        {
+          "id": 5,
+          "amount": 56.17
+        },
+        {
+          "id": 6,
+          "amount": 3.13
+        },
+        {
+          "id": 7,
+          "amount": 57.9
+        },
+        {
+          "id": 8,
+          "amount": 329.79
+        }
+      ],
+      "output": {
+        "approved": 204.53,
+        "escalated": 449.77000000000004,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c170",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 168.48,
+        "escalated": 74.75,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 30.18
+        }
+      ],
+      "output": {
+        "approved": 168.48,
+        "escalated": 104.93,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c171",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 32.21
+        },
+        {
+          "id": 2,
+          "amount": 18.6
+        },
+        {
+          "id": 3,
+          "amount": 10.66
+        },
+        {
+          "id": 4,
+          "amount": 32.16
+        },
+        {
+          "id": 5,
+          "amount": 20.46
+        }
+      ],
+      "output": {
+        "approved": 114.09,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c172",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 57.51
+        },
+        {
+          "id": 2,
+          "amount": 47.24
+        },
+        {
+          "id": 3,
+          "amount": 23.69
+        }
+      ],
+      "output": {
+        "approved": 128.44,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c173",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 186.78
+        },
+        {
+          "id": 2,
+          "amount": 39.57
+        },
+        {
+          "id": 3,
+          "amount": 45.55
+        },
+        {
+          "id": 4,
+          "amount": 51.29
+        },
+        {
+          "id": 5,
+          "amount": 22.66
+        }
+      ],
+      "output": {
+        "approved": 226.35,
+        "escalated": 119.5,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c174",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 44.98
+        },
+        {
+          "id": 2,
+          "amount": 50.2
+        },
+        {
+          "id": 3,
+          "amount": 39.77
+        },
+        {
+          "id": 4,
+          "amount": 16.56
+        }
+      ],
+      "output": {
+        "approved": 151.51000000000002,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c175",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 20.38
+        },
+        {
+          "id": 2,
+          "amount": 27.85
+        }
+      ],
+      "output": {
+        "approved": 48.230000000000004,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c176",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 3.25,
+        "escalated": 23.13,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 34.29
+        },
+        {
+          "id": 2,
+          "amount": 48.93
+        },
+        {
+          "id": 3,
+          "amount": 58.93
+        },
+        {
+          "id": 4,
+          "amount": 7.18
+        },
+        {
+          "id": 5,
+          "amount": 6.95
+        }
+      ],
+      "output": {
+        "approved": 159.53,
+        "escalated": 23.13,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c177",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 25.85
+        },
+        {
+          "id": 2,
+          "amount": 41.98
+        },
+        {
+          "id": 3,
+          "amount": 25.87
+        },
+        {
+          "id": 4,
+          "amount": 23.84
+        },
+        {
+          "id": 5,
+          "amount": 310.85
+        }
+      ],
+      "output": {
+        "approved": 117.54,
+        "escalated": 310.85,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c178",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 29.6
+        },
+        {
+          "id": 2,
+          "amount": 36.28
+        },
+        {
+          "id": 3,
+          "amount": 12.52
+        },
+        {
+          "id": 4,
+          "amount": 47.41
+        },
+        {
+          "id": 5,
+          "amount": 18.86
+        }
+      ],
+      "output": {
+        "approved": 144.67,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c179",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 188.49,
+        "escalated": 21.88,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 30.35
+        },
+        {
+          "id": 2,
+          "amount": 21.39
+        },
+        {
+          "id": 3,
+          "amount": 39.23
+        },
+        {
+          "id": 4,
+          "amount": 30.95
+        },
+        {
+          "id": 5,
+          "amount": 52.06
+        },
+        {
+          "id": 6,
+          "amount": 47.37
+        },
+        {
+          "id": 7,
+          "amount": 9.94
+        },
+        {
+          "id": 8,
+          "amount": 39.44
+        }
+      ],
+      "output": {
+        "approved": 218.84,
+        "escalated": 262.26,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c180",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 43.48,
+        "escalated": 4.78,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 19.58
+        },
+        {
+          "id": 2,
+          "amount": 31.67
+        },
+        {
+          "id": 3,
+          "amount": 440.66
+        },
+        {
+          "id": 4,
+          "amount": 9.93
+        }
+      ],
+      "output": {
+        "approved": 94.72999999999999,
+        "escalated": 455.37,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c181",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 54.19
+        }
+      ],
+      "output": {
+        "approved": 54.19,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c182",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 1.46
+        },
+        {
+          "id": 2,
+          "amount": 44.17
+        },
+        {
+          "id": 3,
+          "amount": 3.24
+        },
+        {
+          "id": 4,
+          "amount": 449.61
+        },
+        {
+          "id": 5,
+          "amount": 22.56
+        },
+        {
+          "id": 6,
+          "amount": 60.62
+        },
+        {
+          "id": 7,
+          "amount": 130.81
+        }
+      ],
+      "output": {
+        "approved": 48.870000000000005,
+        "escalated": 663.5999999999999,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c183",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 9.02
+        },
+        {
+          "id": 2,
+          "amount": 14.67
+        },
+        {
+          "id": 3,
+          "amount": 45.2
+        },
+        {
+          "id": 4,
+          "amount": 47.13
+        },
+        {
+          "id": 5,
+          "amount": 26.83
+        },
+        {
+          "id": 6,
+          "amount": 42.04
+        },
+        {
+          "id": 7,
+          "amount": 24.39
+        }
+      ],
+      "output": {
+        "approved": 209.28000000000003,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c184",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 5.45
+        },
+        {
+          "id": 2,
+          "amount": 17.19
+        },
+        {
+          "id": 3,
+          "amount": 16.04
+        },
+        {
+          "id": 4,
+          "amount": 51.79
+        }
+      ],
+      "output": {
+        "approved": 90.47,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c185",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 44.42
+        },
+        {
+          "id": 2,
+          "amount": 19.27
+        },
+        {
+          "id": 3,
+          "amount": 47.78
+        },
+        {
+          "id": 4,
+          "amount": 25.18
+        },
+        {
+          "id": 5,
+          "amount": 31.18
+        },
+        {
+          "id": 6,
+          "amount": 16.53
+        },
+        {
+          "id": 7,
+          "amount": 2.7
+        },
+        {
+          "id": 8,
+          "amount": 59.33
+        }
+      ],
+      "output": {
+        "approved": 246.39,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c186",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 51.26,
+        "escalated": 67.14,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 1.76
+        },
+        {
+          "id": 2,
+          "amount": 19.97
+        },
+        {
+          "id": 3,
+          "amount": 46.35
+        },
+        {
+          "id": 4,
+          "amount": 43.94
+        }
+      ],
+      "output": {
+        "approved": 163.28,
+        "escalated": 67.14,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c187",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 118.35,
+        "escalated": 79.56,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 8.78
+        },
+        {
+          "id": 2,
+          "amount": 40.67
+        },
+        {
+          "id": 3,
+          "amount": 53.68
+        },
+        {
+          "id": 4,
+          "amount": 40.79
+        },
+        {
+          "id": 5,
+          "amount": 378.91
+        }
+      ],
+      "output": {
+        "approved": 167.8,
+        "escalated": 552.94,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c188",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 1.78
+        }
+      ],
+      "output": {
+        "approved": 1.78,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c189",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 251.2
+        }
+      ],
+      "output": {
+        "approved": 0,
+        "escalated": 251.2,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c190",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 30.01,
+        "escalated": 23.34,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 29.83
+        }
+      ],
+      "output": {
+        "approved": 59.84,
+        "escalated": 23.34,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c191",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 165.93,
+        "escalated": 33.39,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 20.47
+        }
+      ],
+      "output": {
+        "approved": 186.4,
+        "escalated": 33.39,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c192",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 164.01,
+        "escalated": 67.54,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 36.87
+        },
+        {
+          "id": 2,
+          "amount": 10.01
+        }
+      ],
+      "output": {
+        "approved": 164.01,
+        "escalated": 114.42,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c193",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 465.15
+        },
+        {
+          "id": 2,
+          "amount": 38.37
+        },
+        {
+          "id": 3,
+          "amount": 44.49
+        },
+        {
+          "id": 4,
+          "amount": 158.95
+        },
+        {
+          "id": 5,
+          "amount": 253.11
+        },
+        {
+          "id": 6,
+          "amount": 47.31
+        },
+        {
+          "id": 7,
+          "amount": 20.58
+        }
+      ],
+      "output": {
+        "approved": 0,
+        "escalated": 980.6500000000001,
+        "rejected": 47.31
+      }
+    },
+    {
+      "id": "c194",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 12.46
+        },
+        {
+          "id": 2,
+          "amount": 46.2
+        },
+        {
+          "id": 3,
+          "amount": 31.8
+        },
+        {
+          "id": 4,
+          "amount": 4.35
+        }
+      ],
+      "output": {
+        "approved": 94.81,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c195",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 111.95,
+        "escalated": 7.28,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 12.69
+        }
+      ],
+      "output": {
+        "approved": 124.64,
+        "escalated": 7.28,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c196",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 410.88
+        },
+        {
+          "id": 2,
+          "amount": 54.07
+        },
+        {
+          "id": 3,
+          "amount": 11.28
+        },
+        {
+          "id": 4,
+          "amount": 22.3
+        }
+      ],
+      "output": {
+        "approved": 0,
+        "escalated": 498.53,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c197",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 41.1
+        },
+        {
+          "id": 2,
+          "amount": 305.83
+        },
+        {
+          "id": 3,
+          "amount": 162.99
+        },
+        {
+          "id": 4,
+          "amount": 34.53
+        }
+      ],
+      "output": {
+        "approved": 41.1,
+        "escalated": 503.35,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c198",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 120.71,
+        "escalated": 7.5,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 96.98
+        },
+        {
+          "id": 2,
+          "amount": 36.7
+        },
+        {
+          "id": 3,
+          "amount": 53.64
+        },
+        {
+          "id": 4,
+          "amount": 294.22
+        },
+        {
+          "id": 5,
+          "amount": 38.53
+        },
+        {
+          "id": 6,
+          "amount": 34.29
+        }
+      ],
+      "output": {
+        "approved": 217.69,
+        "escalated": 464.88000000000005,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c199",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 30.51
+        },
+        {
+          "id": 2,
+          "amount": 10.99
+        },
+        {
+          "id": 3,
+          "amount": 38.95
+        },
+        {
+          "id": 4,
+          "amount": 480.66
+        },
+        {
+          "id": 5,
+          "amount": 2.16
+        },
+        {
+          "id": 6,
+          "amount": 7.25
+        }
+      ],
+      "output": {
+        "approved": 80.45,
+        "escalated": 490.07000000000005,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c200",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 33.3,
+        "escalated": 92.33,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 35.63
+        },
+        {
+          "id": 2,
+          "amount": 56.31
+        },
+        {
+          "id": 3,
+          "amount": 45.68
+        },
+        {
+          "id": 4,
+          "amount": 23.66
+        },
+        {
+          "id": 5,
+          "amount": 34.76
+        }
+      ],
+      "output": {
+        "approved": 125.24000000000001,
+        "escalated": 196.42999999999998,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c201",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 249.7,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 0.1
+        },
+        {
+          "id": 2,
+          "amount": 0.2
+        }
+      ],
+      "output": {
+        "approved": 249.99999999999997,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c202",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 0,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 0.1
+        },
+        {
+          "id": 2,
+          "amount": 0.2
+        },
+        {
+          "id": 3,
+          "amount": 249.7
+        }
+      ],
+      "output": {
+        "approved": 250,
+        "escalated": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c203",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 200,
+        "escalated": 0,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 40
+        },
+        {
+          "id": 2,
+          "amount": 40
+        }
+      ],
+      "output": {
+        "approved": 240,
+        "escalated": 40,
+        "rejected": 0
+      }
+    },
+    {
+      "id": "c204",
+      "limits": {
+        "autoApprove": 250,
+        "hard": 1000
+      },
+      "start": {
+        "approved": 100.1,
+        "escalated": 899.7,
+        "rejected": 0
+      },
+      "requests": [
+        {
+          "id": 1,
+          "amount": 0.2
+        }
+      ],
+      "output": {
+        "approved": 100.1,
+        "escalated": 899.7,
+        "rejected": 0.2
+      }
+    }
+  ]
+}

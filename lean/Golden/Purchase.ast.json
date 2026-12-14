@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "source": "examples/golden/src/purchase.theorem.ts",
   "types": [
     {
@@ -93,6 +93,9 @@
       "body": {
         "kind": "let",
         "name": "committed",
+        "type": {
+          "kind": "int"
+        },
         "value": {
           "kind": "bin",
           "op": "add",
@@ -116,6 +119,9 @@
         "body": {
           "kind": "let",
           "name": "after",
+          "type": {
+            "kind": "int"
+          },
           "value": {
             "kind": "bin",
             "op": "add",
@@ -152,6 +158,7 @@
             },
             "then": {
               "kind": "record",
+              "type": "Totals",
               "fields": [
                 {
                   "name": "approved",
@@ -220,6 +227,7 @@
               },
               "then": {
                 "kind": "record",
+                "type": "Totals",
                 "fields": [
                   {
                     "name": "approved",
@@ -270,6 +278,7 @@
               },
               "else": {
                 "kind": "record",
+                "type": "Totals",
                 "fields": [
                   {
                     "name": "approved",

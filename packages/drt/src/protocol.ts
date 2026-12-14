@@ -1,0 +1,62 @@
+import { spawn } from 'node:child_process'
+import { encode, fromJson, toJson, type Value } from '@zodac/codec'
+
+export type Call = { readonly function: string; readonly args: readonly Value[] }
+
+export type Outcome = { readonly kind: 'ok'; readonly value: string } | { readonly kind: 'error'; readonly message: string }
+
+export type NodeName = 'node' | 'node22'
+
+const STDERR_TAIL = 4000
+
+export function requestLine(call: Call): string {
+  return JSON.stringify({ function: call.function, args: call.args.map((arg) => toJson(arg)) })
+}
+
+export function parseReply(line: string): Outcome {
+  const reply: unknown = JSON.parse(line)
+  if (typeof reply !== 'object' || reply === null || Array.isArray(reply)) throw new Error(`reply is not an object: ${line}`)
+  const keys = Object.keys(reply)
+  if (keys.length === 1 && 'ok' in reply) return { kind: 'ok', value: encode(fromJson(reply.ok)) }
+  if (keys.length === 1 && 'error' in reply && typeof reply.error === 'string') return { kind: 'error', message: reply.error }
+  throw new Error(`reply is neither {"ok": <value>} nor {"error": <string>}: ${line}`)
+}
+
+function outcomes(label: string, stdout: string, expected: number): readonly Outcome[] {
+  const lines = stdout.split('\n')
+  if (lines.pop() !== '') throw new Error(`${label} did not end its last reply with a newline`)
+  if (lines.length !== expected) throw new Error(`${label} gave ${lines.length} replies for ${expected} calls`)
+  return lines.map((line) => parseReply(line))
+}
+
+export type Exchange = {
+  readonly label: string
+  readonly command: string
+  readonly args: readonly string[]
+  readonly cwd?: string
+  readonly calls: readonly Call[]
+}
+
+/** Writes every call as a request line to one process and reads one reply per call. */
+export function exchange(options: Exchange): Promise<readonly Outcome[]> {
+  return new Promise((done, fail) => {
+    const child = spawn(options.command, options.args, { cwd: options.cwd, stdio: ['pipe', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    // Decoded as streams, so a UTF-8 character split across two chunks stays whole.
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk))
+    child.on('error', fail)
+    // A write error means the process stopped reading; its exit code and stderr, reported on close, say why.
+    child.stdin.on('error', () => {})
+    child.on('close', (code) => {
+      if (code !== 0) return fail(new Error(`${options.label} exited with ${code}: ${stderr.slice(-STDERR_TAIL)}`))
+      try {
+        done(outcomes(options.label, stdout, options.calls.length))
+      } catch (error) {
+        fail(error)
+      }
+    })
+    child.stdin.end(options.calls.map((call) => `${requestLine(call)}\n`).join(''))
+  })
+}

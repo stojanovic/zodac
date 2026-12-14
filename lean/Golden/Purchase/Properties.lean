@@ -10,7 +10,8 @@ theorem conservation (limits : Limits) (start : Totals) (requests : List Request
       (decideRequest limits t r).approved + (decideRequest limits t r).escalated + (decideRequest limits t r).rejected =
         t.approved + t.escalated + t.rejected + r.amount := by
     intro t r
-    unfold decideRequest
+    -- By attribute, not by name, so a refactor that extracts a helper needs no proof edit.
+    simp only [translation_def]
     by_cases h1 : t.approved + t.escalated + r.amount ≤ limits.autoApprove
     · simp only [h1, ite_true]
       omega
@@ -40,7 +41,7 @@ theorem exact_tiers (limits : Limits) (totals : Totals) (request : Request) :
         d.approved = totals.approved ∧ d.escalated = totals.escalated + request.amount ∧ d.rejected = totals.rejected) ∧
     (limits.autoApprove < after → limits.hard < after →
         d.approved = totals.approved ∧ d.escalated = totals.escalated ∧ d.rejected = totals.rejected + request.amount) := by
-  simp only [decideRequest]
+  simp only [translation_def]
   refine ⟨fun h1 => ?_, fun h1 h2 => ?_, fun h1 h2 => ?_⟩
   · simp only [h1, ite_true, and_self]
   · have n1 : ¬ (totals.approved + totals.escalated + request.amount ≤ limits.autoApprove) := by omega

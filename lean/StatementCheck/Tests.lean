@@ -48,7 +48,7 @@ private def withSub (m : Ast.Module) : Ast.Module :=
   { m with functions := m.functions.map fun f =>
       if f.name == "decideRequest" then
         { f with body := match f.body with
-          | .let_ x (.bin .add a b) rest => .let_ x (.bin .sub a b) rest
+          | .let_ x t (.bin .add a b) rest => .let_ x t (.bin .sub a b) rest
           | e => e }
       else f }
 
@@ -95,7 +95,7 @@ private def withTotalsReordered (m : Ast.Module) : Ast.Module :=
 
 #eval show MetaM Unit from do
   let ast := withSub (← golden)
-  unless ast.functions.map (·.body) |>.head? |>.any (· matches .let_ _ (.bin .sub _ _) _) do
+  unless ast.functions.map (·.body) |>.head? |>.any (· matches .let_ _ _ (.bin .sub _ _) _) do
     throwError "changed AST: the first add was not changed to sub"
   expectVerdicts "changed AST" (← checkModule ast `Golden.Purchase `Golden.Purchase)
     [rejected "decideRequest" [differs, "AST differs from the frontend's AST"], rejected "decideMonth" [differs]]

@@ -174,7 +174,7 @@ Each built-in is implemented once in Lean, with its `eval` lemma proven once. Th
 - **Semantics loop.** Generated well-typed subset programs run in Node and through `eval`. This tests that `eval` matches the JavaScript engine.
 - **End-to-end loop.** Generated inputs, derived from each real function's types, run through the original TypeScript in Node and through the compiled Lean definition. This tests the frontend and the value encoding.
 
-Both loops compare output in one canonical encoding. JSON has no bigint and JSON.stringify throws on one, so each integer travels as a tagged object such as {"$bigint":"15000"}, which describes itself without the function's types. fast-check, the frontend and Lean share that single codec.
+Both loops compare output in one canonical encoding. JSON has no bigint and JSON.stringify throws on one, so each integer travels as a tagged object such as {"$bigint":"15000"}, which describes itself without the function's types. fast-check, the frontend and Lean share that single codec. The codec covers runtime values crossing between Node and Lean. An integer literal in the AST JSON is part of the program, not a runtime value, and its node already names its kind, so it is written as `{"kind":"int","value":"15000"}`.
 
 Case counts are configurable. The defaults are 1,000 generated cases per function on every push and 100,000 nightly. Seeds are recorded, and every failing case is saved as a regression case.
 

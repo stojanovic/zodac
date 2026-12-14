@@ -1,0 +1,57 @@
+import Translate.Render
+import Ast.Json
+import StatementCheck.Check
+import Acceptance.Refactored.Equiv
+
+/-! Fails the build unless the refactored golden example renders to its committed files, its
+equivalence theorems all check, and its property proofs are Golden's with only the module name
+changed. Paths are relative to `lean/`. -/
+
+namespace Acceptance.Tests
+
+open Lean Meta StatementCheck Translate
+
+def firstDiff : Nat → List String → List String → Option String
+  | _, [], [] => none
+  | n, e :: es, a :: as =>
+    if e == a then firstDiff (n + 1) es as else some s!"line {n}: expected {repr e}, got {repr a}"
+  | n, es, as => some s!"line {n}: expected {repr es.head?}, got {repr as.head?}"
+
+def mismatch (label expected actual : String) : List String :=
+  match firstDiff 1 (expected.splitOn "\n") (actual.splitOn "\n") with
+  | some d => [s!"{label} differs at {d}"]
+  | none => []
+
+def throwAll (errors : List String) : IO Unit :=
+  unless errors.isEmpty do throw (IO.userError (String.intercalate "\n" errors))
+
+private def refactored : IO Ast.Module := Ast.Module.load "Acceptance/Refactored.ast.json"
+
+#eval show IO Unit from do
+  let m ← refactored
+  let defs ← IO.FS.readFile "Acceptance/Refactored.lean"
+  let equiv ← IO.FS.readFile "Acceptance/Refactored/Equiv.lean"
+  throwAll (mismatch "Acceptance/Refactored.lean" defs (renderDefs m "Acceptance.Refactored") ++
+    mismatch "Acceptance/Refactored/Equiv.lean" equiv (renderEquiv m "Acceptance.Refactored"))
+
+#eval show MetaM Unit from do
+  let actual ← checkModule (← refactored) `Acceptance.Refactored `Acceptance.Refactored
+  let expected := ["committedSpend", "decideRequest", "decideMonth"].map fun name =>
+    ({ name, status := "proven", reasons := [] } : Verdict)
+  unless actual == expected do
+    throwError "refactored: expected {repr expected}, got {repr actual}"
+
+private def renamed (line : String) : String :=
+  match line with
+  | "import Golden.Purchase" => "import Acceptance.Refactored"
+  | "namespace Golden.Purchase" => "namespace Acceptance.Refactored"
+  | "end Golden.Purchase" => "end Acceptance.Refactored"
+  | l => l
+
+#eval show IO Unit from do
+  let golden ← IO.FS.readFile "Golden/Purchase/Properties.lean"
+  let properties ← IO.FS.readFile "Acceptance/Refactored/Properties.lean"
+  let expected := String.intercalate "\n" ((golden.splitOn "\n").map renamed)
+  throwAll (mismatch "Acceptance/Refactored/Properties.lean" expected properties)
+
+end Acceptance.Tests

@@ -47,9 +47,9 @@ instance : Encode Request := ⟨fun r => .record [("id", encode r.id), ("amount"
 
 @[translation_simp] theorem Request.field_amount (r : Request) : getField (encode r) "amount" = .ok (encode r.amount) := rfl
 
-def decideRequest (limits : Limits) (totals : Totals) (request : Request) : Totals :=
-  let committed := totals.approved + totals.escalated
-  let after := committed + request.amount
+@[translation_def] def decideRequest (limits : Limits) (totals : Totals) (request : Request) : Totals :=
+  let committed : Int := totals.approved + totals.escalated
+  let after : Int := committed + request.amount
   if after ≤ limits.autoApprove then
     { approved := totals.approved + request.amount, escalated := totals.escalated, rejected := totals.rejected }
   else if after ≤ limits.hard then
@@ -57,7 +57,7 @@ def decideRequest (limits : Limits) (totals : Totals) (request : Request) : Tota
   else
     { approved := totals.approved, escalated := totals.escalated, rejected := totals.rejected + request.amount }
 
-def decideMonth (limits : Limits) (start : Totals) (requests : List Request) : Totals :=
+@[translation_def] def decideMonth (limits : Limits) (start : Totals) (requests : List Request) : Totals :=
   requests.foldl (fun totals request => decideRequest limits totals request) start
 
 def decideRequest_ast : FunDecl where

@@ -180,6 +180,7 @@ test('a field shorthand reads the variable of that name', () => {
   const source = lines(point.trimEnd(), 'export function make(x: bigint, y: bigint): Point {', '  return { x, y }', '}')
   expect(bodyOf(source, 'make')).toStrictEqual({
     kind: 'record',
+    type: 'Point',
     fields: [
       { name: 'x', value: { kind: 'var', name: 'x' } },
       { name: 'y', value: { kind: 'var', name: 'y' } },
@@ -191,6 +192,7 @@ test('fields written out of declared order are emitted in declared order', () =>
   const source = lines(point.trimEnd(), 'export function make(a: bigint, b: bigint): Point {', '  return { y: b, x: a }', '}')
   expect(bodyOf(source, 'make')).toStrictEqual({
     kind: 'record',
+    type: 'Point',
     fields: [
       { name: 'x', value: a },
       { name: 'y', value: b },
@@ -237,6 +239,7 @@ test('a const inside a reduce block body becomes let inside fold', () => {
     body: {
       kind: 'let',
       name: 'doubled',
+      type: { kind: 'int' },
       value: { kind: 'bin', op: 'mul', left: { kind: 'var', name: 'x' }, right: { kind: 'int', value: '2' } },
       body: { kind: 'bin', op: 'add', left: { kind: 'var', name: 'acc' }, right: { kind: 'var', name: 'doubled' } },
     },

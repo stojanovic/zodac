@@ -1,5 +1,5 @@
 name = "zodac"
-defaultTargets = ["Semantics", "Ast", "Translate", "StatementCheck", "CheckFixtures", "Golden", "translate", "check-statements"]
+defaultTargets = ["Semantics", "Ast", "Translate", "StatementCheck", "CheckFixtures", "Golden", "Acceptance", "Codec", "Drt", "translate", "check-statements", "drt-eval"]
 
 # Every library builds all of its modules through `globs`, so test modules run in
 # `lake build` without a root module importing them into everything downstream.
@@ -35,6 +35,21 @@ globs = ["CheckFixtures.*"]
 name = "Golden"
 globs = ["Golden.*"]
 
+# Phase 1 acceptance checks that need Lean: the golden example refactored with an extracted helper.
+[[lean_lib]]
+name = "Acceptance"
+globs = ["Acceptance.*"]
+
+# Runtime values to and from the canonical JSON the DRT loops compare: {"$bigint": "..."}.
+[[lean_lib]]
+name = "Codec"
+globs = ["Codec.*"]
+
+# Runs `eval` on AST JSON for the DRT loops.
+[[lean_lib]]
+name = "Drt"
+globs = ["Drt.*"]
+
 [[lean_exe]]
 name = "translate"
 root = "Translate.Main"
@@ -43,3 +58,7 @@ root = "Translate.Main"
 name = "check-statements"
 root = "StatementCheck.Main"
 supportInterpreter = true
+
+[[lean_exe]]
+name = "drt-eval"
+root = "Drt.Main"

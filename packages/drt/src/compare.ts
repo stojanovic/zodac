@@ -1,0 +1,28 @@
+import { encode } from '@zodac/codec'
+import type { Call, Outcome } from './protocol.ts'
+
+export type Disagreement = {
+  readonly call: Call
+  readonly function: string
+  readonly args: string
+  readonly outcomes: Readonly<Record<string, Outcome>>
+}
+
+// An error is never agreement: a subset function does not fail on a well-typed input.
+function agree(outcomes: readonly Outcome[]): boolean {
+  const [first] = outcomes
+  return first?.kind === 'ok' && outcomes.every((outcome) => outcome.kind === 'ok' && outcome.value === first.value)
+}
+
+export function compare(calls: readonly Call[], sides: Readonly<Record<string, readonly Outcome[]>>): readonly Disagreement[] {
+  const entries = Object.entries(sides)
+  if (entries.length < 2) throw new Error(`compare needs at least two sides, got ${entries.length}`)
+  for (const [name, outcomes] of entries) {
+    if (outcomes.length !== calls.length) throw new Error(`side ${name} has ${outcomes.length} outcomes for ${calls.length} calls`)
+  }
+  return calls.flatMap((call, index) => {
+    const at = entries.map(([name, outcomes]): [string, Outcome] => [name, outcomes[index] as Outcome])
+    if (agree(at.map(([, outcome]) => outcome))) return []
+    return [{ call, function: call.function, args: encode(call.args), outcomes: Object.fromEntries(at) }]
+  })
+}

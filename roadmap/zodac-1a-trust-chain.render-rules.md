@@ -48,11 +48,11 @@ with one `field_` lemma per field, in field order.
 Definition of `f` with parameters `p1 : t1 ... pn : tn` and result `t`:
 
 ```
-def f (p1 : t1) (pn : tn) : t :=
+@[translation_def] def f (p1 : t1) (pn : tn) : t :=
   <body in statement position, indent 2>
 ```
 
-A function with no parameters renders `def f : t :=`.
+A function with no parameters renders `@[translation_def] def f : t :=`. The attribute (version 2, registered in `Semantics/Attr.lean`) goes on the translated definition only, never on `f_ast`, `table_f` or an encoder: a property proof unfolds the program with `simp only [translation_def]`, so a refactor that extracts a helper leaves the proof valid.
 
 AST constant and call table, where `prev` is `noCalls` for the first function and `table_<previous function>` otherwise:
 
@@ -71,7 +71,7 @@ def table_f : Calls := extend prev f_ast
 
 Statement position is a definition body, the body of a `let` in statement position, and an `if` branch in statement position.
 
-- `let x v b` → `let x := <v inline>`, a newline, then `b` in statement position at the same indent.
+- `let x T v b` → `let x : T := <v inline>` (T rendered by the Types table), a newline, then `b` in statement position at the same indent.
 - `if c t e` → `if <c inline> then`, newline, `t` at indent + 2, newline, then:
   - if `e` is an `if`: `else if <cond> then` on one line, continuing the same chain;
   - otherwise `else`, newline, `e` at indent + 2.
@@ -86,13 +86,19 @@ Inline forms:
 | `bin` | `l + r`, `l - r`, `l * r` |
 | `cmp` | `l < r`, `l ≤ r`, `l > r`, `l ≥ r`, `l = r`, `l ≠ r` |
 | `if c t e` | `(if c then t else e)` |
-| `let x v b` | `(let x := v; b)` |
-| `record` | `{ f1 := e1, f2 := e2 }` |
+| `let x T v b` | `(let x : T := v; b)` |
+| `record T` | `{ f1 := e1, f2 := e2 }`, or `({ f1 := e1, f2 := e2 } : T)` where Lean cannot infer the type (below) |
 | `field r n` | `r.n` |
 | `call f args` | `f a1 a2`; with no arguments, `f` |
 | `fold xs init acc item body` | `xs.foldl (fun acc item => body) init` |
 
 Parentheses: an operand of `bin` or `cmp`, a call argument, a field's record, a fold's array and a fold's `init` are wrapped in `( )` unless they are an `int` with a non-negative value, a `var`, a `field`, or a `record`. A fold's `body` and a record field's value are never wrapped. Inline `if` and `let` carry their own parentheses.
+
+Ascription (version 2). Three positions give Lean no expected type: a field's record, a fold's `init` and a fold's `body`. A comparison is a fourth when neither of its operands is anchored, because a numeral with no expected type defaults to `Nat`; there the left operand is the one ascribed.
+
+An expression in one of those positions is written `(<text> : T)`, where `T` is its type from the AST, unless it is **anchored**: a variable, a field read or a call fixes its own type, and so does a `bin`, `if` or `let` with an anchored part (either operand, either branch, the body), or a fold with an anchored `init`. A literal and a record literal are never anchored. So `{ x := 1 }.x` becomes `({ x := 1 } : R).x`, `(if c < 0 then { x := 1 } else { x := 2 }).x` becomes `((if ...) : R).x`, a fold over `0` becomes `xs.foldl (...) (0 : Int)`, and `(1 - 2) < 0` becomes `((1 - 2) : Int) < 0`, while `after ≤ limits.autoApprove` and `xs.foldl f start` stay bare.
+
+Everywhere else (a definition's result, an `if` branch, a typed `let`'s value, a call argument, a record field's value, an arithmetic operand) Lean knows the type, and nothing is ascribed. An ascribed text is never wrapped again.
 
 ## AST term
 

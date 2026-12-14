@@ -1,0 +1,36 @@
+{
+  "valid": [
+    { "input": "{\"$bigint\":\"0\"}", "canonical": "{\"$bigint\":\"0\"}" },
+    { "input": "{\"$bigint\":\"-15000\"}", "canonical": "{\"$bigint\":\"-15000\"}" },
+    { "input": "{\"$bigint\":\"123456789012345678901234567890\"}", "canonical": "{\"$bigint\":\"123456789012345678901234567890\"}" },
+    { "input": "[]", "canonical": "[]" },
+    { "input": "[{\"$bigint\":\"1\"},{\"$bigint\":\"2\"}]", "canonical": "[{\"$bigint\":\"1\"},{\"$bigint\":\"2\"}]" },
+    { "input": "{}", "canonical": "{}" },
+    {
+      "input": "{\"approved\":{\"$bigint\":\"24000\"},\"escalated\":{\"$bigint\":\"0\"},\"rejected\":{\"$bigint\":\"0\"}}",
+      "canonical": "{\"approved\":{\"$bigint\":\"24000\"},\"escalated\":{\"$bigint\":\"0\"},\"rejected\":{\"$bigint\":\"0\"}}"
+    },
+    {
+      "input": "{\"total\":{\"$bigint\":\"5\"},\"items\":[{\"id\":{\"$bigint\":\"1\"},\"amount\":{\"$bigint\":\"5\"}}]}",
+      "canonical": "{\"items\":[{\"amount\":{\"$bigint\":\"5\"},\"id\":{\"$bigint\":\"1\"}}],\"total\":{\"$bigint\":\"5\"}}"
+    },
+    { "input": " { \"b\" : { \"$bigint\" : \"1\" } , \"a\" : { \"$bigint\" : \"2\" } } ", "canonical": "{\"a\":{\"$bigint\":\"2\"},\"b\":{\"$bigint\":\"1\"}}" }
+  ],
+  "invalid": [
+    { "input": "15000", "why": "a JSON number: integers must be tagged" },
+    { "input": "\"15000\"", "why": "a string" },
+    { "input": "true", "why": "a boolean: not a phase 1 value" },
+    { "input": "null", "why": "null: absent values are not in the subset" },
+    { "input": "{\"$bigint\":\"007\"}", "why": "leading zeros" },
+    { "input": "{\"$bigint\":\"-0\"}", "why": "negative zero" },
+    { "input": "{\"$bigint\":\"1.5\"}", "why": "not an integer" },
+    { "input": "{\"$bigint\":\"\"}", "why": "empty digits" },
+    { "input": "{\"$bigint\":15000}", "why": "the tag's value must be a string" },
+    { "input": "{\"$bigint\":\"1\",\"x\":{\"$bigint\":\"2\"}}", "why": "a tag with another key" },
+    { "input": "{\"$other\":{\"$bigint\":\"1\"}}", "why": "a record key that is not a subset name" },
+    { "input": "{\"a b\":{\"$bigint\":\"1\"}}", "why": "a record key with a space" },
+    { "input": "{\"x\":null}", "why": "a null field" },
+    { "input": "{\"x\":1}", "why": "an untagged number field" },
+    { "input": "[1]", "why": "an untagged number in an array" }
+  ]
+}

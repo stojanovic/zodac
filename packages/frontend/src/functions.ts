@@ -94,7 +94,7 @@ function compileConst(ctx: Context, statement: ts.VariableStatement, after: Tail
   const type = declaration.type === undefined ? value?.type : annotated
   const body = compileTail(ctx, { ...after, scope: new Map(after.scope).set(name, type) })
   if (!isConst || !named || type === undefined || value === undefined || body === undefined) return undefined
-  return { kind: 'let', name, value: value.expr, body }
+  return { kind: 'let', name, type, value: value.expr, body }
 }
 
 function compileIf(ctx: Context, statement: ts.IfStatement, after: Tail): AstExpr | undefined {

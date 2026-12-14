@@ -40,7 +40,7 @@ export function compileFile(file: string, options: { readonly sourceRoot: string
   if (ctx.diagnostics.length > 0 || definedTypes.length !== types.length || definedFunctions.length !== functions.length) {
     return { ok: false, diagnostics: ctx.diagnostics.toSorted((a, b) => a.line - b.line || a.column - b.column) }
   }
-  return { ok: true, module: { version: 1, source, types: definedTypes, functions: definedFunctions } }
+  return { ok: true, module: { version: 2, source, types: definedTypes, functions: definedFunctions } }
 }
 
 function topLevelCode(statement: ts.Statement): DiagnosticCode {

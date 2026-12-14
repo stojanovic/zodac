@@ -70,6 +70,50 @@ test('parseArgs reads verify', () => {
   })
 })
 
+test('parseArgs reads drt with defaults', () => {
+  expect(parseArgs(['drt', 'a.theorem.ts', '--module', 'Golden.Purchase'])).toEqual({
+    command: 'drt',
+    file: 'a.theorem.ts',
+    module: 'Golden.Purchase',
+    leanProject: 'lean',
+    runs: 1000,
+    seed: undefined,
+  })
+})
+
+test('parseArgs reads drt with every option', () => {
+  expect(parseArgs(['drt', 'a.ts', '--module', 'M', '--lean-project', 'p', '--runs', '20', '--seed', '0'])).toEqual({
+    command: 'drt',
+    file: 'a.ts',
+    module: 'M',
+    leanProject: 'p',
+    runs: 20,
+    seed: 0,
+  })
+})
+
+test.each([
+  { label: 'zero runs', args: ['--runs', '0'], message: '--runs' },
+  { label: 'fractional runs', args: ['--runs', '1.5'], message: '--runs' },
+  { label: 'non-numeric runs', args: ['--runs', 'many'], message: '--runs' },
+  { label: 'a negative seed', args: ['--seed', '-1'], message: '--seed' },
+  { label: 'a non-numeric seed', args: ['--seed', 'x'], message: '--seed' },
+  { label: '--out', args: ['--out', 'o'], message: '--out' },
+  { label: '--json', args: ['--json'], message: '--json' },
+])('parseArgs rejects drt with $label', ({ args, message }) => {
+  expect(() => parseArgs(['drt', 'a.ts', '--module', 'M', ...args])).toThrow(UsageError)
+  expect(() => parseArgs(['drt', 'a.ts', '--module', 'M', ...args])).toThrow(message)
+})
+
+test('parseArgs rejects drt without a file or a module', () => {
+  expect(() => parseArgs(['drt', '--module', 'M'])).toThrow(UsageError)
+  expect(() => parseArgs(['drt', 'a.ts'])).toThrow(UsageError)
+})
+
+test('the unknown-command message lists every command', () => {
+  expect(() => parseArgs(['build'])).toThrow('use compile, verify, drt or help')
+})
+
 test('parseArgs gives help for help, --help and no arguments', () => {
   expect(parseArgs([])).toEqual({ command: 'help' })
   expect(parseArgs(['help'])).toEqual({ command: 'help' })

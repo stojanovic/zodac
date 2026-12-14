@@ -1,0 +1,18 @@
+{
+  "name": "@zodac/lint",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Subset lint rules for theorem files, one plugin for oxlint and ESLint.",
+  "type": "module",
+  "exports": {
+    ".": "./src/plugin.mjs"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@typescript-eslint/parser": "8.75.0",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3"
+  }
+}

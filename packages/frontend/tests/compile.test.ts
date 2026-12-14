@@ -1,7 +1,8 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from 'vitest'
-import { type AstModule, type CompileResult, compileFile, formatDiagnostic } from '../src/index.ts'
+import { type AstExpr, type AstModule, type CompileResult, compileFile, formatDiagnostic } from '../src/index.ts'
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..')
 const goldenText = fs.readFileSync(path.join(repoRoot, 'lean/Golden/Purchase.ast.json'), 'utf8')
@@ -29,6 +30,7 @@ test('accepts every construct of the subset tour', () => {
   })
   expect(module.functions[0]?.body).toStrictEqual({
     kind: 'record',
+    type: 'Point',
     fields: [
       {
         name: 'x',
@@ -49,6 +51,48 @@ test('accepts every construct of the subset tour', () => {
         },
       },
     ],
+  })
+})
+
+function bodyOf(source: string): AstExpr | undefined {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compile-'))
+  try {
+    const file = path.join(dir, 'case.theorem.ts')
+    fs.writeFileSync(file, source)
+    return moduleOf(compileFile(file, { sourceRoot: dir })).functions[0]?.body
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+test('an annotated const keeps its record type on the let', () => {
+  const source = [
+    'export type Totals = {',
+    '  readonly approved: bigint',
+    '}',
+    'export function f(a: bigint): Totals {',
+    '  const x: Totals = { approved: a }',
+    '  return x',
+    '}',
+    '',
+  ].join('\n')
+  expect(bodyOf(source)).toStrictEqual({
+    kind: 'let',
+    name: 'x',
+    type: { kind: 'record', name: 'Totals' },
+    value: { kind: 'record', type: 'Totals', fields: [{ name: 'approved', value: { kind: 'var', name: 'a' } }] },
+    body: { kind: 'var', name: 'x' },
+  })
+})
+
+test('an unannotated const takes the type of its value', () => {
+  const source = ['export function f(a: bigint, b: bigint): bigint {', '  const n = a + b', '  return n', '}', ''].join('\n')
+  expect(bodyOf(source)).toStrictEqual({
+    kind: 'let',
+    name: 'n',
+    type: { kind: 'int' },
+    value: { kind: 'bin', op: 'add', left: { kind: 'var', name: 'a' }, right: { kind: 'var', name: 'b' } },
+    body: { kind: 'var', name: 'n' },
   })
 })
 

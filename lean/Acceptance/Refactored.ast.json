@@ -1,0 +1,414 @@
+{
+  "version": 2,
+  "source": "examples/golden/fixtures/refactored.theorem.ts",
+  "types": [
+    {
+      "name": "Limits",
+      "fields": [
+        {
+          "name": "autoApprove",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "hard",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Totals",
+      "fields": [
+        {
+          "name": "approved",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "escalated",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "rejected",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Request",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "committedSpend",
+      "params": [
+        {
+          "name": "totals",
+          "type": {
+            "kind": "record",
+            "name": "Totals"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "totals"
+          },
+          "name": "approved"
+        },
+        "right": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "totals"
+          },
+          "name": "escalated"
+        }
+      }
+    },
+    {
+      "name": "decideRequest",
+      "params": [
+        {
+          "name": "limits",
+          "type": {
+            "kind": "record",
+            "name": "Limits"
+          }
+        },
+        {
+          "name": "totals",
+          "type": {
+            "kind": "record",
+            "name": "Totals"
+          }
+        },
+        {
+          "name": "request",
+          "type": {
+            "kind": "record",
+            "name": "Request"
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "Totals"
+      },
+      "body": {
+        "kind": "let",
+        "name": "after",
+        "type": {
+          "kind": "int"
+        },
+        "value": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "call",
+            "fn": "committedSpend",
+            "args": [
+              {
+                "kind": "var",
+                "name": "totals"
+              }
+            ]
+          },
+          "right": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "request"
+            },
+            "name": "amount"
+          }
+        },
+        "body": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "le",
+            "left": {
+              "kind": "var",
+              "name": "after"
+            },
+            "right": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "limits"
+              },
+              "name": "autoApprove"
+            }
+          },
+          "then": {
+            "kind": "record",
+            "type": "Totals",
+            "fields": [
+              {
+                "name": "approved",
+                "value": {
+                  "kind": "bin",
+                  "op": "add",
+                  "left": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "totals"
+                    },
+                    "name": "approved"
+                  },
+                  "right": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "request"
+                    },
+                    "name": "amount"
+                  }
+                }
+              },
+              {
+                "name": "escalated",
+                "value": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "totals"
+                  },
+                  "name": "escalated"
+                }
+              },
+              {
+                "name": "rejected",
+                "value": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "totals"
+                  },
+                  "name": "rejected"
+                }
+              }
+            ]
+          },
+          "else": {
+            "kind": "if",
+            "cond": {
+              "kind": "cmp",
+              "op": "le",
+              "left": {
+                "kind": "var",
+                "name": "after"
+              },
+              "right": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "limits"
+                },
+                "name": "hard"
+              }
+            },
+            "then": {
+              "kind": "record",
+              "type": "Totals",
+              "fields": [
+                {
+                  "name": "approved",
+                  "value": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "totals"
+                    },
+                    "name": "approved"
+                  }
+                },
+                {
+                  "name": "escalated",
+                  "value": {
+                    "kind": "bin",
+                    "op": "add",
+                    "left": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "totals"
+                      },
+                      "name": "escalated"
+                    },
+                    "right": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "request"
+                      },
+                      "name": "amount"
+                    }
+                  }
+                },
+                {
+                  "name": "rejected",
+                  "value": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "totals"
+                    },
+                    "name": "rejected"
+                  }
+                }
+              ]
+            },
+            "else": {
+              "kind": "record",
+              "type": "Totals",
+              "fields": [
+                {
+                  "name": "approved",
+                  "value": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "totals"
+                    },
+                    "name": "approved"
+                  }
+                },
+                {
+                  "name": "escalated",
+                  "value": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "totals"
+                    },
+                    "name": "escalated"
+                  }
+                },
+                {
+                  "name": "rejected",
+                  "value": {
+                    "kind": "bin",
+                    "op": "add",
+                    "left": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "totals"
+                      },
+                      "name": "rejected"
+                    },
+                    "right": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "request"
+                      },
+                      "name": "amount"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "decideMonth",
+      "params": [
+        {
+          "name": "limits",
+          "type": {
+            "kind": "record",
+            "name": "Limits"
+          }
+        },
+        {
+          "name": "start",
+          "type": {
+            "kind": "record",
+            "name": "Totals"
+          }
+        },
+        {
+          "name": "requests",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Request"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "Totals"
+      },
+      "body": {
+        "kind": "fold",
+        "array": {
+          "kind": "var",
+          "name": "requests"
+        },
+        "init": {
+          "kind": "var",
+          "name": "start"
+        },
+        "acc": "totals",
+        "item": "request",
+        "body": {
+          "kind": "call",
+          "fn": "decideRequest",
+          "args": [
+            {
+              "kind": "var",
+              "name": "limits"
+            },
+            {
+              "kind": "var",
+              "name": "totals"
+            },
+            {
+              "kind": "var",
+              "name": "request"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

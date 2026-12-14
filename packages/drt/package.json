@@ -1,0 +1,19 @@
+{
+  "name": "@zodac/drt",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Differential random testing: Node against Lean, for the semantics and for each compiled function.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./semantics": "./src/semantics.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zodac/codec": "workspace:*",
+    "@zodac/frontend": "workspace:*",
+    "fast-check": "4.11.0"
+  }
+}

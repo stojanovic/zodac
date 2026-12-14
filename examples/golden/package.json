@@ -6,5 +6,11 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@zodac/codec": "workspace:*",
+    "@zodac/drt": "workspace:*",
+    "@zodac/frontend": "workspace:*",
+    "fast-check": "4.11.0"
   }
 }

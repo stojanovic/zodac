@@ -149,7 +149,7 @@ function compileRecord(ctx: Context, scope: Scope, node: ts.ObjectLiteralExpress
     if (value === undefined) return undefined
     fields.push({ name: field.name, value: value.expr })
   }
-  return { expr: { kind: 'record', fields }, type: { kind: 'record', name: decl.name } }
+  return { expr: { kind: 'record', type: decl.name, fields }, type: { kind: 'record', name: decl.name } }
 }
 
 function compileProperty(ctx: Context, scope: Scope, property: ts.ObjectLiteralElementLike): Entry | undefined {
