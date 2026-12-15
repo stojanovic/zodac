@@ -5,6 +5,7 @@ import { defineConfig } from 'vitest/config'
 // blocklist) is one more.
 export default defineConfig({
   test: {
+    globalSetup: ['./scripts/lean-prebuild.setup.mjs'],
     projects: [
       'packages/*',
       'examples/*',

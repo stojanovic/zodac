@@ -228,7 +228,7 @@ function main([command, ...rest]) {
     return
   }
   if (command === 'verify') {
-    let committed = ''
+    let committed
     try {
       committed = execFileSync('git', ['show', `HEAD:${LOG_PATH}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
     } catch {

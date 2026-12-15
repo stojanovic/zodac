@@ -1055,9 +1055,12 @@ The gate checks the tree after wave 3. A wave check starts once 8 steps have run
 - Fixes from the review, each with a test that failed first: decision 8 (checker builds brand predicates with the core Int order instances, loads no extensions, runs no initializers), decision 9 (subset rejects library type names, Lean keywords, inductive helper names, translator names, arm-binder capture, calls in checked-brand predicates, and `??` on anything but `x` or `x.f`; S103, S104 and S108 no longer mention phases), decision 10 (both codecs reject lone surrogate escapes and duplicate keys), decision 11 (`drt-eval` checks every argument against its parameter type and exits 3 on a mismatch), and checked-brand generation now tries each predicate literal and its neighbours.
 - Gate after the fixes: `pnpm lean:build`, `pnpm format:check`, `pnpm typecheck`, `pnpm check:words` clean; `pnpm lint` only the existing warning in `scripts/decision-log.mjs`; `pnpm test` 928 passed; `node scripts/drt-ci.mjs --runs 100 --programs 50 --semantics-runs 5` agrees; `check-statements` proves all eight decision functions.
 
-📝 Known, not fixed
-- Lean renders tab, backspace and form feed as `\u0009`, `\u0008`, `\u000c` where JavaScript writes `\t`, `\b`, `\f`; DRT is unaffected because Node re-encodes Lean replies.
-- `drt-eval` still answers an unknown function or a wrong argument count with an ordinary `{"error"}` reply instead of stopping the run.
-- Test files that run `lake exe drt-eval` in parallel can race while the binary relinks; a run after `pnpm lean:build` is stable.
+📝 Closed before phase 3
+- Decision 12: Lean's codec renders tab, backspace and form feed as `\t`, `\b`, `\f`, as JavaScript does; shared vectors cover them.
+- `drt-eval` answering an unknown function, a wrong argument count or a bad request with an `{"error"}` reply needs no change: `compare.ts` never counts an error as agreement, so such a run already fails as a disagreement.
+- The `lake exe drt-eval` relink race: `scripts/lean-prebuild.setup.mjs`, a vitest global setup, builds `drt-eval`, `check-statements` and `translate` once before any test file runs. A failed build is reported, not thrown, so TypeScript-only tests still run while Lean is red.
+- `make step-test` can reuse a cached `Codec.Tests` after `packages/codec/tests/vectors.json` changes, because Lake does not track the file the module reads; CI builds fresh. `lake env lean Codec/Tests.lean` rechecks it locally.
+
+📝 Left for phase 3's plan
 - Deferred refactors from `/simplify`: narrowing kept outside type objects, one member-access path in the frontend, a stdlib call arity table, memoised `feasible` in the program generator, stopping checked-brand generation at the first match.
 ---

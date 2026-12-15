@@ -44,7 +44,18 @@ partial def fromJson (j : Json) : Except String Value := do
     return .record (← pairs.mapM fun (k, v) => return (k, ← fromJson v))
   | _ => throw s!"not a runtime value: {j.compress}"
 
-def render (v : Value) : Except String String := (toJson v).map Lean.Json.compress
+/-- `Json.compress` writes tab, backspace and form feed as `\u0009`, `\u0008`, `\u000c`; JavaScript's canonical
+text uses `\t`, `\b`, `\f`. Every backslash in compressed output starts an escape, so pairs are copied whole. -/
+private def shortEscapes : List Char → List Char
+  | '\\' :: 'u' :: '0' :: '0' :: '0' :: '9' :: rest => '\\' :: 't' :: shortEscapes rest
+  | '\\' :: 'u' :: '0' :: '0' :: '0' :: '8' :: rest => '\\' :: 'b' :: shortEscapes rest
+  | '\\' :: 'u' :: '0' :: '0' :: '0' :: 'c' :: rest => '\\' :: 'f' :: shortEscapes rest
+  | '\\' :: c :: rest => '\\' :: c :: shortEscapes rest
+  | c :: rest => c :: shortEscapes rest
+  | [] => []
+
+def render (v : Value) : Except String String :=
+  (toJson v).map fun j => String.ofList (shortEscapes j.compress.toList)
 
 private def hexDigit? (c : Char) : Option Nat :=
   if c.isDigit then some (c.toNat - '0'.toNat)

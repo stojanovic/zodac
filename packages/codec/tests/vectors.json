@@ -31,7 +31,12 @@
     { "input": "\"\\\\ud800\"", "canonical": "\"\\\\ud800\"" },
     { "input": "[{\"a\":null},{\"a\":null}]", "canonical": "[{\"a\":null},{\"a\":null}]" },
     { "input": "{\"a\":{\"a\":null}}", "canonical": "{\"a\":{\"a\":null}}" },
-    { "input": "{\"b\":null,\"a\":\"\\\",\\\"b\\\":{[\"}", "canonical": "{\"a\":\"\\\",\\\"b\\\":{[\",\"b\":null}" }
+    { "input": "{\"b\":null,\"a\":\"\\\",\\\"b\\\":{[\"}", "canonical": "{\"a\":\"\\\",\\\"b\\\":{[\",\"b\":null}" },
+    { "input": "\"\\t\"", "canonical": "\"\\t\"" },
+    { "input": "\"\\u0009\\u0008\\u000C\"", "canonical": "\"\\t\\b\\f\"" },
+    { "input": "\"\\u0001\\n\\r\"", "canonical": "\"\\u0001\\n\\r\"" },
+    { "input": "\"\\\\u0009\"", "canonical": "\"\\\\u0009\"" },
+    { "input": "\"a\\\\\\tb\"", "canonical": "\"a\\\\\\tb\"" }
   ],
   "invalid": [
     { "input": "15000", "why": "a JSON number: integers must be tagged" },
