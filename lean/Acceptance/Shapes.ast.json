@@ -1,0 +1,346 @@
+{
+  "version": 2,
+  "source": "generated",
+  "types": [
+    {
+      "name": "R",
+      "fields": [
+        {
+          "name": "x",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "litCmp",
+      "params": [
+        {
+          "name": "a",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "lt",
+          "left": {
+            "kind": "bin",
+            "op": "sub",
+            "left": {
+              "kind": "int",
+              "value": "1"
+            },
+            "right": {
+              "kind": "int",
+              "value": "2"
+            }
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "var",
+          "name": "a"
+        },
+        "else": {
+          "kind": "int",
+          "value": "0"
+        }
+      }
+    },
+    {
+      "name": "foldCmp",
+      "params": [
+        {
+          "name": "xs",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "lt",
+          "left": {
+            "kind": "fold",
+            "array": {
+              "kind": "var",
+              "name": "xs"
+            },
+            "init": {
+              "kind": "int",
+              "value": "0"
+            },
+            "acc": "acc",
+            "item": "i",
+            "body": {
+              "kind": "bin",
+              "op": "sub",
+              "left": {
+                "kind": "var",
+                "name": "acc"
+              },
+              "right": {
+                "kind": "int",
+                "value": "1"
+              }
+            }
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "int",
+          "value": "1"
+        },
+        "else": {
+          "kind": "int",
+          "value": "0"
+        }
+      }
+    },
+    {
+      "name": "recvIte",
+      "params": [
+        {
+          "name": "c",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "field",
+        "record": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "lt",
+            "left": {
+              "kind": "var",
+              "name": "c"
+            },
+            "right": {
+              "kind": "int",
+              "value": "0"
+            }
+          },
+          "then": {
+            "kind": "record",
+            "type": "R",
+            "fields": [
+              {
+                "name": "x",
+                "value": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              }
+            ]
+          },
+          "else": {
+            "kind": "record",
+            "type": "R",
+            "fields": [
+              {
+                "name": "x",
+                "value": {
+                  "kind": "int",
+                  "value": "2"
+                }
+              }
+            ]
+          }
+        },
+        "name": "x"
+      }
+    },
+    {
+      "name": "recvLet",
+      "params": [
+        {
+          "name": "c",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "field",
+        "record": {
+          "kind": "let",
+          "name": "y",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "var",
+            "name": "c"
+          },
+          "body": {
+            "kind": "record",
+            "type": "R",
+            "fields": [
+              {
+                "name": "x",
+                "value": {
+                  "kind": "var",
+                  "name": "y"
+                }
+              }
+            ]
+          }
+        },
+        "name": "x"
+      }
+    },
+    {
+      "name": "recvFold",
+      "params": [
+        {
+          "name": "xs",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "field",
+        "record": {
+          "kind": "fold",
+          "array": {
+            "kind": "var",
+            "name": "xs"
+          },
+          "init": {
+            "kind": "if",
+            "cond": {
+              "kind": "cmp",
+              "op": "lt",
+              "left": {
+                "kind": "int",
+                "value": "0"
+              },
+              "right": {
+                "kind": "int",
+                "value": "1"
+              }
+            },
+            "then": {
+              "kind": "record",
+              "type": "R",
+              "fields": [
+                {
+                  "name": "x",
+                  "value": {
+                    "kind": "int",
+                    "value": "1"
+                  }
+                }
+              ]
+            },
+            "else": {
+              "kind": "record",
+              "type": "R",
+              "fields": [
+                {
+                  "name": "x",
+                  "value": {
+                    "kind": "int",
+                    "value": "2"
+                  }
+                }
+              ]
+            }
+          },
+          "acc": "a",
+          "item": "i",
+          "body": {
+            "kind": "if",
+            "cond": {
+              "kind": "cmp",
+              "op": "lt",
+              "left": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "a"
+                },
+                "name": "x"
+              },
+              "right": {
+                "kind": "var",
+                "name": "i"
+              }
+            },
+            "then": {
+              "kind": "record",
+              "type": "R",
+              "fields": [
+                {
+                  "name": "x",
+                  "value": {
+                    "kind": "var",
+                    "name": "i"
+                  }
+                }
+              ]
+            },
+            "else": {
+              "kind": "record",
+              "type": "R",
+              "fields": [
+                {
+                  "name": "x",
+                  "value": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "a"
+                    },
+                    "name": "x"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "name": "x"
+      }
+    }
+  ]
+}

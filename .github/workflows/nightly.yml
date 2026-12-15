@@ -1,0 +1,53 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the dev container image
+        uses: docker/build-push-action@v6
+        with:
+          context: devtools/docker
+          file: devtools/docker/Dockerfile
+          load: true
+          tags: zodac-dev:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Root because the checkout belongs to the runner user; ELAN_HOME because the
+      # toolchain is installed under /builder/.elan for the builder user.
+      - name: Install
+        run: >-
+          docker run --rm -u root -e ELAN_HOME=/builder/.elan -v "$GITHUB_WORKSPACE:/workspace" -w /workspace zodac-dev:ci
+          -c "git config --global --add safe.directory /workspace && pnpm install --frozen-lockfile"
+
+      - name: Build Lean
+        run: >-
+          docker run --rm -u root -e ELAN_HOME=/builder/.elan -v "$GITHUB_WORKSPACE:/workspace" -w /workspace zodac-dev:ci
+          -c "git config --global --add safe.directory /workspace && pnpm lean:build"
+
+      # Each zodac command prints its seed, so this log is the record of the run.
+      - name: DRT
+        run: >-
+          docker run --rm -u root -e ELAN_HOME=/builder/.elan -v "$GITHUB_WORKSPACE:/workspace" -w /workspace zodac-dev:ci
+          -c "git config --global --add safe.directory /workspace && node scripts/drt-ci.mjs --runs 100000 --programs 2000 --semantics-runs 50"
+
+      - name: Upload regressions
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regressions
+          path: lean/**/*.regressions.json
+          if-no-files-found: ignore

@@ -184,7 +184,7 @@ private def typeBlock (t : Ast.TypeDecl) : List String :=
   let lines := t.fields.map fun f => s!"\n  {f.name} : {renderTy f.type}"
   [s!"structure {t.name} where" ++ String.join lines,
    s!"instance : Encode {t.name} := ⟨fun r => .record [{encoded (s!"r.{·}")}]⟩",
-   s!"@[translation_simp] theorem {t.name}.encode_mk{binders (t.fields.map fun f => (f.name, f.type))} :\n" ++
+   s!"@[translation_simp ←] theorem {t.name}.encode_mk{binders (t.fields.map fun f => (f.name, f.type))} :\n" ++
      s!"    encode ({t.name}.mk{String.join (names.map (" " ++ ·))}) = .record [{encoded id}] := rfl"] ++
   names.map fun n =>
     s!"@[translation_simp] theorem {t.name}.field_{n} (r : {t.name}) : " ++

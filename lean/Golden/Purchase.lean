@@ -11,7 +11,7 @@ structure Limits where
 
 instance : Encode Limits := ⟨fun r => .record [("autoApprove", encode r.autoApprove), ("hard", encode r.hard)]⟩
 
-@[translation_simp] theorem Limits.encode_mk (autoApprove : Int) (hard : Int) :
+@[translation_simp ←] theorem Limits.encode_mk (autoApprove : Int) (hard : Int) :
     encode (Limits.mk autoApprove hard) = .record [("autoApprove", encode autoApprove), ("hard", encode hard)] := rfl
 
 @[translation_simp] theorem Limits.field_autoApprove (r : Limits) : getField (encode r) "autoApprove" = .ok (encode r.autoApprove) := rfl
@@ -25,7 +25,7 @@ structure Totals where
 
 instance : Encode Totals := ⟨fun r => .record [("approved", encode r.approved), ("escalated", encode r.escalated), ("rejected", encode r.rejected)]⟩
 
-@[translation_simp] theorem Totals.encode_mk (approved : Int) (escalated : Int) (rejected : Int) :
+@[translation_simp ←] theorem Totals.encode_mk (approved : Int) (escalated : Int) (rejected : Int) :
     encode (Totals.mk approved escalated rejected) = .record [("approved", encode approved), ("escalated", encode escalated), ("rejected", encode rejected)] := rfl
 
 @[translation_simp] theorem Totals.field_approved (r : Totals) : getField (encode r) "approved" = .ok (encode r.approved) := rfl
@@ -40,7 +40,7 @@ structure Request where
 
 instance : Encode Request := ⟨fun r => .record [("id", encode r.id), ("amount", encode r.amount)]⟩
 
-@[translation_simp] theorem Request.encode_mk (id : Int) (amount : Int) :
+@[translation_simp ←] theorem Request.encode_mk (id : Int) (amount : Int) :
     encode (Request.mk id amount) = .record [("id", encode id), ("amount", encode amount)] := rfl
 
 @[translation_simp] theorem Request.field_id (r : Request) : getField (encode r) "id" = .ok (encode r.id) := rfl

@@ -121,7 +121,7 @@ def h : Ast.Function := intFn "h" ["a"] (.bin .mul (v "a") (.int 2))
   let m := moduleOf [grid] [f, c]
   missing (renderDefs m "T") [
     "  rows : List (List Int)",
-    "@[translation_simp] theorem Grid.encode_mk (rows : List (List Int)) :",
+    "@[translation_simp ←] theorem Grid.encode_mk (rows : List (List Int)) :",
     "@[translation_def] def f (g : Grid) (xs : List Int) : List (List Int) :=",
     "@[translation_def] def c (t : List (List (List Int))) : Int :="] ++
   missing (renderEquiv m "T") ["theorem f_correct (g : Grid) (xs : List Int) :"]

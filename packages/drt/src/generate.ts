@@ -36,7 +36,7 @@ export function sampleProgramModule(options: { readonly programs: number; readon
 }
 
 export function coverage(module: AstModule): Readonly<Record<string, number>> {
-  const keys = [...KINDS, ...BIN_OPS.map((op) => `bin:${op}`), ...CMP_OPS.map((op) => `cmp:${op}`), 'field:nested', 'fold:computed']
+  const keys = [...KINDS, ...BIN_OPS.map((op) => `bin:${op}`), ...CMP_OPS.map((op) => `cmp:${op}`), 'field:nested', 'fold:computed', 'fold:field']
   const counts = new Map<string, number>(keys.map((key) => [key, 0]))
   const count = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1)
   const visit = (expr: AstExpr): void => {
@@ -44,6 +44,7 @@ export function coverage(module: AstModule): Readonly<Record<string, number>> {
     if (expr.kind === 'bin' || expr.kind === 'cmp') count(`${expr.kind}:${expr.op}`)
     if (expr.kind === 'field' && expr.record.kind === 'field') count('field:nested')
     if (expr.kind === 'fold' && expr.array.kind !== 'var') count('fold:computed')
+    if (expr.kind === 'fold' && expr.array.kind === 'field') count('fold:field')
     children(expr).forEach(visit)
   }
   for (const fn of module.functions) visit(fn.body)
@@ -79,9 +80,12 @@ function program(draw: Draw, index: number): { readonly types: readonly AstTypeD
   const types: AstTypeDecl[] = []
   const typeCount = 1 + draw.below(3)
   for (let j = 0; j < typeCount; j += 1) {
-    // A field may hold an earlier record type, so records nest without a type ever reaching itself.
+    // A field may hold an earlier record type or an array, so records nest without a type ever reaching itself.
     const earlier = types.map((decl): AstType => ({ kind: 'record', name: decl.name }))
-    const fieldType = (): AstType => (earlier.length > 0 && draw.below(2) === 0 ? pick(draw, earlier) : INT)
+    const fieldType = (): AstType => {
+      const element = earlier.length > 0 && draw.below(2) === 0 ? pick(draw, earlier) : INT
+      return draw.below(3) === 0 ? { kind: 'array', element } : element
+    }
     types.push({ name: `p${index}T${j}`, fields: Array.from({ length: 1 + draw.below(3) }, (_, k) => ({ name: `f${k}`, type: fieldType() })) })
   }
   const functions: AstFunction[] = []
@@ -96,15 +100,18 @@ function generateFunction(program: Program, name: string): AstFunction {
   const values = valueTypes(types)
   const paramTypes = [...values, ...values.map((element): AstType => ({ kind: 'array', element }))]
   const params = Array.from({ length: 1 + draw.below(3) }, (_, k): AstParam => ({ name: `a${k}`, type: pick(draw, paramTypes) }))
-  // An array result is drawn only when a parameter has that type, so the body can always return one.
-  const arrays = params.filter((param) => param.type.kind === 'array')
-  const result = arrays.length > 0 && draw.below(4) === 0 ? pick(draw, arrays).type : pick(draw, values)
   let next = 0
   const fresh = (prefix: string) => {
     next += 1
     return `${prefix}${next - 1}`
   }
-  return { name, params, result, body: expression({ program, scope: params, fresh }, result, MAX_DEPTH) }
+  const site: Site = { program, scope: params, fresh }
+  // An array result is drawn only when a parameter has that type, and a record result only when the body can build
+  // it: a record with an array field may have no array to fill it with.
+  const arrays = params.filter((param) => param.type.kind === 'array')
+  const buildable = values.filter((type) => feasible(site, type, MAX_DEPTH))
+  const result = arrays.length > 0 && draw.below(4) === 0 ? pick(draw, arrays).type : pick(draw, buildable)
+  return { name, params, result, body: expression(site, result, MAX_DEPTH) }
 }
 
 function valueTypes(types: readonly AstTypeDecl[]): readonly AstType[] {
@@ -131,7 +138,14 @@ function feasible(site: Site, type: AstType, budget: number): boolean {
   if (type.kind === 'int') return true
   if (budget < 2) return false
   if (type.kind === 'record') return declOf(site.program.types, type.name).fields.every((entry) => feasible(site, entry.type, budget - 1))
-  return callable(site, type, budget - 1).length > 0
+  return callable(site, type, budget - 1).length > 0 || readable(site, type, budget - 1).length > 0
+}
+
+// Record types with a field of `type` that can be built within `budget`.
+function readable(site: Site, type: AstType, budget: number): readonly AstTypeDecl[] {
+  return site.program.types.filter(
+    (decl) => decl.fields.some((entry) => sameType(entry.type, type)) && feasible(site, { kind: 'record', name: decl.name }, budget),
+  )
 }
 
 // Earlier functions returning `type` whose arguments can all be built within `budget`.
@@ -170,21 +184,17 @@ function choices(site: Site, type: AstType, budget: number): readonly (() => Ast
   if (type.kind === 'int') {
     found.push(() => ({ kind: 'bin', op: pick(draw, BIN_OPS), left: expression(site, INT, inner), right: expression(site, INT, inner) }))
   }
-  if (type.kind !== 'array') {
-    const readable = types.filter(
-      (decl) => decl.fields.some((entry) => sameType(entry.type, type)) && feasible(site, { kind: 'record', name: decl.name }, inner),
-    )
-    if (readable.length > 0) {
-      const read = (): AstExpr => {
-        const decl = pick(draw, readable)
-        const name = pick(
-          draw,
-          decl.fields.filter((entry) => sameType(entry.type, type)),
-        ).name
-        return { kind: 'field', record: expression(site, { kind: 'record', name: decl.name }, inner), name }
-      }
-      for (let k = 0; k < FIELD_WEIGHT; k += 1) found.push(read)
+  const sources = readable(site, type, inner)
+  if (sources.length > 0) {
+    const read = (): AstExpr => {
+      const decl = pick(draw, sources)
+      const name = pick(
+        draw,
+        decl.fields.filter((entry) => sameType(entry.type, type)),
+      ).name
+      return { kind: 'field', record: expression(site, { kind: 'record', name: decl.name }, inner), name }
     }
+    for (let k = 0; k < FIELD_WEIGHT; k += 1) found.push(read)
   }
   if (type.kind === 'record') {
     const decl = declOf(types, type.name)
@@ -213,8 +223,9 @@ function choices(site: Site, type: AstType, budget: number): readonly (() => Ast
     }
     for (let k = 0; k < CALL_WEIGHT; k += 1) found.push(call)
   }
-  // A fold runs over any array expression it can build: a parameter, a call, a `let` or an `if`.
-  const arrayTypes = [...site.scope.map((param) => param.type), ...functions.map((callee) => callee.result)].filter(
+  // A fold runs over any array expression it can build: a parameter, a call, a field read, a `let` or an `if`.
+  const fieldTypes = types.flatMap((decl) => decl.fields.map((entry) => entry.type))
+  const arrayTypes = [...site.scope.map((param) => param.type), ...functions.map((callee) => callee.result), ...fieldTypes].filter(
     (candidate, index, all) => candidate.kind === 'array' && all.findIndex((other) => sameType(other, candidate)) === index && feasible(site, candidate, inner),
   )
   if (type.kind !== 'array' && arrayTypes.length > 0 && feasible(site, type, inner)) {

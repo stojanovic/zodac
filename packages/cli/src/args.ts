@@ -11,6 +11,13 @@ export type Command =
       readonly runs: number
       readonly seed: number | undefined
     }
+  | {
+      readonly command: 'semantics'
+      readonly leanProject: string
+      readonly programs: number
+      readonly runs: number
+      readonly seed: number | undefined
+    }
   | { readonly command: 'help' }
 
 export class UsageError extends Error {}
@@ -28,6 +35,7 @@ function parseOptions(argv: readonly string[]) {
         out: { type: 'string' },
         json: { type: 'boolean', default: false },
         runs: { type: 'string' },
+        programs: { type: 'string' },
         seed: { type: 'string' },
         help: { type: 'boolean', default: false },
       },
@@ -82,5 +90,15 @@ export function parseArgs(argv: readonly string[]): Command {
     const seed = values.seed === undefined ? undefined : integerOption('seed', values.seed, 0)
     return { command, file, module: moduleName(values.module), leanProject, runs, seed }
   }
-  throw new UsageError(`unknown command '${command}': use compile, verify, drt or help`)
+  if (command === 'semantics') {
+    if (values.module !== undefined) throw new UsageError('--module applies only to compile, verify and drt')
+    if (values.out !== undefined) throw new UsageError('--out applies only to compile')
+    if (values.json) throw new UsageError('--json applies only to verify')
+    if (rest.length > 0) throw new UsageError(`unexpected argument '${rest[0]}'`)
+    const programs = values.programs === undefined ? 200 : integerOption('programs', values.programs, 1)
+    const runs = values.runs === undefined ? 20 : integerOption('runs', values.runs, 1)
+    const seed = values.seed === undefined ? undefined : integerOption('seed', values.seed, 0)
+    return { command, leanProject, programs, runs, seed }
+  }
+  throw new UsageError(`unknown command '${command}': use compile, verify, drt, semantics or help`)
 }

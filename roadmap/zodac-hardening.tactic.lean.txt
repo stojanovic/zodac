@@ -1,0 +1,32 @@
+-- The approved tactic change (decision 1 of roadmap/zodac-hardening.md), exactly as proven at plan time in a
+-- scratch copy of lean/. Two blocks: lemmas for lean/Semantics/Core.lean, and the macro for lean/Semantics/Tactic.lean.
+
+-- ===== Block 1: insert into lean/Semantics/Core.lean directly before the doc comment of `foldlM_encode`
+-- ("/-- A fold over encoded values agrees ..."), after `choose_decide`.
+
+@[translation_simp] theorem choose_true (t e : Unit → Result) : choose (.bool true) t e = t () := rfl
+@[translation_simp] theorem choose_false (t e : Unit → Result) : choose (.bool false) t e = e () := rfl
+@[translation_simp] theorem getField_record (fs : List (String × Value)) (n : String) :
+    getField (.record fs) n = lookup fs n := rfl
+@[translation_simp] theorem ite_encode {α : Type} [Encode α] (p : Prop) [Decidable p] (a b : α) :
+    (if p then encode a else encode b) = encode (if p then a else b) := by
+  split <;> rfl
+@[translation_simp] theorem ite_ok (p : Prop) [Decidable p] (a b : Value) :
+    (if p then (Except.ok a : Result) else Except.ok b) = Except.ok (if p then a else b) := by
+  split <;> rfl
+
+-- ===== Block 2: the whole `macro_rules` of lean/Semantics/Tactic.lean becomes
+
+macro_rules
+  | `(tactic| translation_equiv [$ts,*]) => `(tactic| (
+      simp only [Semantics.extend, $ts,*]
+      simp [translation_simp, $ts,*]
+      try (apply Semantics.foldlM_encode; intro _ _; simp [translation_simp, $ts,*])
+      all_goals (repeat (
+        rw [Semantics.foldlM_encode _ ?g ?h]
+        case h => intro _ _; simp [translation_simp, $ts,*]; try rfl))
+      all_goals (try simp [translation_simp, $ts,*])
+      all_goals (repeat' split)
+      all_goals (try simp_all [translation_simp])
+      all_goals (try (subst_vars; simp_all [translation_simp]))
+      all_goals (try omega)))

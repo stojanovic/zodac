@@ -110,8 +110,36 @@ test('parseArgs rejects drt without a file or a module', () => {
   expect(() => parseArgs(['drt', 'a.ts'])).toThrow(UsageError)
 })
 
+test('parseArgs reads semantics with defaults', () => {
+  expect(parseArgs(['semantics'])).toEqual({ command: 'semantics', leanProject: 'lean', programs: 200, runs: 20, seed: undefined })
+})
+
+test('parseArgs reads semantics with every option', () => {
+  expect(parseArgs(['semantics', '--lean-project', 'p', '--programs', '5', '--runs', '3', '--seed', '0'])).toEqual({
+    command: 'semantics',
+    leanProject: 'p',
+    programs: 5,
+    runs: 3,
+    seed: 0,
+  })
+})
+
+test.each([
+  { label: 'zero programs', args: ['--programs', '0'], message: '--programs' },
+  { label: 'non-numeric programs', args: ['--programs', 'x'], message: '--programs' },
+  { label: 'zero runs', args: ['--runs', '0'], message: '--runs' },
+  { label: 'a negative seed', args: ['--seed', '-1'], message: '--seed' },
+  { label: '--module', args: ['--module', 'M'], message: '--module' },
+  { label: '--out', args: ['--out', 'o'], message: '--out' },
+  { label: '--json', args: ['--json'], message: '--json' },
+  { label: 'a positional argument', args: ['a.ts'], message: 'a.ts' },
+])('parseArgs rejects semantics with $label', ({ args, message }) => {
+  expect(() => parseArgs(['semantics', ...args])).toThrow(UsageError)
+  expect(() => parseArgs(['semantics', ...args])).toThrow(message)
+})
+
 test('the unknown-command message lists every command', () => {
-  expect(() => parseArgs(['build'])).toThrow('use compile, verify, drt or help')
+  expect(() => parseArgs(['build'])).toThrow('use compile, verify, drt, semantics or help')
 })
 
 test('parseArgs gives help for help, --help and no arguments', () => {

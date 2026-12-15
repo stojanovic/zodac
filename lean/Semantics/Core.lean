@@ -126,6 +126,17 @@ attribute [translation_simp] eval evalFields evalArgs lookup List.lookup bind Ex
     choose (.bool (decide p)) t e = if p then t () else e () := by
   by_cases h : p <;> simp [choose, h]
 
+@[translation_simp] theorem choose_true (t e : Unit → Result) : choose (.bool true) t e = t () := rfl
+@[translation_simp] theorem choose_false (t e : Unit → Result) : choose (.bool false) t e = e () := rfl
+@[translation_simp] theorem getField_record (fs : List (String × Value)) (n : String) :
+    getField (.record fs) n = lookup fs n := rfl
+@[translation_simp] theorem ite_encode {α : Type} [Encode α] (p : Prop) [Decidable p] (a b : α) :
+    (if p then encode a else encode b) = encode (if p then a else b) := by
+  split <;> rfl
+@[translation_simp] theorem ite_ok (p : Prop) [Decidable p] (a b : Value) :
+    (if p then (Except.ok a : Result) else Except.ok b) = Except.ok (if p then a else b) := by
+  split <;> rfl
+
 /-- A fold over encoded values agrees with `List.foldl` when its step agrees on every pair. -/
 theorem foldlM_encode {α β : Type} [Encode α] [Encode β] (f : Value → Value → Result) (g : β → α → β)
     (h : ∀ b a, f (encode b) (encode a) = .ok (encode (g b a))) :

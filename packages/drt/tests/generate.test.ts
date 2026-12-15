@@ -26,6 +26,7 @@ const COVERAGE_KEYS = [
   'cmp:ne',
   'field:nested',
   'fold:computed',
+  'fold:field',
 ]
 
 type Scope = {
@@ -160,11 +161,12 @@ function checkProgram(program: { readonly types: readonly AstTypeDecl[]; readonl
   expect(program.functions.length).toBeGreaterThanOrEqual(2)
   expect(program.functions.length).toBeLessThanOrEqual(4)
   program.types.forEach((decl, position) => {
-    // A field is an int or a record type declared earlier, so no type reaches itself.
-    const earlier = program.types.slice(0, position).map((other): AstType => ({ kind: 'record', name: other.name }))
+    // A field is an int, a record type declared earlier, or an array of either, so no type reaches itself.
+    const earlier = [INT, ...program.types.slice(0, position).map((other): AstType => ({ kind: 'record', name: other.name }))]
+    const fieldTypes = [...earlier, ...earlier.map((element): AstType => ({ kind: 'array', element }))]
     decl.fields.forEach((field, index) => {
       expect(field.name).toBe(`f${index}`)
-      expect([INT, ...earlier]).toContainEqual(field.type)
+      expect(fieldTypes).toContainEqual(field.type)
     })
     expect(decl.fields.length).toBeGreaterThanOrEqual(1)
     expect(decl.fields.length).toBeLessThanOrEqual(3)
@@ -251,6 +253,52 @@ test('200 programs have negative literals, lets of both types and folds over a p
   const accumulators = [...programs(module).values()].flatMap((program) => checkProgram(program).map((type) => type.kind))
   expect(accumulators).toContain('int')
   expect(accumulators).toContain('record')
+})
+
+test('200 programs have a record type with an array field and a fold over an array read from a record', () => {
+  const module = sampleProgramModule({ programs: 200, seed: 1 })
+  expect(module.types.some((decl) => decl.fields.some((field) => field.type.kind === 'array'))).toBe(true)
+  const all = (expr: AstExpr): readonly AstExpr[] => [expr, ...children(expr).flatMap(all)]
+  const exprs = module.functions.flatMap((fn) => all(fn.body))
+  expect(exprs.some((expr) => expr.kind === 'fold' && expr.array.kind === 'field')).toBe(true)
+  for (const program of programs(module).values()) checkProgram(program)
+})
+
+test('generation never runs out of choices and stays well-typed across seeds', () => {
+  for (let seed = 100; seed < 110; seed += 1) {
+    for (const program of programs(sampleProgramModule({ programs: 200, seed })).values()) checkProgram(program)
+  }
+})
+
+test('coverage counts a fold over a field read under fold:field and fold:computed, and a fold over a parameter under neither', () => {
+  const ints: AstType = { kind: 'array', element: INT }
+  const fold = (array: AstExpr): AstExpr => ({
+    kind: 'fold',
+    array,
+    init: { kind: 'int', value: '0' },
+    acc: 'acc',
+    item: 'item',
+    body: { kind: 'var', name: 'acc' },
+  })
+  const module: AstModule = {
+    version: 2,
+    source: 'generated',
+    types: [{ name: 'T', fields: [{ name: 'f0', type: ints }] }],
+    functions: [
+      {
+        name: 'f',
+        params: [{ name: 'r', type: { kind: 'record', name: 'T' } }],
+        result: INT,
+        body: fold({ kind: 'field', record: { kind: 'var', name: 'r' }, name: 'f0' }),
+      },
+      { name: 'g', params: [{ name: 'xs', type: ints }], result: INT, body: fold({ kind: 'var', name: 'xs' }) },
+    ],
+  }
+  const counts = coverage(module)
+  expect(counts['fold']).toBe(2)
+  expect(counts['fold:field']).toBe(1)
+  expect(counts['fold:computed']).toBe(1)
+  expect(counts['field:nested']).toBe(0)
 })
 
 test('coverage counts each node once and each operator under its kind', () => {

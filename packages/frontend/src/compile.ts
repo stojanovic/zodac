@@ -1,9 +1,13 @@
 import path from 'node:path'
 import type { AstFunction, AstModule, AstTypeDecl } from './ast.ts'
 import { openFile, ts } from './checker.ts'
+import { type Context, reject } from './context.ts'
 import { type Diagnostic, type DiagnosticCode, diagnostic } from './diagnostics.ts'
+import { compileExpr } from './expressions.ts'
 import { compileFunction } from './functions.ts'
-import { compileTypeDecl, type Context, reject } from './types.ts'
+import { compileBlock } from './statements.ts'
+import { toAst, type TypedFunction } from './typed.ts'
+import { compileTypeDecl } from './types.ts'
 
 export type CompileResult = { readonly ok: true; readonly module: AstModule } | { readonly ok: false; readonly diagnostics: readonly Diagnostic[] }
 
@@ -26,12 +30,20 @@ export function compileFile(file: string, options: { readonly sourceRoot: string
   if (tsc.length > 0) {
     return { ok: false, diagnostics: tsc.map((d) => diagnostic('S100', { file: source, line: d.line, column: d.column }, d.message)) }
   }
-  const ctx: Context = { checked, file: source, diagnostics: [], globals: new Set(), types: new Map(), functions: new Map() }
+  const ctx: Context = {
+    checked,
+    file: source,
+    diagnostics: [],
+    globals: new Set(),
+    types: new Map(),
+    functions: new Map(),
+    compile: { expr: compileExpr, block: compileBlock },
+  }
   const types: (AstTypeDecl | undefined)[] = []
   const functions: (AstFunction | undefined)[] = []
   for (const statement of checked.sourceFile.statements) {
     if (ts.isTypeAliasDeclaration(statement)) types.push(compileTypeDecl(ctx, statement))
-    else if (ts.isFunctionDeclaration(statement)) functions.push(compileFunction(ctx, statement))
+    else if (ts.isFunctionDeclaration(statement)) functions.push(serialise(compileFunction(ctx, statement)))
     else reject(ctx, topLevelCode(statement), statement)
   }
   const definedTypes = types.filter((decl) => decl !== undefined)
@@ -41,6 +53,10 @@ export function compileFile(file: string, options: { readonly sourceRoot: string
     return { ok: false, diagnostics: ctx.diagnostics.toSorted((a, b) => a.line - b.line || a.column - b.column) }
   }
   return { ok: true, module: { version: 2, source, types: definedTypes, functions: definedFunctions } }
+}
+
+function serialise(fn: TypedFunction | undefined): AstFunction | undefined {
+  return fn === undefined ? undefined : { name: fn.name, params: fn.params, result: fn.result, body: toAst(fn.body) }
 }
 
 function topLevelCode(statement: ts.Statement): DiagnosticCode {

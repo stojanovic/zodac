@@ -2,10 +2,12 @@ import Translate.Render
 import Ast.Json
 import StatementCheck.Check
 import Acceptance.Refactored.Equiv
+import Acceptance.Shapes.Equiv
 
 /-! Fails the build unless the refactored golden example renders to its committed files, its
 equivalence theorems all check, and its property proofs are Golden's with only the module name
-changed. Paths are relative to `lean/`. -/
+changed; and unless the shapes module, which holds the shapes the fixed tactic once failed on,
+renders to its committed files and all its theorems check. Paths are relative to `lean/`. -/
 
 namespace Acceptance.Tests
 
@@ -40,6 +42,22 @@ private def refactored : IO Ast.Module := Ast.Module.load "Acceptance/Refactored
     ({ name, status := "proven", reasons := [] } : Verdict)
   unless actual == expected do
     throwError "refactored: expected {repr expected}, got {repr actual}"
+
+private def shapes : IO Ast.Module := Ast.Module.load "Acceptance/Shapes.ast.json"
+
+#eval show IO Unit from do
+  let m ← shapes
+  let defs ← IO.FS.readFile "Acceptance/Shapes.lean"
+  let equiv ← IO.FS.readFile "Acceptance/Shapes/Equiv.lean"
+  throwAll (mismatch "Acceptance/Shapes.lean" defs (renderDefs m "Acceptance.Shapes") ++
+    mismatch "Acceptance/Shapes/Equiv.lean" equiv (renderEquiv m "Acceptance.Shapes"))
+
+#eval show MetaM Unit from do
+  let actual ← checkModule (← shapes) `Acceptance.Shapes `Acceptance.Shapes
+  let expected := ["litCmp", "foldCmp", "recvIte", "recvLet", "recvFold"].map fun name =>
+    ({ name, status := "proven", reasons := [] } : Verdict)
+  unless actual == expected do
+    throwError "shapes: expected {repr expected}, got {repr actual}"
 
 private def renamed (line : String) : String :=
   match line with

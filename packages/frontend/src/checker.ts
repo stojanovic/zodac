@@ -9,7 +9,6 @@ export type Checked = {
   readonly sourceFile: ts.SourceFile
   diagnostics(): readonly TscDiagnostic[]
   isBigInt(node: ts.Node): boolean
-  recordAlias(node: ts.Expression): string | undefined
 }
 
 const BIGINT_FLAGS = ts.TypeFlags.BigInt | ts.TypeFlags.BigIntLiteral
@@ -33,7 +32,6 @@ export function openFile(file: string): Checked {
     sourceFile: parsed ?? ts.createSourceFile(resolved, '', ts.ScriptTarget.ES2023),
     diagnostics: () => ts.getPreEmitDiagnostics(program, parsed).map(toPosition),
     isBigInt: (node) => (checker.getTypeAtLocation(node).flags & BIGINT_FLAGS) !== 0,
-    recordAlias: (node) => checker.getContextualType(node)?.aliasSymbol?.name,
   }
 }
 

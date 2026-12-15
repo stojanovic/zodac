@@ -37,13 +37,13 @@ structure T where
 
 instance : Encode T := ⟨fun r => .record [("f1", encode r.f1), ("fn", encode r.fn)]⟩
 
-@[translation_simp] theorem T.encode_mk (f1 : t1) (fn : tn) :
+@[translation_simp ←] theorem T.encode_mk (f1 : t1) (fn : tn) :
     encode (T.mk f1 fn) = .record [("f1", encode f1), ("fn", encode fn)] := rfl
 
 @[translation_simp] theorem T.field_f1 (r : T) : getField (encode r) "f1" = .ok (encode r.f1) := rfl
 ```
 
-with one `field_` lemma per field, in field order.
+with one `field_` lemma per field, in field order. `encode_mk` is tagged `←` so `simp` folds a record literal back into `encode (T.mk ...)`: values stay in encode form, so a fold over a record-literal `init` can be rewritten with `foldlM_encode`.
 
 Definition of `f` with parameters `p1 : t1 ... pn : tn` and result `t`:
 

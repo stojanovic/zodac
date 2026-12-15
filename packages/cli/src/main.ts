@@ -2,6 +2,7 @@
 import { type Command, parseArgs } from './args.ts'
 import { compile } from './compile.ts'
 import { drt } from './drt.ts'
+import { semantics } from './semantics.ts'
 import { verify } from './verify.ts'
 
 const HELP = `usage:
@@ -14,6 +15,10 @@ const HELP = `usage:
       Run random inputs through the Lean translation and both Node binaries and report any disagreement.
       --runs defaults to 1000; without --seed a seed is picked and printed. Disagreeing cases are saved
       next to the module as <Module/Path>.regressions.json and replayed on the next run.
+  zodac semantics [--lean-project <dir>] [--programs <n>] [--runs <n>] [--seed <n>]
+      Generate random programs and compare the Lean semantics with both Node binaries on random inputs.
+      --programs defaults to 200 and --runs to 20; without --seed a seed is picked and printed. Disagreeing
+      cases are saved as semantics.regressions.json in the lean project.
   zodac help
       Print this text.`
 
@@ -21,6 +26,7 @@ function run(command: Command): Promise<number> {
   if (command.command === 'compile') return compile(command)
   if (command.command === 'verify') return verify(command)
   if (command.command === 'drt') return drt(command)
+  if (command.command === 'semantics') return semantics(command)
   process.stdout.write(HELP + '\n')
   return Promise.resolve(0)
 }

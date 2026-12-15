@@ -1,42 +1,29 @@
 import type { AstField, AstType, AstTypeDecl } from './ast.ts'
-import { ts, type Checked } from './checker.ts'
-import { type Diagnostic, type DiagnosticCode, diagnostic, RESERVED_NAMES } from './diagnostics.ts'
+import { ts } from './checker.ts'
+import { type Context, declareName, EMPTY_SCOPE, onlyExported, reject } from './context.ts'
+import type { DiagnosticCode } from './diagnostics.ts'
 
-export type Signature = { readonly params: readonly AstType[]; readonly result: AstType }
+const TYPE_CODES: ReadonlyMap<ts.SyntaxKind, DiagnosticCode> = new Map([
+  [ts.SyntaxKind.NumberKeyword, 'S101'],
+  [ts.SyntaxKind.StringKeyword, 'S115'],
+  [ts.SyntaxKind.TemplateLiteralType, 'S115'],
+  [ts.SyntaxKind.BooleanKeyword, 'S117'],
+  [ts.SyntaxKind.AnyKeyword, 'S105'],
+  [ts.SyntaxKind.UnknownKeyword, 'S105'],
+  [ts.SyntaxKind.UndefinedKeyword, 'S105'],
+  [ts.SyntaxKind.UnionType, 'S105'],
+  [ts.SyntaxKind.ArrayType, 'S111'],
+  [ts.SyntaxKind.TypeLiteral, 'S119'],
+])
 
-// A name mapped to undefined was declared but failed to compile; its uses stay silent because the failure is already reported.
-export type Context = {
-  readonly checked: Checked
-  readonly file: string
-  readonly diagnostics: Diagnostic[]
-  readonly globals: Set<string>
-  readonly types: Map<string, AstTypeDecl | undefined>
-  readonly functions: Map<string, Signature | undefined>
-}
-
-export type Scope = ReadonlyMap<string, AstType | undefined>
-
-export const EMPTY_SCOPE: Scope = new Map()
-
-const NAME = /^[A-Za-z][A-Za-z0-9]*$/
-
-export function reject(ctx: Context, code: DiagnosticCode, node: ts.Node): undefined {
-  const sourceFile = ctx.checked.sourceFile
-  const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
-  ctx.diagnostics.push(diagnostic(code, { file: ctx.file, line: line + 1, column: character + 1 }, node.getText(sourceFile)))
-  return undefined
-}
-
-export function declareName(ctx: Context, scope: Scope, name: ts.Identifier): boolean {
-  const text = name.text
-  if (NAME.test(text) && !RESERVED_NAMES.has(text) && !ctx.globals.has(text) && !scope.has(text)) return true
-  reject(ctx, 'S116', name)
-  return false
-}
-
-export function onlyExported(node: ts.HasModifiers): boolean {
-  return (node.modifiers ?? []).every((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
-}
+const LITERAL_TYPE_CODES: ReadonlyMap<ts.SyntaxKind, DiagnosticCode> = new Map([
+  [ts.SyntaxKind.NullKeyword, 'S105'],
+  [ts.SyntaxKind.NumericLiteral, 'S101'],
+  [ts.SyntaxKind.StringLiteral, 'S115'],
+  [ts.SyntaxKind.NoSubstitutionTemplateLiteral, 'S115'],
+  [ts.SyntaxKind.TrueKeyword, 'S117'],
+  [ts.SyntaxKind.FalseKeyword, 'S117'],
+])
 
 export function compileTypeDecl(ctx: Context, node: ts.TypeAliasDeclaration): AstTypeDecl | undefined {
   const name = node.name.text
@@ -74,7 +61,8 @@ export function compileType(ctx: Context, node: ts.TypeNode): AstType | undefine
     return arrayOf(compileType(ctx, node.type.elementType))
   }
   if (ts.isTypeReferenceNode(node)) return compileReference(ctx, node)
-  return reject(ctx, typeCode(node), node)
+  const code = ts.isLiteralTypeNode(node) ? LITERAL_TYPE_CODES.get(node.literal.kind) : TYPE_CODES.get(node.kind)
+  return reject(ctx, code ?? 'S112', node)
 }
 
 function compileReference(ctx: Context, node: ts.TypeReferenceNode): AstType | undefined {
@@ -88,44 +76,4 @@ function compileReference(ctx: Context, node: ts.TypeReferenceNode): AstType | u
 
 function arrayOf(element: AstType | undefined): AstType | undefined {
   return element === undefined ? undefined : { kind: 'array', element }
-}
-
-function typeCode(node: ts.TypeNode): DiagnosticCode {
-  switch (node.kind) {
-    case ts.SyntaxKind.NumberKeyword:
-      return 'S101'
-    case ts.SyntaxKind.StringKeyword:
-    case ts.SyntaxKind.TemplateLiteralType:
-      return 'S115'
-    case ts.SyntaxKind.BooleanKeyword:
-      return 'S117'
-    case ts.SyntaxKind.AnyKeyword:
-    case ts.SyntaxKind.UnknownKeyword:
-    case ts.SyntaxKind.UndefinedKeyword:
-    case ts.SyntaxKind.UnionType:
-      return 'S105'
-    case ts.SyntaxKind.ArrayType:
-      return 'S111'
-    case ts.SyntaxKind.TypeLiteral:
-      return 'S119'
-    default:
-      return ts.isLiteralTypeNode(node) ? literalTypeCode(node.literal) : 'S112'
-  }
-}
-
-function literalTypeCode(literal: ts.LiteralTypeNode['literal']): DiagnosticCode {
-  switch (literal.kind) {
-    case ts.SyntaxKind.NullKeyword:
-      return 'S105'
-    case ts.SyntaxKind.NumericLiteral:
-      return 'S101'
-    case ts.SyntaxKind.StringLiteral:
-    case ts.SyntaxKind.NoSubstitutionTemplateLiteral:
-      return 'S115'
-    case ts.SyntaxKind.TrueKeyword:
-    case ts.SyntaxKind.FalseKeyword:
-      return 'S117'
-    default:
-      return 'S112'
-  }
 }

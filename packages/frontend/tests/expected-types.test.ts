@@ -1,0 +1,135 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { expect, test } from 'vitest'
+import { type CompileResult, compileFile } from '../src/index.ts'
+
+function lines(...text: readonly string[]): string {
+  return text.join('\n') + '\n'
+}
+
+const header = lines(
+  'export type P = {',
+  '  readonly x: bigint',
+  '}',
+  'export type Q = {',
+  '  readonly p: P',
+  '  readonly n: bigint',
+  '}',
+  'export function take(p: P): bigint {',
+  '  return p.x',
+  '}',
+)
+
+function compileCase(...text: readonly string[]): CompileResult {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'expected-'))
+  try {
+    const file = path.join(dir, 'case.theorem.ts')
+    fs.writeFileSync(file, header + lines(...text))
+    return compileFile(file, { sourceRoot: dir })
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+function found(result: CompileResult): readonly string[] {
+  return result.ok ? [] : result.diagnostics.map((d) => `${d.code}:${d.line}:${d.column}`)
+}
+
+const accepted: readonly { readonly name: string; readonly source: readonly string[] }[] = [
+  { name: 'a returned literal', source: ['export function f(a: bigint): P {', '  return { x: a }', '}'] },
+  { name: 'an annotated const', source: ['export function f(a: bigint): bigint {', '  const p: P = { x: a }', '  return p.x', '}'] },
+  { name: 'a call argument', source: ['export function f(a: bigint): bigint {', '  return take({ x: a })', '}'] },
+  { name: 'a nested field value', source: ['export function f(a: bigint): Q {', '  return { p: { x: a }, n: a }', '}'] },
+  { name: '?: branches in a return', source: ['export function f(a: bigint): P {', '  return a > 0n ? { x: a } : { x: 0n }', '}'] },
+  {
+    name: '?: branches in an annotated const',
+    source: ['export function f(a: bigint): bigint {', '  const p: P = a > 0n ? { x: a } : { x: 0n }', '  return p.x', '}'],
+  },
+  {
+    name: 'both branches of an if statement',
+    source: ['export function f(a: bigint): P {', '  if (a > 0n) {', '    return { x: a }', '  }', '  return { x: 0n }', '}'],
+  },
+  { name: 'a parenthesised return', source: ['export function f(a: bigint): P {', '  return ({ x: a })', '}'] },
+  {
+    name: 'a fold with reduce<P> and a literal init',
+    source: ['export function f(xs: readonly bigint[]): P {', '  return xs.reduce<P>((acc, v) => ({ x: acc.x + v }), { x: 0n })', '}'],
+  },
+  {
+    name: 'a fold with a variable init and a literal expression body',
+    source: ['export function f(xs: readonly bigint[], p: P): P {', '  return xs.reduce((acc, v) => ({ x: acc.x + v }), p)', '}'],
+  },
+  {
+    name: 'a fold with a variable init and a literal returned from a block body',
+    source: ['export function f(xs: readonly bigint[], p: P): P {', '  return xs.reduce((acc, v) => {', '    return { x: acc.x + v }', '  }, p)', '}'],
+  },
+  {
+    name: 'a literal passed to take inside an int fold',
+    source: ['export function f(xs: readonly bigint[]): bigint {', '  return xs.reduce((acc, v) => acc + take({ x: v }), 0n)', '}'],
+  },
+]
+
+test.each(accepted)('$name takes its record type from the expected type', ({ source }) => {
+  expect(found(compileCase(...source))).toStrictEqual([])
+})
+
+const rejected: readonly { readonly name: string; readonly source: readonly string[]; readonly diagnostics: readonly string[] }[] = [
+  {
+    name: 'an unannotated const',
+    source: ['export function f(a: bigint): bigint {', '  const p = { x: a }', '  return p.x', '}'],
+    diagnostics: ['S114:12:13'],
+  },
+  {
+    name: 'a field read on a literal',
+    source: ['export function f(a: bigint): bigint {', '  return ({ x: a }).x', '}'],
+    diagnostics: ['S114:12:11'],
+  },
+  {
+    name: 'a fold with a literal init and no type argument, in a return',
+    source: ['export function f(xs: readonly bigint[]): P {', '  return xs.reduce((acc, v) => ({ x: acc.x + v }), { x: 0n })', '}'],
+    diagnostics: ['S114:12:33', 'S114:12:52'],
+  },
+  {
+    name: 'a fold with a literal init and no type argument, in an annotated const',
+    source: ['export function f(xs: readonly bigint[]): P {', '  const p: P = xs.reduce((acc, v) => ({ x: acc.x + v }), { x: 0n })', '  return p', '}'],
+    diagnostics: ['S114:12:39', 'S114:12:58'],
+  },
+]
+
+test.each(rejected)('$name has no expected type, so its literal is S114', ({ source, diagnostics }) => {
+  expect(found(compileCase(...source))).toStrictEqual(diagnostics)
+})
+
+test('the fold type argument types the literal init', () => {
+  const result = compileCase('export function f(xs: readonly bigint[]): P {', '  return xs.reduce<P>((acc, v) => ({ x: acc.x + v }), { x: 0n })', '}')
+  const body = result.ok ? result.module.functions.find((fn) => fn.name === 'f')?.body : undefined
+  expect(body).toMatchObject({ kind: 'fold', init: { kind: 'record', type: 'P', fields: [{ name: 'x', value: { kind: 'int', value: '0' } }] } })
+})
+
+test('a literal argument keeps the parameter type when another parameter of the callee is rejected', () => {
+  const result = compileCase(
+    'export function g(p: P, n: unknown): bigint {',
+    '  return p.x',
+    '}',
+    'export function f(a: bigint): bigint {',
+    '  return g({ x: a }, a)',
+    '}',
+  )
+  expect(found(result)).toStrictEqual(['S105:11:28'])
+  const withThis = compileCase(
+    'export function g(this: void, p: P): bigint {',
+    '  return p.x',
+    '}',
+    'export function f(a: bigint): bigint {',
+    '  return g({ x: a })',
+    '}',
+  )
+  expect(found(withThis)).toStrictEqual(['S112:11:19'])
+})
+
+test('a comparison outside a condition is S117 alone, and a condition that is not a comparison is S106 alone', () => {
+  const comparison = compileCase('export function f(a: bigint, b: bigint): bigint {', '  const t = a < b', '  return a', '}')
+  expect(found(comparison)).toStrictEqual(['S117:12:13'])
+  const truthy = compileCase('export function f(a: bigint, b: bigint): bigint {', '  if (a && b) {', '    return a', '  }', '  return b', '}')
+  expect(found(truthy)).toStrictEqual(['S106:12:7'])
+})
