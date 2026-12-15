@@ -175,12 +175,17 @@ private def checkFunction (base : Environment) (ast : Ast.Module) (ns : Namespac
 
 /-- One verdict per AST function, in order. A structure that differs from the AST rejects every function.
 An AST with no functions is an error: an empty report would pass while proving nothing. -/
-def checkModule (ast : Ast.Module) (defs theorems : Name) : MetaM (List Verdict) := do
+unsafe def checkModule (ast : Ast.Module) (defs theorems : Name) : MetaM (List Verdict) := do
   if ast.functions.isEmpty then throwError "the AST declares no functions, so there is nothing to check"
   let structural ← ast.types.filterMapM (structureReason defs)
   unless structural.isEmpty do
     return ast.functions.map fun f => verdict f.name structural
   let base ← importModules toolchainImports {}
-  (List.range ast.functions.length).mapM fun i => checkFunction base ast ⟨defs, theorems⟩ (ast.functions.take (i + 1))
+  try
+    (List.range ast.functions.length).mapM fun i => checkFunction base ast ⟨defs, theorems⟩ (ast.functions.take (i + 1))
+  finally
+    -- An imported environment stays mapped until freed, so without this every check in one process keeps
+    -- its own copy of the toolchain (about 1 GB each). The verdicts hold no reference into it.
+    base.freeRegions
 
 end StatementCheck
