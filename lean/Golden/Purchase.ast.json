@@ -1,8 +1,9 @@
 {
-  "version": 2,
+  "version": 3,
   "source": "examples/golden/src/purchase.theorem.ts",
   "types": [
     {
+      "kind": "record",
       "name": "Limits",
       "fields": [
         {
@@ -20,6 +21,7 @@
       ]
     },
     {
+      "kind": "record",
       "name": "Totals",
       "fields": [
         {
@@ -43,6 +45,7 @@
       ]
     },
     {
+      "kind": "record",
       "name": "Request",
       "fields": [
         {

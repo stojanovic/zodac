@@ -26,8 +26,9 @@ These rules apply to people and agents alike. The tooling in `.claude/` assumes 
 | `lean/` | The Lake project. The toolchain is pinned in `lean/lean-toolchain` and in `devtools/docker/Dockerfile`; they move together. |
 | `scripts/` | Repo tooling: the decision log and the word blocklist. |
 | `.claude/` | Agent tooling: hooks, agents, commands, and the guides they follow. |
-| `roadmap/` | Feature briefs, agent plans, their workflow scripts, and the decision log. |
-| `devtools/` | The dev container. |
+| `docs/` | The contracts code is written against: the AST JSON schema, the render rules for generated Lean, the diagnostic codes. |
+| `roadmap/` | Feature briefs, agent plans, their workflow scripts, and the decision log. Finished plans move to `roadmap/archive/`. |
+| `devtools/` | The dev container. CI (`.github/workflows/`) builds and runs it. |
 
 ## Commands
 

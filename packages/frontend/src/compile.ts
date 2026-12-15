@@ -1,6 +1,7 @@
 import path from 'node:path'
 import type { AstFunction, AstModule, AstTypeDecl } from './ast.ts'
 import { openFile, ts } from './checker.ts'
+import { brandConstructor } from './constructs/brand.ts'
 import { type Context, reject } from './context.ts'
 import { type Diagnostic, type DiagnosticCode, diagnostic } from './diagnostics.ts'
 import { compileExpr } from './expressions.ts'
@@ -37,22 +38,69 @@ export function compileFile(file: string, options: { readonly sourceRoot: string
     globals: new Set(),
     types: new Map(),
     functions: new Map(),
+    stdlib: new Set(),
+    checkedBrands: new Set(),
     compile: { expr: compileExpr, block: compileBlock },
   }
   const types: (AstTypeDecl | undefined)[] = []
   const functions: (AstFunction | undefined)[] = []
+  const checkedBrands = new Map<string, ts.TypeAliasDeclaration>()
+  const constructors = new Map<string, (TypedFunction | undefined)[]>()
   for (const statement of checked.sourceFile.statements) {
-    if (ts.isTypeAliasDeclaration(statement)) types.push(compileTypeDecl(ctx, statement))
-    else if (ts.isFunctionDeclaration(statement)) functions.push(serialise(compileFunction(ctx, statement)))
+    if (ts.isTypeAliasDeclaration(statement)) {
+      types.push(compileTypeDecl(ctx, statement))
+      if (ctx.checkedBrands.has(statement.name.text)) checkedBrands.set(statement.name.text, statement)
+    } else if (ts.isFunctionDeclaration(statement)) {
+      const fn = compileFunction(ctx, statement)
+      const brand = brandConstructor(ctx, statement)?.brand
+      if (brand !== undefined) constructors.set(brand, [...(constructors.get(brand) ?? []), fn])
+      functions.push(serialise(fn))
+    } else if (ts.isImportDeclaration(statement)) compileImport(ctx, statement)
     else reject(ctx, topLevelCode(statement), statement)
   }
-  const definedTypes = types.filter((decl) => decl !== undefined)
+  for (const [name, node] of checkedBrands) {
+    if (constructors.get(name)?.length !== 1) reject(ctx, 'S123', node)
+  }
+  // A checked brand whose check cannot be filled is dropped rather than written with check null, which would read as unchecked.
+  const definedTypes = types
+    .map((decl) => (decl?.kind === 'brand' && ctx.checkedBrands.has(decl.name) ? withCheck(decl, constructors.get(decl.name)) : decl))
+    .filter((decl) => decl !== undefined)
   const definedFunctions = functions.filter((fn) => fn !== undefined)
   // A part can only be missing after a diagnostic; the length checks keep a missed report from becoming a pass.
   if (ctx.diagnostics.length > 0 || definedTypes.length !== types.length || definedFunctions.length !== functions.length) {
     return { ok: false, diagnostics: ctx.diagnostics.toSorted((a, b) => a.line - b.line || a.column - b.column) }
   }
-  return { ok: true, module: { version: 2, source, types: definedTypes, functions: definedFunctions } }
+  return { ok: true, module: { version: 3, source, types: definedTypes, functions: definedFunctions } }
+}
+
+const STDLIB_NAMES: ReadonlySet<string> = new Set(['Brand', 'Checked', 'Result', 'ok', 'err', 'NonZero', 'nonZero', 'divide', 'remainder', 'DivisionByZero'])
+
+export function compileImport(ctx: Context, node: ts.ImportDeclaration): void {
+  const clause = node.importClause
+  const bindings = clause?.namedBindings
+  const fromStdlib = ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text === '@zodac/stdlib'
+  if (!fromStdlib || clause?.name !== undefined || bindings === undefined || !ts.isNamedImports(bindings)) {
+    reject(ctx, 'S113', node)
+    return
+  }
+  for (const specifier of bindings.elements) {
+    const name = specifier.name.text
+    // A renamed import would let a stdlib name stand for another stdlib export.
+    if (specifier.propertyName !== undefined || !STDLIB_NAMES.has(name)) {
+      reject(ctx, 'S113', specifier)
+      continue
+    }
+    ctx.stdlib.add(name)
+    // As a global, no parameter or const can shadow the name and pass for the stdlib function.
+    ctx.globals.add(name)
+  }
+}
+
+function withCheck(decl: Extract<AstTypeDecl, { kind: 'brand' }>, constructors: readonly (TypedFunction | undefined)[] = []): AstTypeDecl | undefined {
+  const [fn, ...extra] = constructors
+  const [param] = fn?.params ?? []
+  if (fn === undefined || extra.length > 0 || param === undefined || fn.body.kind !== 'if') return undefined
+  return { ...decl, check: { param: param.name, predicate: toAst(fn.body.cond) } }
 }
 
 function serialise(fn: TypedFunction | undefined): AstFunction | undefined {
@@ -60,7 +108,7 @@ function serialise(fn: TypedFunction | undefined): AstFunction | undefined {
 }
 
 function topLevelCode(statement: ts.Statement): DiagnosticCode {
-  if (ts.isImportDeclaration(statement) || ts.isImportEqualsDeclaration(statement)) return 'S113'
+  if (ts.isImportEqualsDeclaration(statement)) return 'S113'
   if (ts.isExportDeclaration(statement) && statement.moduleSpecifier !== undefined) return 'S113'
   return 'S112'
 }

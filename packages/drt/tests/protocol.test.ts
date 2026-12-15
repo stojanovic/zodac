@@ -21,6 +21,10 @@ describe('parseReply', () => {
     expect(parseReply('{"ok":{"b":{"$bigint":"2"},"a":[]}}')).toEqual({ kind: 'ok', value: '{"a":[],"b":{"$bigint":"2"}}' })
   })
 
+  test('reads an ok null', () => {
+    expect(parseReply('{"ok":null}')).toEqual({ kind: 'ok', value: 'null' })
+  })
+
   test('reads an error message', () => {
     expect(parseReply('{"error":"RangeError: no"}')).toEqual({ kind: 'error', message: 'RangeError: no' })
   })
@@ -36,7 +40,6 @@ describe('parseReply', () => {
     ['an ok number', '{"ok":1}'],
     ['an ok non-canonical integer', '{"ok":{"$bigint":"01"}}'],
     ['an ok negative zero', '{"ok":{"$bigint":"-0"}}'],
-    ['an ok null', '{"ok":null}'],
     ['an error that is not a string', '{"error":{"message":"x"}}'],
   ])('rejects %s', (_, line) => {
     expect(() => parseReply(line)).toThrow()

@@ -183,6 +183,68 @@ test('verify proves the golden module', { timeout: 600_000 }, () => {
   expect(statuses).toMatchObject({ decideRequest: 'proven', decideMonth: 'proven' })
 })
 
+// The checked module's imports are untrusted: code they run at import could print a verdict line and exit 0.
+test('check-statements does not run initialize blocks of the modules it imports', { timeout: 600_000 }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'check-init-'))
+  mkdirSync(join(dir, 'out/Hooked'), { recursive: true })
+  mkdirSync(join(dir, 'Hooked'))
+  writeFileSync(join(dir, 'Hook.lean'), 'initialize IO.eprintln "initializer ran"\n')
+  writeFileSync(
+    join(dir, 'Hooked.lean'),
+    [
+      'import Semantics',
+      'namespace Hooked',
+      'open Semantics',
+      'def one : Int := 1',
+      'def one_ast : FunDecl where',
+      '  name := "one"',
+      '  params := []',
+      '  body := .int 1',
+      'def table_one : Calls := extend noCalls one_ast',
+      'end Hooked',
+      '',
+    ].join('\n'),
+  )
+  writeFileSync(
+    join(dir, 'Hooked/Equiv.lean'),
+    [
+      'import Hooked',
+      'import Hook',
+      'namespace Hooked',
+      'open Semantics',
+      'theorem one_correct : table_one "one" [] = .ok (encode one) := by',
+      '  translation_equiv [table_one, one_ast, one]',
+      'end Hooked',
+      '',
+    ].join('\n'),
+  )
+  const ast = {
+    version: 3,
+    source: 'hooked.theorem.ts',
+    types: [],
+    functions: [{ name: 'one', params: [], result: { kind: 'int' }, body: { kind: 'int', value: '1' } }],
+  }
+  writeFileSync(join(dir, 'Hooked.ast.json'), JSON.stringify(ast))
+  const env = { ...process.env, LEAN_PATH: `${join(root, 'lean/.lake/build/lib/lean')}:${join(dir, 'out')}` }
+  for (const module of ['Hook', 'Hooked', 'Hooked/Equiv']) {
+    const olean = join(dir, `out/${module}.olean`)
+    const built = spawnSync('lean', ['-o', olean, join(dir, `${module}.lean`)], { cwd: dir, encoding: 'utf8', env })
+    expect(built.status, built.stderr + built.stdout).toBe(0)
+  }
+  const check = spawnSync(join(root, 'lean/.lake/build/bin/check-statements'), [join(dir, 'Hooked.ast.json'), 'Hooked'], { cwd: dir, encoding: 'utf8', env })
+  expect(check.stderr).not.toContain('initializer ran')
+  expect(check.stdout).toContain('"status":"proven"')
+  expect(check.status).toBe(0)
+})
+
+test('verify proves the decision module, whose brand predicates need type class instances', { timeout: 600_000 }, () => {
+  const result = run(['verify', '--module', 'Golden.Decision', '--json'])
+  expect(result.stderr).toBe('')
+  expect(result.status).toBe(0)
+  const report = JSON.parse(result.stdout) as { functions: { translation: { status: string } }[] }
+  expect(report.functions.map((f) => f.translation.status)).toEqual(Array(8).fill('proven'))
+})
+
 test('report maps a rejected check-statements verdict to unproven', () => {
   const report = toReport('M', [
     { name: 'f', status: 'proven', reasons: [] },

@@ -44,12 +44,37 @@ function writeTemp(name: string, contents: string): string {
 function subToAdd(e: AstExpr): AstExpr {
   switch (e.kind) {
     case 'int':
+    case 'bool':
+    case 'str':
+    case 'null':
     case 'var':
       return e
     case 'bin':
       return { ...e, op: e.op === 'sub' ? 'add' : e.op, left: subToAdd(e.left), right: subToAdd(e.right) }
     case 'cmp':
+    case 'and':
+    case 'or':
+    case 'divide':
       return { ...e, left: subToAdd(e.left), right: subToAdd(e.right) }
+    case 'not':
+      return { ...e, operand: subToAdd(e.operand) }
+    case 'ifNull':
+      return { ...e, value: subToAdd(e.value), then: subToAdd(e.then), else: subToAdd(e.else) }
+    case 'coalesce':
+      return { ...e, value: subToAdd(e.value), fallback: subToAdd(e.fallback) }
+    case 'cast':
+    case 'ok':
+      return { ...e, value: subToAdd(e.value) }
+    case 'err':
+      return { ...e, error: subToAdd(e.error) }
+    case 'match':
+      return {
+        ...e,
+        arms: e.arms.map((arm) => ({ ...arm, body: subToAdd(arm.body) })),
+        default: e.default === null ? null : subToAdd(e.default),
+      }
+    case 'matchResult':
+      return { ...e, ok: subToAdd(e.ok), err: subToAdd(e.err) }
     case 'if':
       return { ...e, cond: subToAdd(e.cond), then: subToAdd(e.then), else: subToAdd(e.else) }
     case 'let':

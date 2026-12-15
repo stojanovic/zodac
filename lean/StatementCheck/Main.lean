@@ -22,7 +22,6 @@ private unsafe def check (astPath moduleName : String) : IO (List StatementCheck
   let ast ← Ast.Module.load astPath
   let ns := moduleName.toName
   initSearchPath (← findSysroot)
-  enableInitializersExecution
   let env ← importModules #[{ module := ns ++ `Equiv }] {}
   let context : Core.Context := { fileName := "<check-statements>", fileMap := default }
   let (verdicts, _) ← (StatementCheck.checkModule ast ns ns).toIO context { env }

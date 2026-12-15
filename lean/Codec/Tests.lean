@@ -54,8 +54,11 @@ private def field (j : Lean.Json) (key : String) : IO String :=
     check s!"invalid vector {input} parsed" (rejectsParse input)
 
 #eval show IO Unit from do
-  check "bool renders" (rejectsRender (.bool true))
-  check "nested bool renders" (rejectsRender (.array [.int 1, .bool false]))
+  check "true" (rendersTo (.bool true) "true")
+  check "string" (rendersTo (.str "a") "\"a\"")
+  check "null" (rendersTo .null "null")
+  check "nested bool" (rendersTo (.array [.int 1, .bool false]) "[{\"$bigint\":\"1\"},false]")
+  check "string with a quote" (roundTrips "\"a\\\"b\"" "\"a\\\"b\"")
   check "sorted keys"
     (rendersTo (.record [("b", .int 1), ("a", .int 2)]) "{\"a\":{\"$bigint\":\"2\"},\"b\":{\"$bigint\":\"1\"}}")
   check "duplicate field renders" (rejectsRender (.record [("a", .int 1), ("a", .int 2)]))
@@ -67,11 +70,20 @@ private def field (j : Lean.Json) (key : String) : IO String :=
   check "array order" (rendersTo (.array [.int 2, .int 1]) "[{\"$bigint\":\"2\"},{\"$bigint\":\"1\"}]")
   check "identifier key" (roundTrips "{\"_a1\":{\"$bigint\":\"1\"}}" "{\"_a1\":{\"$bigint\":\"1\"}}")
   check "nested" (roundTrips "[[],{\"x\":[{}]}]" "[[],{\"x\":[{}]}]")
+  check "surrogate pair decodes to one scalar"
+    (match parse "\"\\ud83d\\ude00\"" with
+      | .ok (.str s) => s == "😀"
+      | _ => false)
+  check "escaped backslash before ud800 decodes to text"
+    (match parse "\"\\\\ud800\"" with
+      | .ok (.str s) => s == "\\ud800"
+      | _ => false)
 
 #eval show IO Unit from do
   for s in ["{\"$bigint\":\"+5\"}", "{\"$bigint\":\"-\"}", "{\"$bigint\":\"1e3\"}", "{\"$bigint\":\" 1\"}",
       "{\"$bigint\":\"-007\"}", "{\"1a\":{\"$bigint\":\"1\"}}", "{\"\":{\"$bigint\":\"1\"}}",
-      "{\"é\":{\"$bigint\":\"1\"}}", "[{\"$bigint\":\"1\"},true]", "{\"x\":{\"$bigint\":null}}", "{\"x\":"] do
+      "{\"é\":{\"$bigint\":\"1\"}}", "[{\"$bigint\":\"1\"},1]", "{\"x\":{\"$bigint\":null}}", "{\"x\":",
+      "{\"$bigint\":true}", "[true,null,\"a\",0]", "{\"ok\":true,\"value\":1.5}"] do
     check s!"{s} parsed" (rejectsParse s)
 
 end Codec.Tests

@@ -1,8 +1,31 @@
-export type AstType = { readonly kind: 'int' } | { readonly kind: 'record'; readonly name: string } | { readonly kind: 'array'; readonly element: AstType }
+export type AstType =
+  | { readonly kind: 'int' }
+  | { readonly kind: 'bool' }
+  | { readonly kind: 'record'; readonly name: string }
+  | { readonly kind: 'union'; readonly name: string }
+  | { readonly kind: 'brand'; readonly name: string }
+  | { readonly kind: 'array'; readonly element: AstType }
+  | { readonly kind: 'nullable'; readonly inner: AstType }
+  | { readonly kind: 'result'; readonly value: AstType; readonly error: AstType }
+  | { readonly kind: 'library'; readonly name: 'NonZero' | 'DivisionByZero' }
+  | { readonly kind: 'literal'; readonly value: string | boolean }
 
 export type AstField = { readonly name: string; readonly type: AstType }
 
-export type AstTypeDecl = { readonly name: string; readonly fields: readonly AstField[] }
+export type AstTypeDecl =
+  | { readonly kind: 'record'; readonly name: string; readonly fields: readonly AstField[] }
+  | {
+      readonly kind: 'union'
+      readonly name: string
+      readonly tag: string
+      readonly variants: readonly { readonly fields: readonly AstField[] }[]
+    }
+  | {
+      readonly kind: 'brand'
+      readonly name: string
+      readonly base: AstType
+      readonly check: null | { readonly param: string; readonly predicate: AstExpr }
+    }
 
 export type AstParam = { readonly name: string; readonly type: AstType }
 
@@ -14,21 +37,27 @@ export type AstFunction = {
 }
 
 export type AstModule = {
-  readonly version: 2
+  readonly version: 3
   readonly source: string
   readonly types: readonly AstTypeDecl[]
   readonly functions: readonly AstFunction[]
 }
 
-export type BinOp = 'add' | 'sub' | 'mul'
+export type BinOp = 'add' | 'sub' | 'mul' | 'div' | 'mod'
 
 export type CmpOp = 'lt' | 'le' | 'gt' | 'ge' | 'eq' | 'ne'
 
 export type AstExpr =
   | { readonly kind: 'int'; readonly value: string }
+  | { readonly kind: 'bool'; readonly value: boolean }
+  | { readonly kind: 'str'; readonly value: string }
+  | { readonly kind: 'null' }
   | { readonly kind: 'var'; readonly name: string }
   | { readonly kind: 'bin'; readonly op: BinOp; readonly left: AstExpr; readonly right: AstExpr }
   | { readonly kind: 'cmp'; readonly op: CmpOp; readonly left: AstExpr; readonly right: AstExpr }
+  | { readonly kind: 'and'; readonly left: AstExpr; readonly right: AstExpr }
+  | { readonly kind: 'or'; readonly left: AstExpr; readonly right: AstExpr }
+  | { readonly kind: 'not'; readonly operand: AstExpr }
   | { readonly kind: 'if'; readonly cond: AstExpr; readonly then: AstExpr; readonly else: AstExpr }
   | { readonly kind: 'let'; readonly name: string; readonly type: AstType; readonly value: AstExpr; readonly body: AstExpr }
   | {
@@ -46,3 +75,17 @@ export type AstExpr =
       readonly item: string
       readonly body: AstExpr
     }
+  | {
+      readonly kind: 'match'
+      readonly on: string
+      readonly union: string
+      readonly arms: readonly { readonly tag: string | boolean; readonly body: AstExpr }[]
+      readonly default: AstExpr | null
+    }
+  | { readonly kind: 'ifNull'; readonly value: AstExpr; readonly then: AstExpr; readonly else: AstExpr }
+  | { readonly kind: 'coalesce'; readonly value: AstExpr; readonly fallback: AstExpr }
+  | { readonly kind: 'cast'; readonly brand: string; readonly value: AstExpr }
+  | { readonly kind: 'ok'; readonly value: AstExpr }
+  | { readonly kind: 'err'; readonly error: AstExpr }
+  | { readonly kind: 'divide'; readonly op: 'div' | 'mod'; readonly left: AstExpr; readonly right: AstExpr }
+  | { readonly kind: 'matchResult'; readonly on: string; readonly ok: AstExpr; readonly err: AstExpr }

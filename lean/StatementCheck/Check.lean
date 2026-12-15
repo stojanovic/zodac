@@ -32,53 +32,191 @@ structure Namespaces where
 private def verdict (name : String) (reasons : List String) : Verdict :=
   { name, status := if reasons.isEmpty then "proven" else "rejected", reasons }
 
-/-- The Lean type the translation must give an AST type. -/
+/-- The Lean type the translation must give an AST type. A `literal` has none, so it maps to a
+constant no module declares: the kernel then rejects whatever holds it, and `encoder` throws on it. -/
 def leanType (defs : Name) : Ast.Ty → Expr
   | .int => mkConst ``Int
-  | .record n => mkConst (Name.mkStr defs n)
+  | .bool => mkConst ``Bool
+  | .record n | .union n | .brand n => mkConst (Name.mkStr defs n)
   | .array t => mkApp (mkConst ``List [Level.zero]) (leanType defs t)
+  | .nullable t => mkApp (mkConst ``Option [Level.zero]) (leanType defs t)
+  | .result v e => mkApp2 (mkConst ``Except [Level.zero, Level.zero]) (leanType defs e) (leanType defs v)
+  | .library "NonZero" => mkConst ``Semantics.NonZero
+  | .library "DivisionByZero" => mkConst ``Semantics.DivisionByZero
+  | .library _ | .literal _ => mkConst `StatementCheck.noLeanType
 
 private def kernelDefEq (a b : Expr) : MetaM Bool := do
   match Lean.Kernel.isDefEq (← getEnv) {} a b with
   | .ok result => pure result
   | .error _ => pure false
 
+private def predicateOperand (param : String) (x : Expr) : Ast.Expr → MetaM Expr
+  | .var n => if n == param then pure x else throwError "a brand check reads {n}, which is not its parameter {param}"
+  | .int n => pure (toExpr n)
+  | e => throwError "a brand check compares {repr e}, which is neither its parameter nor an integer literal"
+
+/-- `rel Int inst a b` with the order instance named, never synthesized: an `LT Int` or `LE Int` instance that
+the proof's imports declare would otherwise decide what the AST's comparison means. -/
+private def intOrder (rel inst : Name) (a b : Expr) : Expr :=
+  mkApp4 (mkConst rel [.zero]) (mkConst ``Int) (mkConst inst) a b
+
+/-- The proposition a checked brand's AST predicate states about `x`. -/
+private def predicateProp (param : String) (x : Expr) : Ast.Expr → MetaM Expr
+  | .bin op a b => do
+    let a ← predicateOperand param x a
+    let b ← predicateOperand param x b
+    match op with
+    | .lt => return intOrder ``LT.lt ``Int.instLTInt a b
+    | .le => return intOrder ``LE.le ``Int.instLEInt a b
+    | .gt => return intOrder ``GT.gt ``Int.instLTInt a b
+    | .ge => return intOrder ``GE.ge ``Int.instLEInt a b
+    | .eq => mkEq a b
+    | .ne => mkAppM ``Ne #[a, b]
+    | op => throwError "a brand check uses {repr op}, which is not a comparison"
+  | .and a b => return mkApp2 (mkConst ``And) (← predicateProp param x a) (← predicateProp param x b)
+  | .or a b => return mkApp2 (mkConst ``Or) (← predicateProp param x a) (← predicateProp param x b)
+  | .not a => return mkApp (mkConst ``Not) (← predicateProp param x a)
+  | e => throwError "a brand check holds {repr e}, which is not a comparison, `&&`, `||` or `!`"
+
+/-- `fun param => predicate` over the brand's base type, built from the AST alone. -/
+private def brandPredicate (base : Expr) (check : String × Ast.Expr) : MetaM Expr :=
+  withLocalDeclD (Name.mkSimple check.1) base fun x => do mkLambdaFVars #[x] (← predicateProp check.1 x check.2)
+
+private def ctorNames (ctors : List Name) : String :=
+  ", ".intercalate (ctors.map fun | .str _ s => s | n => toString n)
+
+private def unionReason (defs : Name) (name tag : String) (variants : List (List Ast.Field)) : MetaM (Option String) := do
+  let env ← getEnv
+  let s := Name.mkStr defs name
+  let head := s!"structure {s} differs from the AST: "
+  -- An inductive with no constructors would make every statement over it hold vacuously.
+  if variants.isEmpty then return some s!"{head}a union with no variants has no values to quantify over"
+  let some (.inductInfo i) := env.find? s | return some s!"{head}it is not an inductive type"
+  unless i.numParams == 0 && i.numIndices == 0 && i.levelParams.isEmpty && !i.isUnsafe && (← kernelDefEq i.type (mkSort Level.one)) do
+    return some s!"{head}it is not an inductive type in `Type` with no parameters or indices"
+  let some tags := variants.mapM (Ast.variantTag tag) | return some s!"{head}a variant has no literal tag field {tag}"
+  let expected := tags.map (Name.mkStr s ·.ctorName)
+  if i.ctors != expected then return some s!"{head}constructors {ctorNames i.ctors}, expected {ctorNames expected}"
+  for (c, fields) in expected.zip variants do
+    let type := (fields.filter (·.name != tag)).foldr
+      (fun f body => .forallE (Name.mkSimple f.name) (leanType defs f.type) body .default) (mkConst s)
+    let sameType ← match env.find? c with
+      | some info => kernelDefEq info.type type
+      | none => pure false
+    unless sameType do return some s!"{head}constructor {c} has different fields"
+  return none
+
 private def structureReason (defs : Name) (t : Ast.TypeDecl) : MetaM (Option String) := do
   let env ← getEnv
   let s := Name.mkStr defs t.name
   let head := s!"structure {s} differs from the AST: "
-  -- Checked even for a record with no fields, whose field lists would otherwise match any constant.
-  unless isStructure env s do return some s!"{head}it is not a structure"
-  let actual := (getStructureFields env s).toList
-  let expected := t.fields.map (Name.mkSimple ·.name)
-  if actual != expected then
-    return some s!"{head}fields {", ".intercalate (actual.map toString)}, expected {", ".intercalate (t.fields.map (·.name))}"
-  for f in t.fields do
-    let projection := Expr.forallE `self (mkConst s) (leanType defs f.type) .default
-    let sameType ← match env.find? (Name.mkStr s f.name) with
-      | some info => kernelDefEq info.type projection
-      | none => pure false
-    unless sameType do return some s!"{head}field {f.name} has a different type"
-  return none
+  match t with
+  | .union name tag variants => unionReason defs name tag variants
+  | .brand _ base none =>
+    if ← kernelDefEq (mkConst s) (leanType defs base) then return none
+    return some s!"{head}it is not its base type"
+  -- A stronger predicate in Lean would let the theorem quantify over fewer inputs than TypeScript accepts.
+  | .brand _ base (some check) =>
+    if ← kernelDefEq (mkConst s) (← mkAppM ``Subtype #[← brandPredicate (leanType defs base) check]) then return none
+    return some s!"{head}it is not the subtype of its base type that its check defines"
+  | .record _ fields =>
+    -- Checked even for a record with no fields, whose field lists would otherwise match any constant.
+    unless isStructure env s do return some s!"{head}it is not a structure"
+    let actual := (getStructureFields env s).toList
+    let expected := fields.map (Name.mkSimple ·.name)
+    if actual != expected then
+      return some s!"{head}fields {", ".intercalate (actual.map toString)}, expected {", ".intercalate (fields.map (·.name))}"
+    for f in fields do
+      let projection := Expr.forallE `self (mkConst s) (leanType defs f.type) .default
+      let sameType ← match env.find? (Name.mkStr s f.name) with
+        | some info => kernelDefEq info.type projection
+        | none => pure false
+      unless sameType do return some s!"{head}field {f.name} has a different type"
+    return none
 
-/-- `fun x => encode x` for an AST type, built from the AST and the trusted `Encode Int` only.
-A record's fields may name only types declared before it, so a cyclic AST throws instead of looping. -/
+private def encodeWith (type inst : Name) : Expr := mkApp2 (mkConst ``Semantics.Encode.encode) (mkConst type) (mkConst inst)
+
+private def boolValue (b : Bool) : Expr := mkApp (mkConst ``Semantics.Value.bool) (toExpr b)
+
+private def tagValue : Ast.Tag → Expr
+  | .str s => mkApp (mkConst ``Semantics.Value.str) (mkStrLit s)
+  | .bool b => boolValue b
+
+private def recordValue (pairs : List (String × Expr)) : MetaM Expr := do
+  let items ← pairs.mapM fun (name, value) => mkAppM ``Prod.mk #[mkStrLit name, value]
+  let pairType ← mkAppM ``Prod #[mkConst ``String, mkConst ``Semantics.Value]
+  return mkApp (mkConst ``Semantics.Value.record) (← mkListLit pairType items)
+
+private def valueMotive (type : Expr) : Expr := .lam `x type (mkConst ``Semantics.Value) .default
+
+private def declared (types : List Ast.TypeDecl) (n : String) : MetaM (Ast.TypeDecl × List Ast.TypeDecl) := do
+  let some decl := types.find? (·.name == n) | throwError "type {n} is not declared before its use in the AST"
+  return (decl, types.takeWhile (·.name != n))
+
+/-- `fun x => encode x` for an AST type, built from the AST and the trusted `Semantics` instances only.
+A declared type may name only types declared before it, so a cyclic AST throws instead of looping. -/
 private partial def encoder (types : List Ast.TypeDecl) (defs : Name) : Ast.Ty → MetaM Expr
-  | .int => pure (mkApp2 (mkConst ``Semantics.Encode.encode) (mkConst ``Int) (mkConst ``Semantics.instEncodeInt))
+  | .int => pure (encodeWith ``Int ``Semantics.instEncodeInt)
+  | .bool => pure (encodeWith ``Bool ``Semantics.instEncodeBool)
+  | .library "DivisionByZero" => pure (encodeWith ``Semantics.DivisionByZero ``Semantics.instEncodeDivisionByZero)
+  | .library "NonZero" => do
+    let int ← encoder types defs .int
+    withLocalDeclD `n (mkConst ``Semantics.NonZero) fun n => do
+      mkLambdaFVars #[n] (mkApp int (← mkAppM ``Subtype.val #[n]))
   | .array t => do
     let item ← encoder types defs t
     withLocalDeclD `xs (leanType defs (.array t)) fun xs => do
       mkLambdaFVars #[xs] (mkApp (mkConst ``Semantics.Value.array) (← mkAppM ``List.map #[item, xs]))
+  | .nullable t => do
+    let inner ← encoder types defs t
+    withLocalDeclD `o (leanType defs (.nullable t)) fun o => do
+      mkLambdaFVars #[o] (← mkAppM ``Option.elim #[o, mkConst ``Semantics.Value.null, inner])
+  | .result v e => do
+    let value ← encoder types defs v
+    let error ← encoder types defs e
+    let okMinor ← withLocalDeclD `value (leanType defs v) fun x => do
+      mkLambdaFVars #[x] (← recordValue [("ok", boolValue true), ("value", (mkApp value x).headBeta)])
+    let errorMinor ← withLocalDeclD `error (leanType defs e) fun x => do
+      mkLambdaFVars #[x] (← recordValue [("ok", boolValue false), ("error", (mkApp error x).headBeta)])
+    let type := leanType defs (.result v e)
+    withLocalDeclD `r type fun r => do
+      let cases ← mkAppOptM ``Except.casesOn
+        #[leanType defs e, leanType defs v, valueMotive type, r, errorMinor, okMinor]
+      mkLambdaFVars #[r] cases
   | .record n => do
-    let some decl := types.find? (·.name == n) | throwError "record type {n} is not declared before its use in the AST"
-    let earlier := types.takeWhile (·.name != n)
+    let (.record _ fields, earlier) ← declared types n | throwError "type {n} is not a record"
     let s := Name.mkStr defs n
     withLocalDeclD `r (mkConst s) fun r => do
-      let pairs ← decl.fields.mapM fun f => do
-        let value := (mkApp (← encoder earlier defs f.type) (← mkAppM (Name.mkStr s f.name) #[r])).headBeta
-        mkAppM ``Prod.mk #[mkStrLit f.name, value]
-      let pairType ← mkAppM ``Prod #[mkConst ``String, mkConst ``Semantics.Value]
-      mkLambdaFVars #[r] (mkApp (mkConst ``Semantics.Value.record) (← mkListLit pairType pairs))
+      let pairs ← fields.mapM fun f => do
+        return (f.name, (mkApp (← encoder earlier defs f.type) (← mkAppM (Name.mkStr s f.name) #[r])).headBeta)
+      mkLambdaFVars #[r] (← recordValue pairs)
+  | .brand n => do
+    let (.brand _ base check, earlier) ← declared types n | throwError "type {n} is not a brand"
+    let enc ← encoder earlier defs base
+    let some check := check | return enc
+    let predicate ← brandPredicate (leanType defs base) check
+    withLocalDeclD `b (leanType defs (.brand n)) fun b => do
+      mkLambdaFVars #[b] (mkApp enc (← mkAppOptM ``Subtype.val #[leanType defs base, predicate, b])).headBeta
+  | .union n => do
+    let (.union _ tag variants, earlier) ← declared types n | throwError "type {n} is not a union"
+    let minors ← variants.mapM fun fields => do
+      unless fields.any (·.name == tag) do throwError "a variant of {n} has no tag field {tag}"
+      let values := fields.filter (·.name != tag)
+      let binders := values.toArray.map fun f => (Name.mkSimple f.name, fun _ => pure (leanType defs f.type))
+      withLocalDeclsD binders fun xs => do
+        let locals := values.map (·.name) |>.zip xs.toList
+        let pairs ← fields.mapM fun f => do
+          if f.name == tag then
+            let .literal t := f.type | throwError "the tag field {tag} of {n} is not a literal"
+            return (f.name, tagValue t)
+          let some x := locals.lookup f.name | throwError "field {f.name} of {n} has no binder"
+          return (f.name, (mkApp (← encoder earlier defs f.type) x).headBeta)
+        mkLambdaFVars xs (← recordValue pairs)
+    let type := leanType defs (.union n)
+    withLocalDeclD `u type fun u => do
+      let cases ← mkAppOptM (Name.mkStr (Name.mkStr defs n) "casesOn") (#[valueMotive type, u] ++ minors.toArray |>.map some)
+      mkLambdaFVars #[u] cases
+  | t => throwError "type {repr t} has no encoder: a literal appears only as a union's tag field"
 
 /-- `∀ params, chain "f" [encode p, ...] = .ok (encode (f params))` for the last function of `upTo`,
 where the chain extends `noCalls` with every function of `upTo` in order. -/

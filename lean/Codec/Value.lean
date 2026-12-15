@@ -19,7 +19,9 @@ private def checkNames (names : List String) : Except String Unit := do
 
 partial def toJson : Value → Except String Json
   | .int n => pure (Json.mkObj [("$bigint", .str (toString n))])
-  | .bool _ => throw "booleans are not runtime values"
+  | .bool b => pure (.bool b)
+  | .str s => pure (.str s)
+  | .null => pure .null
   | .array items => return .arr (← items.toArray.mapM toJson)
   | .record fields => do
     checkNames (fields.map (·.1))
@@ -27,6 +29,9 @@ partial def toJson : Value → Except String Json
 
 partial def fromJson (j : Json) : Except String Value := do
   match j with
+  | .str s => return .str s
+  | .null => return .null
+  | .bool b => return .bool b
   | .arr items => return .array (← items.toList.mapM fromJson)
   | .obj kvs =>
     let pairs := kvs.toList
@@ -41,6 +46,36 @@ partial def fromJson (j : Json) : Except String Value := do
 
 def render (v : Value) : Except String String := (toJson v).map Lean.Json.compress
 
-def parse (s : String) : Except String Value := Lean.Json.parse s >>= fromJson
+private def hexDigit? (c : Char) : Option Nat :=
+  if c.isDigit then some (c.toNat - '0'.toNat)
+  else if 'a' ≤ c && c ≤ 'f' then some (c.toNat - 'a'.toNat + 10)
+  else if 'A' ≤ c && c ≤ 'F' then some (c.toNat - 'A'.toNat + 10)
+  else none
+
+private def codeUnit? (digits : List Char) : Option Nat :=
+  digits.foldlM (fun n c => return n * 16 + (← hexDigit? c)) 0
+
+private def isLow (unit : Nat) : Bool := 0xDC00 ≤ unit && unit ≤ 0xDFFF
+
+/-- Scans raw JSON text. Outside a string a backslash is already a syntax error, so this only adds rejections. -/
+private def hasLoneSurrogate : List Char → Bool
+  | '\\' :: 'u' :: a :: b :: c :: d :: rest =>
+    match codeUnit? [a, b, c, d] with
+    | some unit =>
+      if 0xD800 ≤ unit && unit ≤ 0xDBFF then
+        match rest with
+        | '\\' :: 'u' :: e :: f :: g :: h :: after =>
+          if (codeUnit? [e, f, g, h]).any isLow then hasLoneSurrogate after else true
+        | _ => true
+      else isLow unit || hasLoneSurrogate rest
+    | none => hasLoneSurrogate rest
+  | '\\' :: _ :: rest => hasLoneSurrogate rest
+  | _ :: rest => hasLoneSurrogate rest
+  | [] => false
+
+-- `Lean.Json.parse` decodes an unpaired surrogate escape to a replacement character, where the TypeScript codec rejects it.
+def parse (s : String) : Except String Value := do
+  if hasLoneSurrogate s.toList then throw "a string with a lone surrogate escape"
+  Lean.Json.parse s >>= fromJson
 
 end Codec

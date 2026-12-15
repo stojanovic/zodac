@@ -1,8 +1,10 @@
 import { ts } from './checker.ts'
+import { compileTest } from './constructs/conditional.ts'
+import { compileSwitch } from './constructs/union.ts'
 import { declareName, reject, type Site } from './context.ts'
 import type { DiagnosticCode } from './diagnostics.ts'
 import { compileExpr } from './expressions.ts'
-import { BOOL, type Typed, valueType } from './typed.ts'
+import { type Typed, valueType } from './typed.ts'
 import { compileType } from './types.ts'
 
 // The statements still to compile, the site they see, and the node a missing return is reported at.
@@ -18,6 +20,7 @@ const STATEMENTS: ReadonlyMap<ts.SyntaxKind, Handler> = new Map([
   [ts.SyntaxKind.ReturnStatement, handler(ts.isReturnStatement, compileReturn)],
   [ts.SyntaxKind.VariableStatement, handler(ts.isVariableStatement, compileConst)],
   [ts.SyntaxKind.IfStatement, handler(ts.isIfStatement, compileIf)],
+  [ts.SyntaxKind.SwitchStatement, handler(ts.isSwitchStatement, compileSwitchStatement)],
 ])
 
 const STATEMENT_CODES: ReadonlyMap<ts.SyntaxKind, DiagnosticCode> = new Map([
@@ -76,17 +79,24 @@ function compileConst(statement: ts.VariableStatement, after: Tail): Typed | und
 }
 
 function compileIf(statement: ts.IfStatement, after: Tail): Typed | undefined {
-  const { ctx, scope } = after.site
-  const cond = compileExpr({ ctx, scope, expected: BOOL }, statement.expression)
-  const then = compileTail(branch(statement.thenStatement, after.site))
   const elseStatement = statement.elseStatement
-  const otherwise = compileTail(elseStatement === undefined ? after : branch(elseStatement, after.site))
+  const compiled = compileTest(after.site, statement.expression, {
+    then: (site) => compileTail(branch(statement.thenStatement, site)),
+    else: (site) => compileTail(elseStatement === undefined ? { ...after, site } : branch(elseStatement, site)),
+  })
   const [extra] = elseStatement === undefined ? [] : after.statements
-  if (extra !== undefined) reject(ctx, 'S120', extra)
-  if (cond === undefined || then === undefined || otherwise === undefined || extra !== undefined) return undefined
-  return { kind: 'if', type: then.type, cond, then, else: otherwise }
+  if (extra !== undefined) reject(after.site.ctx, 'S120', extra)
+  return extra === undefined ? compiled : undefined
 }
 
 function branch(statement: ts.Statement, site: Site): Tail {
   return { site, statements: ts.isBlock(statement) ? statement.statements : [statement], owner: statement }
+}
+
+// Every case returns, so a statement after the switch could never run.
+function compileSwitchStatement(statement: ts.SwitchStatement, after: Tail): Typed | undefined {
+  const [extra] = after.statements
+  if (extra !== undefined) reject(after.site.ctx, 'S125', extra)
+  const match = compileSwitch(after.site, statement, compileTail)
+  return extra === undefined ? match : undefined
 }

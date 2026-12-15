@@ -1,0 +1,138 @@
+import type { AstType, AstTypeDecl } from '../ast.ts'
+import { ts } from '../checker.ts'
+import { reject, type Site } from '../context.ts'
+import { join, narrowed, sameType, type Typed, variantOf } from '../typed.ts'
+import type { Test } from './conditional.ts'
+import { stripParens, tagLiteral } from './literal.ts'
+
+type UnionDecl = Extract<AstTypeDecl, { readonly kind: 'union' }>
+
+type Subject = { readonly on: string; readonly decl: UnionDecl }
+
+type CaseBody = { readonly site: Site; readonly statements: readonly ts.Statement[]; readonly owner: ts.Node }
+
+type Arm = { readonly tag: string | boolean; readonly body: Typed }
+
+function tagsOf(decl: UnionDecl): readonly (string | boolean | undefined)[] {
+  return decl.variants.map((variant) => {
+    const type = variant.fields.find((field) => field.name === decl.tag)?.type
+    return type?.kind === 'literal' ? type.value : undefined
+  })
+}
+
+function narrow(site: Site, subject: Subject, variant: string | boolean): Site {
+  return { ...site, scope: new Map(site.scope).set(subject.on, narrowed({ kind: 'union', name: subject.decl.name, variant })) }
+}
+
+// x.tag on a variable of a union type no test has narrowed yet. A union whose declaration failed is `null`: already reported.
+function subjectOf(site: Site, node: ts.Expression): Subject | null | undefined {
+  const access = stripParens(node)
+  if (!ts.isPropertyAccessExpression(access) || access.questionDotToken !== undefined || !ts.isIdentifier(access.expression)) return undefined
+  const on = access.expression.text
+  const type = site.scope.get(on)
+  if (type?.kind !== 'union' || variantOf(type) !== undefined) return undefined
+  const decl = site.ctx.types.get(type.name)
+  if (decl === undefined) return null
+  if (decl.kind !== 'union' || access.name.text !== decl.tag) return undefined
+  return { on, decl }
+}
+
+function match(subject: Subject, arms: readonly Arm[], otherwise: Typed | null): Typed | undefined {
+  const [first, ...others] = [...arms.map((arm) => arm.body), ...(otherwise === null ? [] : [otherwise])]
+  if (first === undefined) return undefined
+  const type = others.reduce<AstType>((joined, body) => join(joined, body.type), first.type)
+  return { kind: 'match', type, on: subject.on, union: subject.decl.name, arms, default: otherwise }
+}
+
+// x.tag === 'v' or !==, either way round: a match with one arm, the other branch as its default.
+export function tagTest(site: Site, cond: ts.Expression): Test | undefined {
+  const test = stripParens(cond)
+  if (!ts.isBinaryExpression(test)) return undefined
+  const equal = test.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken
+  if (!equal && test.operatorToken.kind !== ts.SyntaxKind.ExclamationEqualsEqualsToken) return undefined
+  const rightTag = tagLiteral(test.right)
+  const leftTag = tagLiteral(test.left)
+  const [access, literal, tag] = rightTag !== undefined ? [test.left, test.right, rightTag] : leftTag !== undefined ? [test.right, test.left, leftTag] : []
+  if (access === undefined || literal === undefined || tag === undefined) return undefined
+  const subject = subjectOf(site, access)
+  if (subject === undefined) return undefined
+  const failed: Test = { then: site, else: site, build: undefined }
+  if (subject === null) return failed
+  if (!tagsOf(subject.decl).includes(tag)) {
+    reject(site.ctx, 'S126', literal)
+    return failed
+  }
+  // With one variant the default would cover none, and Lean rejects a redundant alternative.
+  if (subject.decl.variants.length < 2) {
+    reject(site.ctx, 'S112', test)
+    return failed
+  }
+  const arm = narrow(site, subject, tag)
+  const build = (body: Typed, otherwise: Typed) => match(subject, [{ tag, body }], otherwise)
+  if (equal) return { then: arm, else: site, build }
+  return { then: site, else: arm, build: (then, otherwise) => build(otherwise, then) }
+}
+
+// A field read on a union variable: in an arm the narrowed variant's field; elsewhere only a field every variant has with one type.
+export function compileVariantField(site: Site, node: ts.PropertyAccessExpression): Typed | undefined {
+  const { ctx, scope } = site
+  const record = ctx.compile.expr({ ctx, scope }, node.expression)
+  if (record === undefined || record.type.kind !== 'union') return undefined
+  const decl = ctx.types.get(record.type.name)
+  if (decl?.kind !== 'union') return undefined
+  const name = node.name.text
+  const variant = variantOf(record.type)
+  const tags = tagsOf(decl)
+  const variants = decl.variants.filter((_, i) => variant === undefined || tags[i] === variant)
+  const fields = variants.map((candidate) => candidate.fields.find((field) => field.name === name))
+  const [first] = fields
+  if (name === decl.tag || first === undefined || !fields.every((field) => field !== undefined && sameType(field.type, first.type))) {
+    return reject(ctx, 'S112', node)
+  }
+  return { kind: 'field', type: first.type, record, name }
+}
+
+function caseStatements(clause: ts.CaseOrDefaultClause): readonly ts.Statement[] {
+  const [only, ...others] = clause.statements
+  return only !== undefined && others.length === 0 && ts.isBlock(only) ? only.statements : clause.statements
+}
+
+export function compileSwitch(site: Site, node: ts.SwitchStatement, compileCase: (body: CaseBody) => Typed | undefined): Typed | undefined {
+  const { ctx } = site
+  const subject = subjectOf(site, node.expression)
+  if (subject === null) return undefined
+  if (subject === undefined) return reject(ctx, 'S112', node.expression)
+  const tags = tagsOf(subject.decl)
+  const seen = new Set<string | boolean>()
+  const arms: Arm[] = []
+  const defaults: Typed[] = []
+  let failed = false
+  for (const clause of node.caseBlock.clauses) {
+    const statements = caseStatements(clause)
+    const last = statements.at(-1)
+    const tag = ts.isCaseClause(clause) ? caseTag(clause, tags) : undefined
+    const named = ts.isDefaultClause(clause) || (tag !== undefined && !seen.has(tag))
+    if (tag !== undefined) seen.add(tag)
+    const returns = last !== undefined && ts.isReturnStatement(last)
+    if (!named) reject(ctx, 'S126', clause)
+    else if (!returns) reject(ctx, 'S125', clause)
+    const body = named && returns ? compileCase({ site: tag === undefined ? site : narrow(site, subject, tag), statements, owner: clause }) : undefined
+    if (body === undefined) failed = true
+    else if (tag === undefined) defaults.push(body)
+    else arms.push({ tag, body })
+  }
+  const missing = tags.filter((tag) => tag === undefined || !seen.has(tag))
+  const defaultClause = node.caseBlock.clauses.find(ts.isDefaultClause)
+  const uncovered = defaultClause === undefined && missing.length > 0
+  if (uncovered) reject(ctx, 'S121', node)
+  // A default that covers no variant would be a redundant alternative in Lean.
+  const redundant = defaultClause !== undefined && missing.length === 0
+  if (redundant) reject(ctx, 'S112', defaultClause)
+  const [otherwise] = defaults
+  return failed || uncovered || redundant ? undefined : match(subject, arms, otherwise ?? null)
+}
+
+function caseTag(clause: ts.CaseClause, tags: readonly (string | boolean | undefined)[]): string | boolean | undefined {
+  const tag = tagLiteral(clause.expression)
+  return tag !== undefined && tags.includes(tag) ? tag : undefined
+}

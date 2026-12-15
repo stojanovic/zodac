@@ -14,13 +14,27 @@
       "input": "{\"total\":{\"$bigint\":\"5\"},\"items\":[{\"id\":{\"$bigint\":\"1\"},\"amount\":{\"$bigint\":\"5\"}}]}",
       "canonical": "{\"items\":[{\"amount\":{\"$bigint\":\"5\"},\"id\":{\"$bigint\":\"1\"}}],\"total\":{\"$bigint\":\"5\"}}"
     },
-    { "input": " { \"b\" : { \"$bigint\" : \"1\" } , \"a\" : { \"$bigint\" : \"2\" } } ", "canonical": "{\"a\":{\"$bigint\":\"2\"},\"b\":{\"$bigint\":\"1\"}}" }
+    {
+      "input": " { \"b\" : { \"$bigint\" : \"1\" } , \"a\" : { \"$bigint\" : \"2\" } } ",
+      "canonical": "{\"a\":{\"$bigint\":\"2\"},\"b\":{\"$bigint\":\"1\"}}"
+    },
+    { "input": "\"15000\"", "canonical": "\"15000\"" },
+    { "input": "true", "canonical": "true" },
+    { "input": "null", "canonical": "null" },
+    { "input": "{\"x\":null}", "canonical": "{\"x\":null}" },
+    { "input": "{\"kind\":\"approved\",\"amount\":{\"$bigint\":\"500\"}}", "canonical": "{\"amount\":{\"$bigint\":\"500\"},\"kind\":\"approved\"}" },
+    { "input": "{\"ok\":true,\"value\":{\"$bigint\":\"1\"}}", "canonical": "{\"ok\":true,\"value\":{\"$bigint\":\"1\"}}" },
+    { "input": "{\"ok\":false,\"error\":{\"kind\":\"divisionByZero\"}}", "canonical": "{\"error\":{\"kind\":\"divisionByZero\"},\"ok\":false}" },
+    { "input": "[true,null,\"a\"]", "canonical": "[true,null,\"a\"]" },
+    { "input": "\"\\ud83d\\ude00\"", "canonical": "\"😀\"" },
+    { "input": "\"\\uD83D\\uDE00\"", "canonical": "\"😀\"" },
+    { "input": "\"\\\\ud800\"", "canonical": "\"\\\\ud800\"" },
+    { "input": "[{\"a\":null},{\"a\":null}]", "canonical": "[{\"a\":null},{\"a\":null}]" },
+    { "input": "{\"a\":{\"a\":null}}", "canonical": "{\"a\":{\"a\":null}}" },
+    { "input": "{\"b\":null,\"a\":\"\\\",\\\"b\\\":{[\"}", "canonical": "{\"a\":\"\\\",\\\"b\\\":{[\",\"b\":null}" }
   ],
   "invalid": [
     { "input": "15000", "why": "a JSON number: integers must be tagged" },
-    { "input": "\"15000\"", "why": "a string" },
-    { "input": "true", "why": "a boolean: not a phase 1 value" },
-    { "input": "null", "why": "null: absent values are not in the subset" },
     { "input": "{\"$bigint\":\"007\"}", "why": "leading zeros" },
     { "input": "{\"$bigint\":\"-0\"}", "why": "negative zero" },
     { "input": "{\"$bigint\":\"1.5\"}", "why": "not an integer" },
@@ -29,8 +43,20 @@
     { "input": "{\"$bigint\":\"1\",\"x\":{\"$bigint\":\"2\"}}", "why": "a tag with another key" },
     { "input": "{\"$other\":{\"$bigint\":\"1\"}}", "why": "a record key that is not a subset name" },
     { "input": "{\"a b\":{\"$bigint\":\"1\"}}", "why": "a record key with a space" },
-    { "input": "{\"x\":null}", "why": "a null field" },
     { "input": "{\"x\":1}", "why": "an untagged number field" },
-    { "input": "[1]", "why": "an untagged number in an array" }
+    { "input": "[1]", "why": "an untagged number in an array" },
+    { "input": "\"\\ud800\"", "why": "a lone high surrogate" },
+    { "input": "\"\\udc00\"", "why": "a lone low surrogate" },
+    { "input": "\"\\ude00\\ud83d\"", "why": "a surrogate pair in reverse order" },
+    { "input": "{\"x\":\"a\\ud800b\"}", "why": "a lone surrogate in a record value" },
+    { "input": "\"\\ud800\\u0041\"", "why": "a high surrogate followed by a non-surrogate escape" },
+    { "input": "\"\\ud83d\\ud83d\\ude00\"", "why": "a high surrogate followed by another high surrogate" },
+    { "input": "\"\\uD800\"", "why": "a lone surrogate in upper-case hex" },
+    { "input": "\"\\\\\\ud800\"", "why": "a lone surrogate after an escaped backslash" },
+    { "input": "{\"\\ud800\":null}", "why": "a lone surrogate in a key" },
+    { "input": "{\"a\":{\"$bigint\":\"1\"},\"a\":{\"$bigint\":\"2\"}}", "why": "a duplicate key" },
+    { "input": "{\"$bigint\":\"1\",\"$bigint\":\"2\"}", "why": "a duplicate tag key" },
+    { "input": "{\"x\":[{\"a\":{\"b\":null},\"a\":null}]}", "why": "a nested duplicate key after a nested object" },
+    { "input": "{\"a\":null,\"\\u0061\":null}", "why": "a duplicate key spelled with an escape" }
   ]
 }

@@ -1,19 +1,65 @@
-import type { AstExpr, AstFunction, AstModule, AstParam, AstType, AstTypeDecl } from '@zodac/frontend'
+import type { AstExpr, AstField, AstFunction, AstModule, AstParam, AstType, AstTypeDecl } from '@zodac/frontend'
 import fc from 'fast-check'
+import { integers } from './arbitrary.ts'
 
 type Draw = { readonly below: (count: number) => number; readonly literal: () => bigint }
 
 type Program = { readonly draw: Draw; readonly types: readonly AstTypeDecl[]; readonly functions: readonly AstFunction[] }
 
-type Site = { readonly program: Program; readonly scope: readonly AstParam[]; readonly fresh: (prefix: string) => string }
+// A field read on a narrowed variable: a `match` arm's variant fields, or a `matchResult` branch's value or error.
+type Read = { readonly expr: AstExpr; readonly type: AstType }
+
+type Site = {
+  readonly program: Program
+  readonly scope: readonly AstParam[]
+  readonly reads: readonly Read[]
+  // Variables a `match` or `matchResult` already narrowed here, so none is matched again inside its own arm.
+  readonly matched: readonly string[]
+  readonly fresh: (prefix: string) => string
+}
+
+type UnionDecl = Extract<AstTypeDecl, { kind: 'union' }>
 
 const INT: AstType = { kind: 'int' }
+const BOOL: AstType = { kind: 'bool' }
+const NON_ZERO: AstType = { kind: 'library', name: 'NonZero' }
+const DIVISION_BY_ZERO: AstType = { kind: 'library', name: 'DivisionByZero' }
+const OUTCOME: AstType = { kind: 'result', value: INT, error: DIVISION_BY_ZERO }
+const nullable = (inner: AstType): AstType => ({ kind: 'nullable', inner })
+// The types a program also uses as `T | null`, so `coalesce` can make each of them.
+const COALESCIBLE = [INT, BOOL, NON_ZERO]
+const TAG = 'tag'
 const MAX_DEPTH = 4
 const BIN_OPS = ['add', 'sub', 'mul'] as const
+const DIV_OPS = ['div', 'mod'] as const
 const CMP_OPS = ['lt', 'le', 'gt', 'ge', 'eq', 'ne'] as const
-const KINDS = ['int', 'var', 'bin', 'cmp', 'if', 'let', 'record', 'field', 'call', 'fold'] as const
-
-const literals = () => fc.oneof(fc.bigInt({ min: -1000n, max: 1000n }), fc.bigInt({ min: -(2n ** 70n), max: 2n ** 70n }))
+const EQ_OPS = ['eq', 'ne'] as const
+const KINDS = [
+  'int',
+  'bool',
+  'str',
+  'null',
+  'var',
+  'bin',
+  'cmp',
+  'and',
+  'or',
+  'not',
+  'if',
+  'let',
+  'record',
+  'field',
+  'call',
+  'fold',
+  'match',
+  'ifNull',
+  'coalesce',
+  'cast',
+  'ok',
+  'err',
+  'divide',
+  'matchResult',
+] as const
 
 export function sampleProgramModule(options: { readonly programs: number; readonly seed: number }): AstModule {
   if (!Number.isInteger(options.programs) || options.programs < 0) {
@@ -23,12 +69,12 @@ export function sampleProgramModule(options: { readonly programs: number; readon
     options.programs === 0
       ? []
       : fc.sample(
-          fc.gen().map((g): Draw => ({ below: (count) => g(fc.integer, { min: 0, max: count - 1 }), literal: () => g(literals) })),
+          fc.gen().map((g): Draw => ({ below: (count) => g(fc.integer, { min: 0, max: count - 1 }), literal: () => g(integers) })),
           { numRuns: options.programs, seed: options.seed },
         )
   const programs = draws.map((draw, index) => program(draw, index))
   return {
-    version: 2,
+    version: 3,
     source: 'generated',
     types: programs.flatMap((entry) => entry.types),
     functions: programs.flatMap((entry) => entry.functions),
@@ -36,7 +82,14 @@ export function sampleProgramModule(options: { readonly programs: number; readon
 }
 
 export function coverage(module: AstModule): Readonly<Record<string, number>> {
-  const keys = [...KINDS, ...BIN_OPS.map((op) => `bin:${op}`), ...CMP_OPS.map((op) => `cmp:${op}`), 'field:nested', 'fold:computed', 'fold:field']
+  const keys = [
+    ...KINDS,
+    ...[...BIN_OPS, ...DIV_OPS].map((op) => `bin:${op}`),
+    ...CMP_OPS.map((op) => `cmp:${op}`),
+    'field:nested',
+    'fold:computed',
+    'fold:field',
+  ]
   const counts = new Map<string, number>(keys.map((key) => [key, 0]))
   const count = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1)
   const visit = (expr: AstExpr): void => {
@@ -54,13 +107,23 @@ export function coverage(module: AstModule): Readonly<Record<string, number>> {
 function children(expr: AstExpr): readonly AstExpr[] {
   switch (expr.kind) {
     case 'int':
+    case 'bool':
+    case 'str':
+    case 'null':
     case 'var':
       return []
     case 'bin':
     case 'cmp':
+    case 'and':
+    case 'or':
+    case 'divide':
       return [expr.left, expr.right]
+    case 'not':
+      return [expr.operand]
     case 'if':
       return [expr.cond, expr.then, expr.else]
+    case 'ifNull':
+      return [expr.value, expr.then, expr.else]
     case 'let':
       return [expr.value, expr.body]
     case 'record':
@@ -71,6 +134,17 @@ function children(expr: AstExpr): readonly AstExpr[] {
       return expr.args
     case 'fold':
       return [expr.array, expr.init, expr.body]
+    case 'match':
+      return [...expr.arms.map((arm) => arm.body), ...(expr.default === null ? [] : [expr.default])]
+    case 'coalesce':
+      return [expr.value, expr.fallback]
+    case 'cast':
+    case 'ok':
+      return [expr.value]
+    case 'err':
+      return [expr.error]
+    case 'matchResult':
+      return [expr.ok, expr.err]
     default:
       throw new Error(`unknown expression kind ${JSON.stringify((expr as { kind: unknown }).kind)}`)
   }
@@ -78,16 +152,31 @@ function children(expr: AstExpr): readonly AstExpr[] {
 
 function program(draw: Draw, index: number): { readonly types: readonly AstTypeDecl[]; readonly functions: readonly AstFunction[] } {
   const types: AstTypeDecl[] = []
+  const records: AstType[] = []
   const typeCount = 1 + draw.below(3)
   for (let j = 0; j < typeCount; j += 1) {
-    // A field may hold an earlier record type or an array, so records nest without a type ever reaching itself.
-    const earlier = types.map((decl): AstType => ({ kind: 'record', name: decl.name }))
+    // A field may hold an earlier record type, so records nest without a type ever reaching itself.
     const fieldType = (): AstType => {
-      const element = earlier.length > 0 && draw.below(2) === 0 ? pick(draw, earlier) : INT
-      return draw.below(3) === 0 ? { kind: 'array', element } : element
+      const element = records.length > 0 && draw.below(2) === 0 ? pick(draw, records) : pick(draw, [INT, BOOL])
+      const shape = draw.below(4)
+      if (shape === 0) return { kind: 'array', element }
+      return shape === 1 && element.kind !== 'record' ? nullable(element) : element
     }
-    types.push({ name: `p${index}T${j}`, fields: Array.from({ length: 1 + draw.below(3) }, (_, k) => ({ name: `f${k}`, type: fieldType() })) })
+    const name = `p${index}T${j}`
+    types.push({ kind: 'record', name, fields: Array.from({ length: 1 + draw.below(3) }, (_, k) => ({ name: `f${k}`, type: fieldType() })) })
+    records.push({ kind: 'record', name })
   }
+  types.push({
+    kind: 'union',
+    name: `p${index}T${typeCount}`,
+    tag: TAG,
+    variants: Array.from({ length: 2 + draw.below(2) }, (_, k) => ({
+      fields: [
+        { name: TAG, type: { kind: 'literal', value: `v${k}` } },
+        ...Array.from({ length: draw.below(3) }, (_, m): AstField => ({ name: `f${m}`, type: pick(draw, [INT, BOOL, ...records]) })),
+      ],
+    })),
+  })
   const functions: AstFunction[] = []
   // At least two functions, so every program has a function with something earlier to call.
   const count = 2 + draw.below(3)
@@ -105,7 +194,7 @@ function generateFunction(program: Program, name: string): AstFunction {
     next += 1
     return `${prefix}${next - 1}`
   }
-  const site: Site = { program, scope: params, fresh }
+  const site: Site = { program, scope: params, reads: [], matched: [], fresh }
   // An array result is drawn only when a parameter has that type, and a record result only when the body can build
   // it: a record with an array field may have no array to fill it with.
   const arrays = params.filter((param) => param.type.kind === 'array')
@@ -115,7 +204,12 @@ function generateFunction(program: Program, name: string): AstFunction {
 }
 
 function valueTypes(types: readonly AstTypeDecl[]): readonly AstType[] {
-  return [INT, ...types.map((decl): AstType => ({ kind: 'record', name: decl.name }))]
+  const named = types.flatMap((decl): AstType[] => {
+    if (decl.kind === 'record') return [{ kind: 'record', name: decl.name }]
+    if (decl.kind === 'union') return [{ kind: 'union', name: decl.name }]
+    return []
+  })
+  return [INT, BOOL, ...named, NON_ZERO, DIVISION_BY_ZERO, OUTCOME, ...COALESCIBLE.map(nullable)]
 }
 
 function pick<T>(draw: Draw, items: readonly T[]): T {
@@ -124,27 +218,72 @@ function pick<T>(draw: Draw, items: readonly T[]): T {
   return item
 }
 
+function shuffled<T>(draw: Draw, items: readonly T[]): readonly T[] {
+  const result = [...items]
+  for (let i = result.length - 1; i > 0; i -= 1) {
+    const j = draw.below(i + 1)
+    ;[result[i], result[j]] = [result[j] as T, result[i] as T]
+  }
+  return result
+}
+
 function sameType(a: AstType, b: AstType): boolean {
-  if (a.kind === 'record' && b.kind === 'record') return a.name === b.name
-  if (a.kind === 'array' && b.kind === 'array') return sameType(a.element, b.element)
-  return a.kind === 'int' && b.kind === 'int'
+  switch (a.kind) {
+    case 'record':
+    case 'union':
+    case 'brand':
+    case 'library':
+      return b.kind === a.kind && b.name === a.name
+    case 'array':
+      return b.kind === 'array' && sameType(a.element, b.element)
+    case 'nullable':
+      return b.kind === 'nullable' && sameType(a.inner, b.inner)
+    case 'result':
+      return b.kind === 'result' && sameType(a.value, b.value) && sameType(a.error, b.error)
+    case 'literal':
+      return b.kind === 'literal' && b.value === a.value
+    default:
+      return b.kind === a.kind
+  }
 }
 
 // Whether `expression` can build a value of `type` within `budget` levels. Each case matches a choice `choices`
-// offers under the same condition, so a feasible type never leaves `choices` empty.
+// offers under the same condition, so a feasible type never leaves `choices` empty. It may say no where `choices`
+// still finds a way (a `let`, `if`, `match` or `ifNull`), which only means fewer types are drawn.
 function feasible(site: Site, type: AstType, budget: number): boolean {
   if (budget < 1) return false
   if (site.scope.some((param) => sameType(param.type, type))) return true
-  if (type.kind === 'int') return true
+  if (type.kind === 'int' || type.kind === 'bool' || type.kind === 'nullable') return true
   if (budget < 2) return false
-  if (type.kind === 'record') return declOf(site.program.types, type.name).fields.every((entry) => feasible(site, entry.type, budget - 1))
-  return callable(site, type, budget - 1).length > 0 || readable(site, type, budget - 1).length > 0
+  const inner = budget - 1
+  if (site.reads.some((read) => sameType(read.type, type))) return true
+  if (variants(site, type, inner).length > 0) return true
+  if (type.kind === 'result' && (feasible(site, type.value, inner) || feasible(site, type.error, inner))) return true
+  if (coalescible(site, type, inner)) return true
+  return callable(site, type, inner).length > 0 || readable(site, type, inner).length > 0
+}
+
+// The field lists of a record type, or the variants of a union type, whose fields can all be built within `budget`.
+function variants(site: Site, type: AstType, budget: number): readonly (readonly AstField[])[] {
+  if (type.kind !== 'record' && type.kind !== 'union') return []
+  const decl = declOf(site.program.types, type.name)
+  const all =
+    decl.kind === 'record' && type.kind === 'record'
+      ? [decl.fields]
+      : decl.kind === 'union' && type.kind === 'union'
+        ? decl.variants.map((variant) => variant.fields)
+        : []
+  return all.filter((fields) => fields.every((entry) => entry.type.kind === 'literal' || feasible(site, entry.type, budget)))
+}
+
+function coalescible(site: Site, type: AstType, budget: number): boolean {
+  return COALESCIBLE.some((candidate) => sameType(candidate, type)) && feasible(site, type, budget)
 }
 
 // Record types with a field of `type` that can be built within `budget`.
 function readable(site: Site, type: AstType, budget: number): readonly AstTypeDecl[] {
   return site.program.types.filter(
-    (decl) => decl.fields.some((entry) => sameType(entry.type, type)) && feasible(site, { kind: 'record', name: decl.name }, budget),
+    (decl) => decl.kind === 'record' && decl.fields.some((entry) => sameType(entry.type, type)) && feasible(site, { kind: 'record', name: decl.name }, budget),
   )
 }
 
@@ -157,10 +296,38 @@ function bind(site: Site, name: string, type: AstType): Site {
   return { ...site, scope: [...site.scope, { name, type }] }
 }
 
+// The `else` branch of `ifNull` on `param`, where it holds its non-null type.
+function nonNull(site: Site, param: AstParam): Site {
+  if (param.type.kind !== 'nullable') throw new Error(`${param.name} is not nullable`)
+  const type = param.type.inner
+  return { ...site, scope: site.scope.map((entry) => (entry === param ? { name: param.name, type } : entry)) }
+}
+
+function narrowed(site: Site, on: string, fields: readonly AstField[]): Site {
+  const reads = fields.map((entry): Read => ({ expr: { kind: 'field', record: { kind: 'var', name: on }, name: entry.name }, type: entry.type }))
+  return { ...site, reads: [...site.reads, ...reads], matched: [...site.matched, on] }
+}
+
 function declOf(types: readonly AstTypeDecl[], name: string): AstTypeDecl {
   const decl = types.find((candidate) => candidate.name === name)
-  if (decl === undefined) throw new Error(`unknown record type ${name}`)
+  if (decl === undefined) throw new Error(`unknown type ${name}`)
   return decl
+}
+
+function unionOf(types: readonly AstTypeDecl[], type: AstType): UnionDecl {
+  const decl = type.kind === 'union' ? declOf(types, type.name) : undefined
+  if (decl?.kind !== 'union') throw new Error(`${JSON.stringify(type)} is not a union type`)
+  return decl
+}
+
+function tagOf(decl: UnionDecl, fields: readonly AstField[]): string | boolean {
+  const field = fields.find((entry) => entry.name === decl.tag)
+  if (field?.type.kind !== 'literal') throw new Error(`a variant of ${decl.name} has no literal tag field`)
+  return field.type.value
+}
+
+function tagLiteral(value: string | boolean): AstExpr {
+  return typeof value === 'string' ? { kind: 'str', value } : { kind: 'bool', value }
 }
 
 // Every subexpression is at most `budget` levels deep, counting this node as one level.
@@ -168,43 +335,89 @@ function expression(site: Site, type: AstType, budget: number): AstExpr {
   return pick(site.program.draw, choices(site, type, budget))()
 }
 
-// Calls and field reads need a matching earlier function or record field, so they are weighted up to be drawn
-// about as often as the constructs that are always available.
+// Calls, field reads and the narrowing forms need a matching earlier function, record field or variable, so they
+// are weighted up to be drawn about as often as the constructs that are always available.
 const CALL_WEIGHT = 3
 const FIELD_WEIGHT = 2
+const NARROW_WEIGHT = 2
 
 function choices(site: Site, type: AstType, budget: number): readonly (() => AstExpr)[] {
   const { draw, types, functions } = site.program
   const found: (() => AstExpr)[] = []
+  const add = (weight: number, make: () => AstExpr) => {
+    for (let k = 0; k < weight; k += 1) found.push(make)
+  }
   const vars = site.scope.filter((param) => sameType(param.type, type))
   if (vars.length > 0) found.push(() => ({ kind: 'var', name: pick(draw, vars).name }))
   if (type.kind === 'int') found.push(() => ({ kind: 'int', value: String(draw.literal()) }))
+  if (type.kind === 'bool') found.push(() => ({ kind: 'bool', value: draw.below(2) === 0 }))
+  if (type.kind === 'nullable') found.push(() => ({ kind: 'null' }))
   if (budget < 2) return found
   const inner = budget - 1
+  const reads = site.reads.filter((read) => sameType(read.type, type))
+  if (reads.length > 0) add(FIELD_WEIGHT, () => pick(draw, reads).expr)
   if (type.kind === 'int') {
     found.push(() => ({ kind: 'bin', op: pick(draw, BIN_OPS), left: expression(site, INT, inner), right: expression(site, INT, inner) }))
+    if (feasible(site, NON_ZERO, inner)) {
+      found.push(() => ({ kind: 'bin', op: pick(draw, DIV_OPS), left: expression(site, INT, inner), right: expression(site, NON_ZERO, inner) }))
+    }
+  }
+  if (type.kind === 'bool') {
+    found.push(() => ({ kind: 'cmp', op: pick(draw, CMP_OPS), left: expression(site, INT, inner), right: expression(site, INT, inner) }))
+    found.push(() => ({ kind: 'cmp', op: pick(draw, EQ_OPS), left: expression(site, BOOL, inner), right: expression(site, BOOL, inner) }))
+    found.push(() => ({ kind: draw.below(2) === 0 ? 'and' : 'or', left: expression(site, BOOL, inner), right: expression(site, BOOL, inner) }))
+    found.push(() => ({ kind: 'not', operand: expression(site, BOOL, inner) }))
   }
   const sources = readable(site, type, inner)
   if (sources.length > 0) {
-    const read = (): AstExpr => {
+    add(FIELD_WEIGHT, () => {
       const decl = pick(draw, sources)
+      if (decl.kind !== 'record') throw new Error(`${decl.name} is not a record`)
       const name = pick(
         draw,
         decl.fields.filter((entry) => sameType(entry.type, type)),
       ).name
       return { kind: 'field', record: expression(site, { kind: 'record', name: decl.name }, inner), name }
-    }
-    for (let k = 0; k < FIELD_WEIGHT; k += 1) found.push(read)
+    })
   }
-  if (type.kind === 'record') {
-    const decl = declOf(types, type.name)
-    if (decl.fields.every((entry) => feasible(site, entry.type, inner))) {
-      found.push(() => ({
-        kind: 'record',
-        type: decl.name,
-        fields: decl.fields.map((entry) => ({ name: entry.name, value: expression(site, entry.type, inner) })),
-      }))
+  const shapes = variants(site, type, inner)
+  if ((type.kind === 'record' || type.kind === 'union') && shapes.length > 0) {
+    const tagged = type.kind === 'union' ? unionOf(types, type) : undefined
+    found.push(() => ({
+      kind: 'record',
+      type: type.name,
+      fields: pick(draw, shapes).map((entry) => ({
+        name: entry.name,
+        value:
+          tagged !== undefined && entry.name === tagged.tag && entry.type.kind === 'literal'
+            ? tagLiteral(entry.type.value)
+            : expression(site, entry.type, inner),
+      })),
+    }))
+  }
+  if (type.kind === 'nullable') {
+    // A value of the inner type is a `T | null` as it is, and `nonZero(n)` makes a `NonZero | null`.
+    if (feasible(site, type.inner, inner)) found.push(() => expression(site, type.inner, inner))
+    if (sameType(type.inner, NON_ZERO) && budget >= 3) {
+      found.push(() => {
+        const value = expression(site, INT, budget - 2)
+        return {
+          kind: 'if',
+          cond: { kind: 'cmp', op: 'ne', left: value, right: { kind: 'int', value: '0' } },
+          then: { kind: 'cast', brand: 'NonZero', value },
+          else: { kind: 'null' },
+        }
+      })
     }
+  }
+  if (type.kind === 'result') {
+    if (feasible(site, type.value, inner)) found.push(() => ({ kind: 'ok', value: expression(site, type.value, inner) }))
+    if (feasible(site, type.error, inner)) found.push(() => ({ kind: 'err', error: expression(site, type.error, inner) }))
+    if (sameType(type, OUTCOME))
+      found.push(() => ({ kind: 'divide', op: pick(draw, DIV_OPS), left: expression(site, INT, inner), right: expression(site, INT, inner) }))
+  }
+  if (coalescible(site, type, inner)) {
+    found.push(() => ({ kind: 'coalesce', value: expression(site, nullable(type), inner), fallback: expression(site, type, inner) }))
   }
   const lets = valueTypes(types).filter((valueType) => feasible(site, valueType, inner) && feasible(bind(site, '', valueType), type, inner))
   if (lets.length > 0) {
@@ -217,14 +430,13 @@ function choices(site: Site, type: AstType, budget: number): readonly (() => Ast
   }
   const callees = callable(site, type, inner)
   if (callees.length > 0) {
-    const call = (): AstExpr => {
+    add(CALL_WEIGHT, () => {
       const callee = pick(draw, callees)
       return { kind: 'call', fn: callee.name, args: callee.params.map((param) => expression(site, param.type, inner)) }
-    }
-    for (let k = 0; k < CALL_WEIGHT; k += 1) found.push(call)
+    })
   }
   // A fold runs over any array expression it can build: a parameter, a call, a field read, a `let` or an `if`.
-  const fieldTypes = types.flatMap((decl) => decl.fields.map((entry) => entry.type))
+  const fieldTypes = types.flatMap((decl) => (decl.kind === 'record' ? decl.fields.map((entry) => entry.type) : []))
   const arrayTypes = [...site.scope.map((param) => param.type), ...functions.map((callee) => callee.result), ...fieldTypes].filter(
     (candidate, index, all) => candidate.kind === 'array' && all.findIndex((other) => sameType(other, candidate)) === index && feasible(site, candidate, inner),
   )
@@ -240,13 +452,53 @@ function choices(site: Site, type: AstType, budget: number): readonly (() => Ast
       return { kind: 'fold', array, init, acc, item, body }
     })
   }
-  if (budget >= 3 && feasible(site, type, inner)) {
-    found.push(() => ({
-      kind: 'if',
-      cond: { kind: 'cmp', op: pick(draw, CMP_OPS), left: expression(site, INT, budget - 2), right: expression(site, INT, budget - 2) },
-      then: expression(site, type, inner),
-      else: expression(site, type, inner),
-    }))
+  if (!feasible(site, type, inner)) return found
+  found.push(() => ({ kind: 'if', cond: expression(site, BOOL, inner), then: expression(site, type, inner), else: expression(site, type, inner) }))
+  // A branch of a narrowing form only gains reads, or trades a `T | null` variable for a `T` one; `feasible` holds
+  // for a nullable type unconditionally, so a type feasible here stays feasible in every branch.
+  const nullables = site.scope.filter((param) => param.type.kind === 'nullable')
+  if (nullables.length > 0) {
+    add(NARROW_WEIGHT, () => {
+      const param = pick(draw, nullables)
+      return {
+        kind: 'ifNull',
+        value: { kind: 'var', name: param.name },
+        then: expression(site, type, inner),
+        else: expression(nonNull(site, param), type, inner),
+      }
+    })
+  }
+  const unions = site.scope.filter((param) => param.type.kind === 'union' && !site.matched.includes(param.name))
+  if (unions.length > 0) {
+    add(NARROW_WEIGHT, () => {
+      const param = pick(draw, unions)
+      const decl = unionOf(types, param.type)
+      const order = shuffled(draw, decl.variants)
+      const withDefault = order.length > 1 && draw.below(2) === 0
+      const arms = order.slice(0, withDefault ? 1 + draw.below(order.length - 1) : order.length).map((variant) => ({
+        tag: tagOf(decl, variant.fields),
+        body: expression(
+          narrowed(
+            site,
+            param.name,
+            variant.fields.filter((entry) => entry.name !== decl.tag),
+          ),
+          type,
+          inner,
+        ),
+      }))
+      return { kind: 'match', on: param.name, union: decl.name, arms, default: withDefault ? expression(narrowed(site, param.name, []), type, inner) : null }
+    })
+  }
+  const results = site.scope.filter((param) => param.type.kind === 'result' && !site.matched.includes(param.name))
+  if (results.length > 0) {
+    add(NARROW_WEIGHT, () => {
+      const param = pick(draw, results)
+      if (param.type.kind !== 'result') throw new Error(`${param.name} is not a result`)
+      const ok = expression(narrowed(site, param.name, [{ name: 'value', type: param.type.value }]), type, inner)
+      const err = expression(narrowed(site, param.name, [{ name: 'error', type: param.type.error }]), type, inner)
+      return { kind: 'matchResult', on: param.name, ok, err }
+    })
   }
   return found
 }

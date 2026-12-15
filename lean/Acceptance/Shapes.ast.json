@@ -1,8 +1,9 @@
 {
-  "version": 2,
+  "version": 3,
   "source": "generated",
   "types": [
     {
+      "kind": "record",
       "name": "R",
       "fields": [
         {

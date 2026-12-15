@@ -60,7 +60,44 @@ example : extend noCalls ⟨"d", ["p"], .var "p"⟩ "other" [] = .error "unknown
 example : extend noCalls ⟨"d", ["p"], .var "p"⟩ "d" [] = .error "arity" := by rfl
 example : extend noCalls ⟨"d", [], .call "d" []⟩ "d" [] = .error "unknown function d" := by rfl
 
--- (11) the fixed tactic on an `Int` parameter and a strict comparison
+-- (11) `&&` and `||` short-circuit: the right operand is never evaluated
+example : eval noCalls (.and (.bool false) (.var "missing")) [] = .ok (.bool false) := by rfl
+example : eval noCalls (.or (.bool true) (.var "missing")) [] = .ok (.bool true) := by rfl
+example : eval noCalls (.and (.bool true) (.var "missing")) [] = .error "unbound missing" := by rfl
+example : eval noCalls (.or (.bool false) (.var "missing")) [] = .error "unbound missing" := by rfl
+example : eval noCalls (.not (.bool true)) [] = .ok (.bool false) := by rfl
+example : eval noCalls (.not (.bool false)) [] = .ok (.bool true) := by rfl
+example : eval noCalls (.not (.int 0)) [] = .error "type error in if" := by rfl
+example : eval noCalls (.and (.int 1) (.bool true)) [] = .error "type error in if" := by rfl
+
+-- (12) `/` and `%` truncate toward zero as JavaScript does; Lean's `/` would give -4
+example : eval noCalls (.bin .div (.int (-7)) (.int 2)) [] = .ok (.int (-3)) := by rfl
+example : eval noCalls (.bin .mod (.int (-7)) (.int 2)) [] = .ok (.int (-1)) := by rfl
+example : eval noCalls (.bin .div (.int 7) (.int (-2))) [] = .ok (.int (-3)) := by rfl
+example : eval noCalls (.bin .mod (.int 7) (.int (-2))) [] = .ok (.int 1) := by rfl
+example : eval noCalls (.bin .div (.int (-7)) (.int (-2))) [] = .ok (.int 3) := by rfl
+example : eval noCalls (.bin .mod (.int (-7)) (.int (-2))) [] = .ok (.int (-1)) := by rfl
+example : eval noCalls (.bin .div (.int 0) (.int 5)) [] = .ok (.int 0) := by rfl
+example : eval noCalls (.bin .div (.int 5) (.int 0)) [] = .error "division by zero" := by rfl
+example : eval noCalls (.bin .mod (.int 5) (.int 0)) [] = .error "division by zero" := by rfl
+
+-- (13) `===` on null, strings and booleans; records are never compared
+example : eval noCalls (.bin .eq .null .null) [] = .ok (.bool true) := by rfl
+example : eval noCalls (.bin .eq (.int 1) .null) [] = .ok (.bool false) := by rfl
+example : eval noCalls (.bin .ne (.int 1) .null) [] = .ok (.bool true) := by rfl
+example : eval noCalls (.bin .eq (.str "a") (.str "a")) [] = .ok (.bool true) := by rfl
+example : eval noCalls (.bin .eq (.str "a") (.str "b")) [] = .ok (.bool false) := by rfl
+example : eval noCalls (.bin .ne (.bool true) (.bool false)) [] = .ok (.bool true) := by rfl
+example : eval noCalls (.bin .eq (.record []) (.record [])) [] = .error "type error in binop" := by rfl
+example : eval noCalls (.bin .eq (.int 1) (.str "1")) [] = .error "type error in binop" := by rfl
+example : eval noCalls (.bin .lt (.str "a") (.str "b")) [] = .error "type error in binop" := by rfl
+
+-- (14) literals
+example : eval noCalls (.str "x") [] = .ok (.str "x") := by rfl
+example : eval noCalls .null [] = .ok .null := by rfl
+example : eval noCalls (.bool false) [] = .ok (.bool false) := by rfl
+
+-- (15) the fixed tactic on an `Int` parameter and a strict comparison
 namespace SemanticsTests
 
 structure Pair where

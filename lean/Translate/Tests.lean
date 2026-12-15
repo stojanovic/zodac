@@ -29,6 +29,13 @@ def throwAll (errors : List String) : IO Unit :=
   throwAll (mismatch "Golden/Purchase.lean" defs (renderDefs m "Golden.Purchase") ++
     mismatch "Golden/Purchase/Equiv.lean" equiv (renderEquiv m "Golden.Purchase"))
 
+#eval show IO Unit from do
+  let m ← Ast.Module.load "Golden/Decision.ast.json"
+  let defs ← IO.FS.readFile "Golden/Decision.lean"
+  let equiv ← IO.FS.readFile "Golden/Decision/Equiv.lean"
+  throwAll (mismatch "Golden/Decision.lean" defs (renderDefs m "Golden.Decision") ++
+    mismatch "Golden/Decision/Equiv.lean" equiv (renderEquiv m "Golden.Decision"))
+
 def v (x : String) : Expr := .var x
 
 def ints (names : List String) : List Ast.Param := names.map (⟨·, .int⟩)
@@ -60,7 +67,7 @@ def h : Ast.Function := intFn "h" ["a"] (.bin .mul (v "a") (.int 2))
 
 -- An inline `?:` in a record field carries its own parentheses.
 #eval throwAll <|
-  let r : Ast.TypeDecl := { name := "R", fields := [⟨"x", .int⟩, ⟨"y", .int⟩] }
+  let r : Ast.TypeDecl := .record "R" [⟨"x", .int⟩, ⟨"y", .int⟩]
   let body := .record "R" [("x", .ite (.bin .lt (v "a") (v "b")) (v "a") (v "b")), ("y", .bin .add (v "a") (v "b"))]
   let m := moduleOf [r] [{ name := "f", params := ints ["a", "b"], result := .record "R", body }]
   missing (renderDefs m "T") [
@@ -111,7 +118,7 @@ def h : Ast.Function := intFn "h" ["a"] (.bin .mul (v "a") (.int 2))
 
 -- An array of arrays parenthesizes its element type, at any depth.
 #eval throwAll <|
-  let grid : Ast.TypeDecl := { name := "Grid", fields := [⟨"rows", .array (.array .int)⟩] }
+  let grid : Ast.TypeDecl := .record "Grid" [⟨"rows", .array (.array .int)⟩]
   let f : Ast.Function := {
     name := "f"
     params := [⟨"g", .record "Grid"⟩, ⟨"xs", .array .int⟩]
@@ -146,7 +153,7 @@ def h : Ast.Function := intFn "h" ["a"] (.bin .mul (v "a") (.int 2))
       "(.foldl (.var \"xs\") (.bin .add (.var \"a\") (.int 1)) \"acc\" \"x\" (.bin .add (.var \"acc\") (.var \"x\"))))) " ++
       "(.ite (.bin .ne (.var \"a\") (.int 1)) (.int 2) (.let_ \"w\" (.var \"a\") (.int 3)))"]
 
-private def recordR : Ast.TypeDecl := { name := "R", fields := [⟨"x", .int⟩] }
+private def recordR : Ast.TypeDecl := .record "R" [⟨"x", .int⟩]
 
 private def rOf (e : Expr) : Expr := .record "R" [("x", e)]
 
@@ -235,5 +242,237 @@ private def rOf (e : Expr) : Expr := .record "R" [("x", e)]
   mismatch "empty defs"
     "-- Generated from E.ast.json by `lake exe translate`. Do not edit.\nimport Semantics\n\nnamespace E\n\nopen Semantics\n\nend E\n"
     (renderDefs (moduleOf [] []) "E")
+
+private def flag : Ast.TypeDecl := .union "Flag" "on"
+  [[⟨"on", .literal (.bool true)⟩, ⟨"level", .int⟩], [⟨"on", .literal (.bool false)⟩]]
+
+private def shape : Ast.TypeDecl := .union "Shape" "kind"
+  [[⟨"kind", .literal (.str "circle")⟩, ⟨"r", .int⟩],
+   [⟨"kind", .literal (.str "square")⟩, ⟨"side", .int⟩],
+   [⟨"kind", .literal (.str "dot")⟩, ⟨"x", .int⟩]]
+
+private def pos : Ast.TypeDecl := .brand "Pos" .int (some ("n", .bin .gt (v "n") (.int 0)))
+
+private def ref : Ast.TypeDecl := .brand "Ref" .int none
+
+private def nullableInt : Ast.Ty := .nullable .int
+
+-- A nullable, result or array inside another type is parenthesized. Union, nullable and result parameters are
+-- case-split before `translation_equiv`, in parameter order; an array parameter is not.
+#eval throwAll <|
+  let f : Ast.Function := {
+    name := "f"
+    params := [⟨"a", .array nullableInt⟩, ⟨"b", .nullable (.array .int)⟩,
+      ⟨"c", .result (.array .int) (.library "DivisionByZero")⟩, ⟨"d", .bool⟩, ⟨"e", .library "NonZero"⟩]
+    result := .nullable (.result .int .bool)
+    body := .null }
+  let m := moduleOf [] [f]
+  missing (renderDefs m "T") [
+    "@[translation_def] def f (a : List (Option Int)) (b : Option (List Int)) " ++
+      "(c : Except DivisionByZero (List Int)) (d : Bool) (e : NonZero) : Option (Except Bool Int) :=",
+    "  none",
+    "  body := .null"] ++
+  missing (renderEquiv m "T") ["  cases b <;> cases c <;> translation_equiv [table_f, f_ast, f]"]
+
+-- A boolean tag renders `true_` / `false_`; a variant with no other field has no binders and no parentheses.
+-- A match arm reads the narrowed field through its binder, and the AST term is the erased `if` chain.
+#eval throwAll <|
+  let levelOf : Ast.Function := {
+    name := "levelOf", params := [⟨"f", .union "Flag"⟩], result := .int
+    body := .match_ "f" "Flag" "on" [(.bool true, .field (v "f") "level")] (some (.int 0)) }
+  let mk : Ast.Function := {
+    name := "mk", params := ints ["a"], result := .union "Flag"
+    body := .ite (.bin .gt (v "a") (.int 0)) (.record "Flag" [("on", .bool true), ("level", v "a")])
+      (.record "Flag" [("on", .bool false)]) }
+  let m := moduleOf [flag] [levelOf, mk]
+  missing (renderDefs m "T") [
+    "inductive Flag where",
+    "  | true_ (level : Int)",
+    "  | false_",
+    "instance : Encode Flag := ⟨fun",
+    "  | .true_ level => .record [(\"on\", .bool true), (\"level\", encode level)]",
+    "  | .false_ => .record [(\"on\", .bool false)]⟩",
+    "@[translation_simp] theorem Flag.encode_true_ (level : Int) :",
+    "    encode (Flag.true_ level) = .record [(\"on\", .bool true), (\"level\", encode level)] := rfl",
+    "@[translation_simp] theorem Flag.encode_false_ :",
+    "    encode Flag.false_ = .record [(\"on\", .bool false)] := rfl",
+    "  match f with",
+    "  | .true_ level => level",
+    "  | .false_ => 0",
+    "  body := .ite (.bin .eq (.field (.var \"f\") \"on\") (.bool true)) (.field (.var \"f\") \"level\") (.int 0)",
+    "  if a > 0 then",
+    "    .true_ a",
+    "  else",
+    "    .false_",
+    "  body := .ite (.bin .gt (.var \"a\") (.int 0)) (.record [(\"on\", .bool true), (\"level\", .var \"a\")]) " ++
+      "(.record [(\"on\", .bool false)])"] ++
+  missing (renderEquiv m "T") [
+    "  cases f <;> translation_equiv [table_levelOf, levelOf_ast, levelOf]",
+    "  translation_equiv [table_mk, mk_ast, mk]"]
+
+-- A match arm binds a field by its own name, `on_f` when that name is already in scope, and `_` when the arm does
+-- not read it. Arms follow the union's order, the default fills a variant without an arm, and a `let` body starts
+-- on its own line.
+#eval throwAll <|
+  let area : Ast.Function := {
+    name := "area", params := [⟨"r", .int⟩, ⟨"s", .union "Shape"⟩], result := .int
+    body := .match_ "s" "Shape" "kind"
+      [(.str "square", .let_ "y" .int (.field (v "s") "side") (.bin .mul (v "y") (v "y"))),
+       (.str "circle", .bin .add (.field (v "s") "r") (v "r"))]
+      (some (.int 0)) }
+  let m := moduleOf [shape] [area]
+  let defs := renderDefs m "T"
+  missing defs [
+    "  match s with",
+    "  | .circle s_r => s_r + r",
+    "  | .square side =>",
+    "    let y : Int := side",
+    "    y * y",
+    "  | .dot _ => 0"] ++
+  (if (defs.splitOn "| .circle").length == 3 then [] else [s!"arms out of union order in:\n{defs}"])
+
+-- Checked and unchecked brands. A checked value reads `.val` as an operand, as a divide operand and where an `Int`
+-- is expected; the receiver of `.val` and `.tdiv` is wrapped unless it is a variable or a field.
+#eval throwAll <|
+  let best : Ast.Function := { name := "best", params := [⟨"p", .brand "Pos"⟩], result := .brand "Pos", body := v "p" }
+  let vals : Ast.Function := {
+    name := "vals", params := [⟨"p", .brand "Pos"⟩, ⟨"k", .library "NonZero"⟩], result := .int
+    body := .bin .add (.bin .add (v "p") (.call "twice" [v "p"]))
+      (.bin .mul (.call "best" [v "p"]) (.bin .div (.int 7) (v "k"))) }
+  let rem : Ast.Function := {
+    name := "rem", params := [⟨"a", .int⟩, ⟨"p", .brand "Pos"⟩], result := .result .int (.library "DivisionByZero")
+    body := .divide .mod (.bin .add (v "a") (.int 1)) (v "p") }
+  let m := moduleOf [pos, ref] [intFn "twice" ["a"] (.bin .mul (v "a") (.int 2)), best, vals, rem]
+  missing (renderDefs m "T") [
+    "abbrev Pos := { n : Int // n > 0 }",
+    "abbrev Ref := Int",
+    "  p.val + (twice p.val) + ((best p).val * ((7 : Int).tdiv k.val))",
+    "  if p.val = 0 then",
+    "    .error .divisionByZero",
+    "  else",
+    "    .ok ((a + 1).tmod p.val)",
+    "  body := .ite (.bin .eq (.var \"p\") (.int 0)) (.record [(\"ok\", .bool false), (\"error\", .record " ++
+      "[(\"kind\", .str \"divisionByZero\")])]) (.record [(\"ok\", .bool true), (\"value\", .bin .mod " ++
+      "(.bin .add (.var \"a\") (.int 1)) (.var \"p\"))])"]
+
+-- A checked constructor renders `if h :`, in statement position and inline (as `nonZero` does), with a fresh proof
+-- name when `h` is taken. Inline `divide`, and an unchecked cast is its value.
+#eval throwAll <|
+  let ctor (name x : String) : Ast.Function := {
+    name, params := ints [x], result := .nullable (.brand "Pos")
+    body := .ite (.bin .gt (v x) (.int 0)) (.cast "Pos" (v x)) .null }
+  let inl : Ast.Function := {
+    name := "inl", params := ints ["a", "b"], result := .int
+    body := .let_ "d" (.nullable (.library "NonZero")) (.ite (.bin .ne (v "a") (.int 0)) (.cast "NonZero" (v "a")) .null)
+      (.let_ "q" (.result .int (.library "DivisionByZero")) (.divide .div (v "a") (v "b"))
+        (.let_ "i" (.brand "Ref") (.cast "Ref" (v "b")) (.bin .add (v "i") (.int 1)))) }
+  let m := moduleOf [pos, ref] [ctor "pos" "n", ctor "posH" "h", inl]
+  missing (renderDefs m "T") [
+    "  if h : n > 0 then",
+    "    some ⟨n, h⟩",
+    "  else",
+    "    none",
+    "  if h_ : h > 0 then",
+    "    some ⟨h, h_⟩",
+    "  let d : Option NonZero := (if h : a ≠ 0 then some ⟨a, h⟩ else none)",
+    "  let q : Except DivisionByZero Int := (if b = 0 then .error .divisionByZero else .ok (a.tdiv b))",
+    "  let i : Ref := b",
+    "  i + 1",
+    "  body := .ite (.bin .gt (.var \"n\") (.int 0)) (.var \"n\") (.null)"]
+
+private def box : Ast.TypeDecl := .record "Box" [⟨"o", nullableInt⟩]
+
+-- A `T` meets `T | null` as `some`: a result, an `if` branch, a typed `let`, a call argument, a record field. A
+-- value already nullable stays bare, and a checked value expected as `Int | null` reads `.val` first.
+#eval throwAll <|
+  let takes : Ast.Function := { name := "takes", params := [⟨"o", nullableInt⟩], result := .int, body := .int 0 }
+  let m := moduleOf [pos, box] [takes,
+    { name := "res", params := ints ["a", "b"], result := nullableInt, body := .bin .add (v "a") (v "b") },
+    { name := "branch", params := ints ["c"], result := nullableInt, body := .ite (.bin .gt (v "c") (.int 0)) (v "c") .null },
+    { name := "typed", params := ints ["d"], result := .int, body := .let_ "y" nullableInt (v "d") (.call "takes" [v "y"]) },
+    { name := "arg", params := ints ["e"], result := .int, body := .call "takes" [v "e"] },
+    { name := "inField", params := ints ["g"], result := .record "Box", body := .record "Box" [("o", v "g")] },
+    { name := "unwrapped", params := [⟨"p", .brand "Pos"⟩], result := nullableInt, body := v "p" },
+    { name := "already", params := [⟨"o", nullableInt⟩], result := nullableInt, body := v "o" }]
+  missing (renderDefs m "T") [
+    "  some (a + b)",
+    "    some c",
+    "    none",
+    "  let y : Option Int := some d",
+    "  takes y",
+    "  takes (some e)",
+    "  { o := some g }",
+    "  some p.val",
+    "  o"]
+
+-- `ifNull`, `coalesce`, `matchResult` (with a taken binder name and an unused one), `ok`, `err`, and the inline form
+-- of a match where Lean needs an expression.
+#eval throwAll <|
+  let o : Ast.Function := { name := "o", params := ints ["a"], result := nullableInt, body := v "a" }
+  let m := moduleOf [] [o,
+    { name := "ifn", params := [⟨"x", nullableInt⟩], result := .int,
+      body := .ifNull (v "x") (.int 0) (.let_ "y" .int (.bin .add (v "x") (.int 1)) (v "y")) },
+    { name := "co", params := [⟨"x", nullableInt⟩, ⟨"a", .int⟩], result := .int,
+      body := .bin .add (.coalesce (v "x") (.bin .add (v "a") (.int 1))) (.coalesce (.call "o" [v "a"]) (.int 0)) },
+    { name := "mr", params := [⟨"value", .int⟩, ⟨"r", .result .int .bool⟩], result := .int,
+      body := .matchResult "r" (.bin .add (.field (v "r") "value") (v "value")) (.int 0) },
+    { name := "wrapOk", params := ints ["a"], result := .result nullableInt .bool, body := .ok (v "a") },
+    { name := "wrapErr", params := [], result := .result .int .bool, body := .err (.bool true) },
+    { name := "inl", params := [⟨"x", nullableInt⟩], result := .int,
+      body := .let_ "z" .int (.ifNull (v "x") (.int 0) (v "x")) (v "z") }]
+  missing (renderDefs m "T") [
+    "  match x with",
+    "  | none => 0",
+    "  | some x =>",
+    "    let y : Int := x + 1",
+    "    y",
+    "  (x.getD (a + 1)) + ((o a).getD 0)",
+    "  body := .bin .add (.ite (.bin .eq (.var \"x\") (.null)) (.bin .add (.var \"a\") (.int 1)) (.var \"x\")) " ++
+      "(.ite (.bin .eq (.call \"o\" [.var \"a\"]) (.null)) (.int 0) (.call \"o\" [.var \"a\"]))",
+    "  match r with",
+    "  | .ok r_value => r_value + value",
+    "  | .error _ => 0",
+    "  body := .ite (.field (.var \"r\") \"ok\") (.bin .add (.field (.var \"r\") \"value\") (.var \"value\")) (.int 0)",
+    "  .ok (some a)",
+    "  body := .record [(\"ok\", .bool true), (\"value\", .var \"a\")]",
+    "  .error true",
+    "  let z : Int := (match x with | none => 0 | some x => x)"] ++
+  missing (renderEquiv m "T") ["  cases r <;> translation_equiv [table_mr, mr_ast, mr]"]
+
+-- Booleans: `&&`, `||` and `!` with their operands wrapped as for `bin`, except a `!` operand of `&&` or `||`.
+-- An arithmetic chain leans left, so a left operand at the same precedence needs no parentheses.
+#eval throwAll <|
+  let p := v "p"
+  let q := v "q"
+  let logic := .or (.and p (.not q)) (.and (.not (.bin .eq p q)) (.not (.or (.bin .ne p (.bool false)) (.bool true))))
+  let chain := .bin .add (.bin .sub (.bin .add (v "a") (v "b")) (v "c")) (.bin .mul (.bin .mul (v "a") (v "b")) (.bin .sub (v "b") (v "c")))
+  let m := moduleOf [] [{ name := "logic", params := [⟨"p", .bool⟩, ⟨"q", .bool⟩], result := .bool, body := logic },
+    intFn "chain" ["a", "b", "c"] chain]
+  missing (renderDefs m "T") [
+    "  (p && !q) || (!(p = q) && !((p ≠ false) || true))",
+    "  body := .or (.and (.var \"p\") (.not (.var \"q\"))) (.and (.not (.bin .eq (.var \"p\") (.var \"q\"))) " ++
+      "(.not (.or (.bin .ne (.var \"p\") (.bool false)) (.bool true))))",
+    "  a + b - c + (a * b * (b - c))"]
+
+-- A union literal where Lean has no expected type names its union.
+#eval throwAll <|
+  let fold := .foldl (v "xs") (.record "Flag" [("on", .bool true), ("level", .int 0)]) "acc" "x" (.record "Flag" [("on", .bool false)])
+  let m := moduleOf [flag] [{ name := "fl", params := [⟨"xs", .array .int⟩], result := .union "Flag", body := fold }]
+  missing (renderDefs m "T") ["  xs.foldl (fun acc x => Flag.false_) (Flag.true_ 0)"]
+
+-- An AST that no well-typed module produces renders text that cannot parse, so the generated module fails to build
+-- rather than state something else.
+#eval throwAll <|
+  let cases : List (String × Ast.Module) := [
+    ("checked cast outside its constructor",
+      moduleOf [pos] [{ name := "f", params := ints ["a"], result := .brand "Pos", body := .cast "Pos" (v "a") }]),
+    ("literal type", moduleOf [] [{ name := "f", params := [⟨"a", .literal (.str "x")⟩], result := .int, body := .int 0 }]),
+    ("string outside a tag", moduleOf [] [intFn "f" [] (.str "x")]),
+    ("union literal with a key its variant lacks", moduleOf [flag]
+      [{ name := "f", params := [], result := .union "Flag", body := .record "Flag" [("on", .bool false), ("level", .int 1)] }]),
+    ("match on an undeclared union", moduleOf [] [intFn "f" ["a"] (.match_ "a" "Nope" "kind" [] (some (.int 0)))]),
+    ("union tag that is not a literal", moduleOf [.union "U" "kind" [[⟨"kind", .int⟩]]] [])]
+  cases.filterMap fun (label, m) =>
+    if (renderDefs m "T").contains unrenderable then none else some s!"{label}: rendered without {repr unrenderable}"
 
 end Translate.Tests

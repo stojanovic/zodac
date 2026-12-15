@@ -1,7 +1,8 @@
 import type { CmpOp } from '../ast.ts'
 import { ts } from '../checker.ts'
 import { reject, type Site } from '../context.ts'
-import { BOOL, type Typed } from '../typed.ts'
+import { BOOL, isInt, type Typed, valueType } from '../typed.ts'
+import { isNullLiteral, stripParens } from './literal.ts'
 
 const STRICT: ReadonlyMap<ts.SyntaxKind, CmpOp> = new Map([
   [ts.SyntaxKind.LessThanToken, 'lt'],
@@ -14,16 +15,27 @@ const STRICT: ReadonlyMap<ts.SyntaxKind, CmpOp> = new Map([
 
 export const COMPARISON_TOKENS: readonly ts.SyntaxKind[] = [...STRICT.keys(), ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]
 
-export function compileComparison(site: Site, node: ts.BinaryExpression): Typed | undefined {
-  const { ctx, scope } = site
+export function compileComparison({ ctx, scope }: Site, node: ts.BinaryExpression): Typed | undefined {
   const op = STRICT.get(node.operatorToken.kind)
-  const condition = site.expected?.kind === 'bool'
-  const bigint = condition && op !== undefined && ctx.checked.isBigInt(node.left) && ctx.checked.isBigInt(node.right)
-  // Outside a condition a comparison is a boolean value: rejected at the node, before its operands report their own errors.
-  if (!condition) reject(ctx, op === undefined ? 'S107' : 'S117', node)
-  else if (!bigint) reject(ctx, op === undefined || op === 'eq' || op === 'ne' ? 'S107' : 'S106', node)
-  const left = ctx.compile.expr({ ctx, scope }, node.left)
-  const right = ctx.compile.expr({ ctx, scope }, node.right)
-  if (op === undefined || !bigint || left === undefined || right === undefined) return undefined
+  // Rejected at the node before its operands, so that the node's report comes first at their shared position.
+  if (op === undefined) reject(ctx, 'S107', node)
+  const leftNull = isNullLiteral(stripParens(node.left))
+  const rightNull = isNullLiteral(stripParens(node.right))
+  const left = leftNull ? undefined : ctx.compile.expr({ ctx, scope }, node.left)
+  const right = rightNull ? undefined : ctx.compile.expr({ ctx, scope }, node.right)
+  if (op === undefined) return undefined
+  const equality = op === 'eq' || op === 'ne'
+  if (leftNull || rightNull) {
+    const value = left ?? right
+    if (leftNull && rightNull) return reject(ctx, 'S107', node)
+    if (value === undefined) return undefined
+    if (!equality || value.type.kind !== 'nullable') return reject(ctx, 'S107', node)
+    const absent: Typed = { kind: 'null', type: valueType(value.type) }
+    return { kind: 'cmp', type: BOOL, op, left: left ?? absent, right: right ?? absent }
+  }
+  if (left === undefined || right === undefined) return undefined
+  const ints = isInt(left.type) && isInt(right.type)
+  const bools = left.type.kind === 'bool' && right.type.kind === 'bool'
+  if (!ints && !(equality && bools)) return reject(ctx, equality ? 'S107' : 'S106', node)
   return { kind: 'cmp', type: BOOL, op, left, right }
 }

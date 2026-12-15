@@ -23,11 +23,23 @@ const SAMPLE = [
   '  if (a) { throw a }',
   '  c = a',
   '  const d = a == b',
-  '  const e = a / b',
   '  const f = 1',
-  "  const g = 'text'",
-  '  const h = true',
+  '  const g = `text`',
   '  return c',
+  '}',
+  '',
+].join('\n')
+
+const ACCEPTED = [
+  "import { divide } from '@zodac/stdlib'",
+  '',
+  "type Shape = { readonly kind: 'circle'; readonly r: bigint } | { readonly kind: 'square'; readonly s: bigint }",
+  '',
+  'export function accepted(a: bigint, b: bigint, x: boolean, s: Shape): bigint | null {',
+  '  const c = true && x',
+  '  const d = a / b',
+  "  const k = s.kind === 'circle'",
+  '  return c && k ? d : divide(a, b) === null ? null : a',
   '}',
   '',
 ].join('\n')
@@ -45,16 +57,14 @@ const EXPECTED = [
   expected('6:12 subset/no-throw', 'S104', 'throw a'),
   expected('7:3 subset/no-assignment', 'S109', 'c = a'),
   expected('8:13 subset/no-loose-equality', 'S107', 'a == b'),
-  expected('9:13 subset/no-division', 'S110', 'a / b'),
-  expected('10:13 subset/no-number', 'S101', '1'),
-  expected('11:13 subset/no-string', 'S115', "'text'"),
-  expected('12:13 subset/no-boolean', 'S117', 'true'),
+  expected('9:13 subset/no-number', 'S101', '1'),
+  expected('10:13 subset/no-string', 'S115', '`text`'),
 ]
 
-function writeSample(): string {
+function writeSample(source = SAMPLE): string {
   const dir = mkdtempSync(join(tmpdir(), 'zodac-lint-'))
   const file = join(dir, 'sample.theorem.ts')
-  writeFileSync(file, SAMPLE)
+  writeFileSync(file, source)
   return file
 }
 
@@ -107,6 +117,12 @@ test('ESLint reports one diagnostic per rule in the sample', async () => {
 
 test('oxlint reports the same diagnostics as ESLint', () => {
   expect(oxlintReports(writeSample())).toEqual(EXPECTED)
+})
+
+test('booleans, division, null, string tags and @zodac/stdlib imports give no report in either linter', async () => {
+  const file = writeSample(ACCEPTED)
+  expect(await eslintReports(file)).toEqual([])
+  expect(oxlintReports(file)).toEqual([])
 })
 
 test('the golden theorem file gives no report in either linter', async () => {

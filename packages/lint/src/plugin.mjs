@@ -4,29 +4,24 @@ const DIAGNOSTICS = {
     rewrite: 'Use bigint: write 15000n, and type it bigint.',
   },
   S102: { reason: 'Values never change in the subset.', rewrite: 'Use const.' },
-  S103: { reason: 'Loops are not in phase 1.', rewrite: 'Use xs.reduce((acc, x) => ..., init).' },
-  S104: { reason: 'Failure is not in phase 1.', rewrite: 'Return a value for every input.' },
+  S103: { reason: 'Loops are not in the subset.', rewrite: 'Use xs.reduce((acc, x) => ..., init).' },
+  S104: { reason: 'Failure is not in the subset.', rewrite: 'Return a value for every input.' },
   S105: {
-    reason: 'Absent and untyped values are not in the subset.',
-    rewrite: 'Use bigint or a declared record type.',
+    reason: 'Only null is an absent value, and only through === null, !== null and ??.',
+    rewrite: 'Type it T | null and test it with === null, or use ??; never undefined, ?. or an optional property.',
   },
   S107: {
     reason: 'Loose equality coerces, and JavaScript compares records by reference.',
-    rewrite: 'Use === or !== on bigint values.',
+    rewrite: 'Use === or !== on bigint, boolean, tag or null values.',
   },
   S109: { reason: 'Values never change in the subset.', rewrite: 'Build a new record instead.' },
-  S110: {
-    reason: 'Division needs a rule for zero and for negative operands, which arrives with Result in phase 2.',
-    rewrite: 'Restructure the calculation without division.',
-  },
   S113: {
-    reason: 'Theorem files import nothing in phase 1.',
-    rewrite: 'Copy the needed function into this file.',
+    reason: 'Theorem files import only @zodac/stdlib.',
+    rewrite: 'Copy the needed function into this file, or import it from @zodac/stdlib.',
   },
-  S115: { reason: 'Strings are not in phase 1.', rewrite: 'Use a bigint id.' },
-  S117: {
-    reason: 'Boolean values are not in phase 1.',
-    rewrite: 'Use nested if statements or ?: with a comparison as the condition.',
+  S115: {
+    reason: "A string is allowed only as a union's tag value.",
+    rewrite: 'Use a string literal only as a tag; use a bigint id otherwise.',
   },
 }
 
@@ -51,16 +46,6 @@ const isKey = (node) => {
   return parent.key === node
 }
 
-const isModuleSource = (node) => {
-  const parent = node.parent
-  return (
-    parent !== undefined &&
-    parent !== null &&
-    ['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration'].includes(parent.type) &&
-    parent.source === node
-  )
-}
-
 const rules = {
   'no-let': rule('S102', (report) => ({
     VariableDeclaration(node) {
@@ -76,9 +61,6 @@ const rules = {
   })),
   'no-throw': rule('S104', (report) => ({ ThrowStatement: report, TryStatement: report })),
   'no-absent': rule('S105', (report) => ({
-    Literal(node) {
-      if (node.value === null && node.raw === 'null') report(node)
-    },
     Identifier(node) {
       if (node.optional === true || (node.name === 'undefined' && !isKey(node))) report(node)
     },
@@ -96,35 +78,16 @@ const rules = {
     },
   })),
   'no-assignment': rule('S109', (report) => ({ AssignmentExpression: report, UpdateExpression: report })),
-  'no-division': rule('S110', (report) => ({
-    BinaryExpression(node) {
-      if (node.operator === '/' || node.operator === '%') report(node)
-    },
-  })),
   'no-number': rule('S101', (report) => ({
     Literal(node) {
       if (typeof node.value === 'number') report(node)
     },
   })),
-  'no-string': rule('S115', (report) => ({
-    Literal(node) {
-      if (typeof node.value === 'string' && !isModuleSource(node)) report(node)
-    },
-    TemplateLiteral: report,
-  })),
-  'no-boolean': rule('S117', (report) => ({
-    Literal(node) {
-      if (typeof node.value === 'boolean') report(node)
-    },
-    LogicalExpression(node) {
-      if (node.operator === '&&' || node.operator === '||') report(node)
-    },
-    UnaryExpression(node) {
-      if (node.operator === '!') report(node)
-    },
-  })),
+  'no-string': rule('S115', (report) => ({ TemplateLiteral: report })),
   'no-imports': rule('S113', (report) => ({
-    ImportDeclaration: report,
+    ImportDeclaration(node) {
+      if (node.source.value !== '@zodac/stdlib') report(node)
+    },
     ExportAllDeclaration: report,
     ExportNamedDeclaration(node) {
       if (node.source !== null && node.source !== undefined) report(node)

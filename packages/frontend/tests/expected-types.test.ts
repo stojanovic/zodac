@@ -127,9 +127,11 @@ test('a literal argument keeps the parameter type when another parameter of the 
   expect(found(withThis)).toStrictEqual(['S112:11:19'])
 })
 
-test('a comparison outside a condition is S117 alone, and a condition that is not a comparison is S106 alone', () => {
+test('a comparison outside a condition is a boolean value, and a condition that is not a boolean is S106 alone', () => {
   const comparison = compileCase('export function f(a: bigint, b: bigint): bigint {', '  const t = a < b', '  return a', '}')
-  expect(found(comparison)).toStrictEqual(['S117:12:13'])
+  expect(found(comparison)).toStrictEqual([])
+  const body = comparison.ok ? comparison.module.functions.find((fn) => fn.name === 'f')?.body : undefined
+  expect(body).toMatchObject({ kind: 'let', name: 't', type: { kind: 'bool' }, value: { kind: 'cmp', op: 'lt' } })
   const truthy = compileCase('export function f(a: bigint, b: bigint): bigint {', '  if (a && b) {', '    return a', '  }', '  return b', '}')
   expect(found(truthy)).toStrictEqual(['S106:12:7'])
 })

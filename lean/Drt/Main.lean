@@ -2,17 +2,9 @@ import Drt.Eval
 
 /-!
 `drt-eval <ast.json>`: reads one request per stdin line and writes one reply line per request,
-`{"ok":<value>}` or `{"error":"<message>"}`. Exit 0 at end of input, 2 on a usage or load error.
+`{"ok":<value>}` or `{"error":"<message>"}`. Exit 0 at end of input, 2 on a usage or load error,
+3 when an argument is not a value of its parameter's type, with the function, parameter and reason on stderr.
 -/
-
-private partial def serve (m : Ast.Module) (stdin stdout : IO.FS.Stream) : IO Unit := do
-  let line ← stdin.getLine
-  -- `getLine` returns "" only at end of input; an empty line still carries its newline.
-  if line.isEmpty then return
-  unless line.toList.all Char.isWhitespace do
-    stdout.putStrLn (Drt.answer m line)
-    stdout.flush
-  serve m stdin stdout
 
 def main (args : List String) : IO UInt32 := do
   let [astPath] := args
@@ -23,6 +15,4 @@ def main (args : List String) : IO UInt32 := do
   | .error e =>
     IO.eprintln s!"drt-eval: {e}"
     return 2
-  | .ok m =>
-    serve m (← IO.getStdin) (← IO.getStdout)
-    return 0
+  | .ok m => Drt.serve m (← IO.getStdin) (← IO.getStdout)

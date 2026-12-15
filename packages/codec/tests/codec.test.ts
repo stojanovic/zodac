@@ -44,13 +44,27 @@ describe('encode', () => {
   })
 
   test('names nested element and field paths', () => {
-    expect(messageOf(() => encode({ a: [1n, { b: 's' }] } as never))).toMatch(/^\$\.a\[1\]\.b:/)
+    expect(messageOf(() => encode({ a: [1n, { b: 1 }] } as never))).toMatch(/^\$\.a\[1\]\.b:/)
+  })
+
+  test('names the root for undefined', () => {
+    expect(messageOf(() => encode(undefined as never))).toMatch(/^\$:/)
+  })
+
+  test('passes strings, booleans and null through', () => {
+    expect(toJson(['1', true, false, null, ''])).toStrictEqual(['1', true, false, null, ''])
+    expect(encode({ s: '15000' })).toBe('{"s":"15000"}')
+  })
+
+  test('names the path of a lone surrogate', () => {
+    expect(messageOf(() => encode({ s: ['ok', 'a\uD800'] }))).toMatch(/^\$\.s\[1\]: .*surrogate/)
   })
 
   test.each([
-    ['a string', '1'],
-    ['a boolean', true],
-    ['null', null],
+    ['a number', 1],
+    ['NaN', Number.NaN],
+    ['a boxed string', Object('s')],
+    ['a boxed boolean', Object(true)],
     ['a function', () => 1n],
     ['a symbol', Symbol('s')],
     ['a class instance', new Map()],
@@ -91,13 +105,44 @@ describe('decode', () => {
   })
 
   test('names the path of a bad element', () => {
-    expect(messageOf(() => decode('{"a":[{"$bigint":"1"},true]}'))).toMatch(/^\$\.a\[1\]:/)
+    expect(messageOf(() => decode('{"a":[{"$bigint":"1"},1]}'))).toMatch(/^\$\.a\[1\]:/)
+  })
+
+  test('accepts strings, booleans and null', () => {
+    expect(decode('[true,null,"a"]')).toStrictEqual([true, null, 'a'])
+    expect(fromJson('15000')).toBe('15000')
+  })
+
+  test('keeps a string that looks like an integer a string', () => {
+    expect(decode('{"$bigint":"1"}')).toBe(1n)
+    expect(decode('"1"')).toBe('1')
+  })
+
+  test('rejects a lone surrogate escape at its path', () => {
+    expect(messageOf(() => decode('{"x":"\\ud800"}'))).toMatch(/^\$\.x: .*surrogate/)
+  })
+
+  test('accepts a surrogate pair', () => {
+    expect(decode('"\\ud83d\\ude00"')).toBe('\u{1F600}')
+  })
+
+  test.each([
+    ['{"$bigint":"1","$bigint":"2"}', /^\$: .*duplicate key "\$bigint"/],
+    ['{"x":[{"a":{"b":null},"a":null}]}', /^\$\.x\[0\]: .*duplicate key "a"/],
+    ['[null,{"a":[],"b":{"c":null,"c":null}}]', /^\$\[1\]\.b: .*duplicate key "c"/],
+  ])('names the object holding a duplicate key in %s', (input, message) => {
+    expect(messageOf(() => decode(input))).toMatch(message)
+  })
+
+  test('fromJson rejects a number and undefined', () => {
+    expect(messageOf(() => fromJson(1))).toMatch(/^\$:/)
+    expect(messageOf(() => fromJson(undefined))).toMatch(/^\$:/)
   })
 
   test('keeps a __proto__ field as data', () => {
     const value = decode('{"__proto__":{"$bigint":"7"}}')
     expect(Object.getPrototypeOf(value)).toBe(Object.prototype)
-    expect(Object.keys(value)).toStrictEqual(['__proto__'])
+    expect(Object.keys(value as object)).toStrictEqual(['__proto__'])
     expect(encode(value)).toBe('{"__proto__":{"$bigint":"7"}}')
   })
 
@@ -121,6 +166,16 @@ test('hand-written values round-trip', () => {
     { _: 0n, Z: 1n, a9: [] },
     { approved: 24000n, escalated: 0n, rejected: 0n },
     { items: [{ id: 1n, amount: 5n }], total: 5n },
+    { kind: 'approved', amount: 500n },
+    { ok: true, value: 1n },
+    { ok: false, error: { kind: 'divisionByZero' } },
+    [true, null, 'a', false, ''],
+    { name: null, count: 0n },
+    '',
+    'with "quotes" and \\ and \n and \u{1F600}',
+    true,
+    false,
+    null,
   ]
   for (const value of values) {
     expect(decode(encode(value))).toStrictEqual(value)

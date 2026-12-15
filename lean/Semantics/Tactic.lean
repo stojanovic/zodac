@@ -24,6 +24,7 @@ macro_rules
       all_goals (repeat' split)
       all_goals (try simp_all [translation_simp])
       all_goals (try (subst_vars; simp_all [translation_simp]))
-      all_goals (try omega)))
+      all_goals (try omega)
+      all_goals (try rfl)))
 
 end Semantics

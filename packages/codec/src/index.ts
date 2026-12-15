@@ -1,4 +1,4 @@
-export type Value = bigint | readonly Value[] | { readonly [field: string]: Value }
+export type Value = bigint | boolean | string | null | readonly Value[] | { readonly [field: string]: Value }
 
 export class CodecError extends Error {
   override name = 'CodecError'
@@ -7,6 +7,8 @@ export class CodecError extends Error {
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/
 const INTEGER = /^-?(0|[1-9][0-9]*)$/
 const TAG = '$bigint'
+const LONE_SURROGATE = /\p{Cs}/u
+const TOKEN = /"[^"\\]*(?:\\.[^"\\]*)*"|[{}[\],:]/g
 
 type Step<T> = (found: unknown, path: string) => T
 
@@ -18,6 +20,12 @@ function kind(found: unknown): string {
   if (found === null) return 'null'
   if (typeof found === 'object') return 'an object that is not an array or a plain object'
   return `a ${typeof found}`
+}
+
+// A Lean String holds only Unicode scalar values, so a lone surrogate would not decode to itself on the Lean side.
+function isScalar(found: unknown, path: string): found is string | boolean | null {
+  if (typeof found === 'string' && LONE_SURROGATE.test(found)) fail(path, 'a string with a lone surrogate')
+  return typeof found === 'string' || typeof found === 'boolean' || found === null
 }
 
 function elements<T>(array: readonly unknown[], path: string, step: Step<T>): T[] {
@@ -51,6 +59,7 @@ function record<T>(entries: [string, unknown][], path: string, step: Step<T>): R
 function encodeAt(open: Set<object>): Step<unknown> {
   const step: Step<unknown> = (found, path) => {
     if (typeof found === 'bigint') return { [TAG]: found.toString() }
+    if (isScalar(found, path)) return found
     if (typeof found !== 'object' || found === null) fail(path, kind(found))
     if (open.has(found)) fail(path, 'a cycle')
     open.add(found)
@@ -69,6 +78,7 @@ function decodeBigint(digits: unknown, path: string): bigint {
 }
 
 const decodeAt: Step<Value> = (found, path) => {
+  if (isScalar(found, path)) return found
   if (Array.isArray(found)) return elements(found, path, decodeAt)
   if (typeof found !== 'object' || found === null) fail(path, kind(found))
   const entries = ownEntries(found, path)
@@ -89,6 +99,39 @@ export function encode(value: Value): string {
   return JSON.stringify(toJson(value))
 }
 
+interface Container {
+  readonly path: string
+  readonly keys: Set<string> | undefined
+  child: string
+  index: number
+}
+
+// Runs on text JSON.parse accepted, so only strings and structural characters need tokens. JSON.parse keeps the last of two equal keys; the Lean codec rejects the document.
+function rejectDuplicateKeys(text: string): void {
+  const open: Container[] = []
+  let expectKey = false
+  for (const [token] of text.matchAll(TOKEN)) {
+    const top = open.at(-1)
+    if (token === '{' || token === '[') {
+      const path = top?.child ?? '$'
+      open.push({ path, keys: token === '{' ? new Set() : undefined, child: `${path}[0]`, index: 0 })
+      expectKey = token === '{'
+    } else if (token === '}' || token === ']') {
+      open.pop()
+    } else if (token === ',' && top !== undefined) {
+      expectKey = top.keys !== undefined
+      top.index += 1
+      top.child = `${top.path}[${top.index}]`
+    } else if (expectKey && top?.keys !== undefined && token.startsWith('"')) {
+      const key = JSON.parse(token) as string
+      if (top.keys.has(key)) fail(top.path, `the duplicate key ${JSON.stringify(key)}`)
+      top.keys.add(key)
+      top.child = `${top.path}.${key}`
+      expectKey = false
+    }
+  }
+}
+
 export function decode(text: string): Value {
   let json: unknown
   try {
@@ -97,5 +140,6 @@ export function decode(text: string): Value {
     if (error instanceof SyntaxError) fail('$', `invalid JSON (${error.message})`)
     throw error
   }
+  rejectDuplicateKeys(text)
   return fromJson(json)
 }

@@ -7,6 +7,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
+  "dependencies": {
+    "@zodac/stdlib": "workspace:*"
+  },
   "devDependencies": {
     "@zodac/codec": "workspace:*",
     "@zodac/drt": "workspace:*",

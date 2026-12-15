@@ -1,7 +1,7 @@
 import type { AstType, AstTypeDecl } from './ast.ts'
 import { type Checked, ts } from './checker.ts'
 import { type Diagnostic, type DiagnosticCode, diagnostic, RESERVED_NAMES } from './diagnostics.ts'
-import type { Type, Typed } from './typed.ts'
+import { okOf, type Type, type Typed, variantOf } from './typed.ts'
 
 // The result is undefined when any part of the signature failed. Each parameter type that compiled is kept anyway,
 // so a literal argument still gets the type TypeScript gives it instead of a second report.
@@ -22,6 +22,8 @@ export type Context = {
   readonly globals: Set<string>
   readonly types: Map<string, AstTypeDecl | undefined>
   readonly functions: Map<string, Signature>
+  readonly stdlib: Set<string>
+  readonly checkedBrands: Set<string>
   readonly compile: Compilers
 }
 
@@ -38,11 +40,32 @@ export function reject(ctx: Context, code: DiagnosticCode, node: ts.Node): undef
   return undefined
 }
 
+export function isName(text: string): boolean {
+  return NAME.test(text) && !RESERVED_NAMES.has(text)
+}
+
 export function declareName(ctx: Context, scope: Scope, name: ts.Identifier): boolean {
   const text = name.text
-  if (NAME.test(text) && !RESERVED_NAMES.has(text) && !ctx.globals.has(text) && !scope.has(text)) return true
+  if (isName(text) && !ctx.globals.has(text) && !scope.has(text) && !boundFields(ctx, scope).has(text)) return true
   reject(ctx, 'S116', name)
   return false
+}
+
+// The Lean pattern for a narrowed variable binds its fields by their own names, so a local of the same name would capture them.
+function boundFields(ctx: Context, scope: Scope): ReadonlySet<string> {
+  const names = new Set<string>()
+  for (const type of scope.values()) {
+    const ok = type?.kind === 'result' ? okOf(type) : undefined
+    if (ok !== undefined) names.add(ok ? 'value' : 'error')
+    const variant = type?.kind === 'union' ? variantOf(type) : undefined
+    const decl = type?.kind === 'union' ? ctx.types.get(type.name) : undefined
+    if (variant === undefined || decl?.kind !== 'union') continue
+    const tagged = decl.variants.find((candidate) =>
+      candidate.fields.some((field) => field.name === decl.tag && field.type.kind === 'literal' && field.type.value === variant),
+    )
+    for (const field of tagged?.fields ?? []) if (field.name !== decl.tag) names.add(field.name)
+  }
+  return names
 }
 
 export function onlyExported(node: ts.HasModifiers): boolean {
