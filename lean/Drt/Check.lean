@@ -29,14 +29,6 @@ private def tagText : Ast.Tag → String
 private def expected (what : String) (v : Value) : Except String Unit :=
   throw s!"expected {what}, got {describe v}"
 
-/-- Finds a declaration and the declarations before it. Resolving names inside it only among those keeps a
-self-referencing declaration from looping: the schema declares every type before its use. -/
-private def resolve (name : String) : List Ast.TypeDecl → Option (Ast.TypeDecl × List Ast.TypeDecl)
-  | [] => none
-  | d :: rest =>
-    if d.name == name then some (d, [])
-    else (resolve name rest).map fun (found, before) => (found, d :: before)
-
 structure Scope where
   types : List Ast.TypeDecl
   /-- The module's call table, which a checked brand's predicate runs with. -/
@@ -45,6 +37,12 @@ structure Scope where
 private def sameKeys (declared : List Ast.Field) (fs : List (String × Value)) : Except String Unit := do
   if let some f := declared.find? (fun f => !fs.any (·.1 == f.name)) then throw s!"missing field {f.name}"
   if let some (k, _) := fs.find? (fun (k, _) => !declared.any (·.name == k)) then throw s!"extra field {k}"
+
+private def keyOf : Value → Option Int
+  | .record fs => match fs.lookup "key" with
+    | some (.int k) => some k
+    | _ => none
+  | _ => none
 
 mutual
 partial def conforms (s : Scope) (ty : Ast.Ty) (v : Value) : Except String Unit :=
@@ -72,12 +70,12 @@ partial def conforms (s : Scope) (ty : Ast.Ty) (v : Value) : Except String Unit 
   | .library "DivisionByZero", _ => expected "a DivisionByZero record" v
   | .library name, _ => throw s!"unknown library type {name}"
   | .record name, .record fs =>
-    match resolve name s.types with
+    match Ast.resolve name s.types with
     | some (.record _ declared, before) => fieldsConform { s with types := before } declared fs
     | _ => throw s!"{name} is not a record declared before its use"
   | .record name, _ => expected s!"a {name} record" v
   | .union name, .record fs =>
-    match resolve name s.types with
+    match Ast.resolve name s.types with
     | some (.union _ tag variants, before) => do
       let some tv := fs.lookup tag | throw s!"missing tag field {tag}"
       let some declared := variants.find? (fun fields => (tagOf tv).isSome && Ast.variantTag tag fields == tagOf tv)
@@ -85,8 +83,19 @@ partial def conforms (s : Scope) (ty : Ast.Ty) (v : Value) : Except String Unit 
       fieldsConform { s with types := before } declared fs
     | _ => throw s!"{name} is not a union declared before its use"
   | .union name, _ => expected s!"a {name} record" v
+  | .orderedMap value, .array items => do
+    let mut previous : Option Int := none
+    for (x, i) in items.zipIdx do
+      (conforms s (.entry value) x).mapError (s!"element {i}: {·}")
+      let some k := keyOf x | throw s!"element {i}: no int key"
+      if let some p := previous then
+        unless p < k do throw s!"element {i}: key {k} is not greater than the key {p} before it"
+      previous := some k
+  | .orderedMap _, _ => expected "an ordered map array" v
+  | .entry value, .record fs => fieldsConform s [⟨"key", .int⟩, ⟨"value", value⟩] fs
+  | .entry _, _ => expected "a map entry record" v
   | .brand name, _ =>
-    match resolve name s.types with
+    match Ast.resolve name s.types with
     | some (.brand _ base check, before) => do
       conforms { s with types := before } base v
       let some (param, predicate) := check | pure ()

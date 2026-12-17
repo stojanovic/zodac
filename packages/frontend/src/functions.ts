@@ -1,7 +1,7 @@
 import type { AstParam, AstType } from './ast.ts'
 import { ts } from './checker.ts'
 import { brandConstructor, compileConstructor } from './constructs/brand.ts'
-import { type Context, declareName, EMPTY_SCOPE, onlyExported, reject } from './context.ts'
+import { type Context, declareName, EMPTY_NARROWINGS, EMPTY_SCOPE, onlyExported, reject } from './context.ts'
 import { compileBlock } from './statements.ts'
 import type { TypedFunction } from './typed.ts'
 import { compileType } from './types.ts'
@@ -18,7 +18,7 @@ export function compileFunction(ctx: Context, node: ts.FunctionDeclaration): Typ
   const result = node.type === undefined ? reject(ctx, 'S118', node.name) : compileType(ctx, node.type)
   const defined = params.filter((param) => param !== undefined)
   const signed = defined.length === params.length && result !== undefined
-  const site = { ctx, scope, expected: result }
+  const site = { ctx, scope, narrowings: EMPTY_NARROWINGS, expected: result }
   const shape = brandConstructor(ctx, node)
   const body = shape === undefined ? compileBlock(site, node.body) : compileConstructor(site, shape)
   // A `this` parameter takes no argument, so it has no place in the types the arguments are checked against.

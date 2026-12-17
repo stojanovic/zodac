@@ -1,6 +1,6 @@
 import { ts } from '../checker.ts'
 import { reject, type Site } from '../context.ts'
-import { BOOL, INT, type Typed, valueType } from '../typed.ts'
+import { BOOL, INT, type Typed } from '../typed.ts'
 
 export function compileLiteral(_site: Site, node: ts.BigIntLiteral): Typed {
   return { kind: 'int', type: INT, value: BigInt(node.text.slice(0, -1)).toString() }
@@ -21,7 +21,7 @@ export function isNullLiteral(node: ts.Node): node is ts.NullLiteral {
 // null has no type of its own in the AST, so it needs a nullable type from its context.
 export function compileNull(site: Site, node: ts.NullLiteral): Typed | undefined {
   if (site.expected?.kind !== 'nullable') return reject(site.ctx, 'S105', node)
-  return { kind: 'null', type: valueType(site.expected) }
+  return { kind: 'null', type: site.expected }
 }
 
 export function stripParens(node: ts.Expression): ts.Expression {

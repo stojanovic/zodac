@@ -16,6 +16,14 @@ const INTEGER = /^-?(0|[1-9][0-9]*)$/
 
 export const integers = (): fc.Arbitrary<bigint> => fc.oneof(fc.bigInt({ min: -1000n, max: 1000n }), fc.bigInt({ min: -(2n ** 70n), max: 2n ** 70n }))
 
+// Keys in [-2, 9] are mixed in because generated programs write their indices and keys there, so `get`, `set` and
+// `remove` often find the key.
+const mapKeys = (): fc.Arbitrary<bigint> => fc.oneof(fc.bigInt({ min: -2n, max: 9n }), integers())
+
+function entryFor(value: AstType, types: Types, key: fc.Arbitrary<bigint>): fc.Arbitrary<{ readonly key: bigint; readonly value: Value }> {
+  return fc.record({ key, value: arbitraryFor(value, types) })
+}
+
 export function arbitraryFor(type: AstType, types: Types): fc.Arbitrary<Value> {
   switch (type.kind) {
     case 'int':
@@ -50,6 +58,12 @@ export function arbitraryFor(type: AstType, types: Types): fc.Arbitrary<Value> {
         )
       if (type.name === 'DivisionByZero') return fc.constant({ kind: 'divisionByZero' })
       throw new Error(`unknown library type ${JSON.stringify((type as { name: unknown }).name)}`)
+    case 'orderedMap':
+      return fc
+        .uniqueArray(entryFor(type.value, types, mapKeys()), { maxLength: 8, selector: (entry) => entry.key })
+        .map((entries) => [...entries].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)))
+    case 'entry':
+      return entryFor(type.value, types, integers())
     default:
       throw new Error(`unknown type kind ${JSON.stringify((type as { kind: unknown }).kind)}`)
   }
@@ -75,10 +89,12 @@ function brandFor(decl: BrandDecl, types: Types): fc.Arbitrary<Value> {
   const near = literalsIn(check.predicate).flatMap((literal) => [literal - 1n, literal, literal + 1n])
   const boundaries = near.length === 0 ? [] : [fc.constantFrom(...near)]
   const candidates = fc.oneof(fc.bigInt({ min: -3n, max: 3n }), base, ...boundaries)
-  return fc.array(candidates, { minLength: BRAND_CANDIDATES, maxLength: BRAND_CANDIDATES }).map((values) => {
-    const found = values.find((value) => truth(evaluate(check.predicate, { name: check.param, value })))
-    if (found === undefined) throw new Error(`no value of brand ${decl.name} satisfies its check among ${BRAND_CANDIDATES} candidates`)
-    return found
+  return fc.gen().map((g) => {
+    for (let k = 0; k < BRAND_CANDIDATES; k += 1) {
+      const value = g(() => candidates)
+      if (truth(evaluate(check.predicate, { name: check.param, value }))) return value
+    }
+    throw new Error(`no value of brand ${decl.name} satisfies its check among ${BRAND_CANDIDATES} candidates`)
   })
 }
 

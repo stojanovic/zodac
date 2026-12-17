@@ -79,7 +79,7 @@ const fn = (name: string, params: readonly AstType[]): AstFunction => ({
 })
 
 const module: AstModule = {
-  version: 3,
+  version: 4,
   source: 'test.theorem.ts',
   types: decls,
   functions: [fn('one', [named('Batch'), int]), fn('none', []), fn('two', [{ kind: 'array', element: int }])],
@@ -126,6 +126,16 @@ function conforms(value: Value, type: AstType): boolean {
       )
     case 'library':
       return type.name === 'NonZero' ? typeof value === 'bigint' && value !== 0n && conforms(value, int) : JSON.stringify(value) === '{"kind":"divisionByZero"}'
+    case 'orderedMap': {
+      if (!conforms(value, { kind: 'array', element: { kind: 'entry', value: type.value } })) return false
+      const keys = (value as { readonly key: bigint }[]).map((entry) => entry.key)
+      return keys.every((key, index) => index === 0 || key > (keys[index - 1] as bigint))
+    }
+    case 'entry':
+      return fieldsConform(value, [
+        { name: 'key', type: int },
+        { name: 'value', type: type.value },
+      ])
     case 'record':
     case 'union':
     case 'brand': {
@@ -151,6 +161,10 @@ describe('arbitraryFor', () => {
     ['a result', { kind: 'result', value: int, error: { kind: 'library', name: 'DivisionByZero' } } as AstType],
     ['NonZero', { kind: 'library', name: 'NonZero' } as AstType],
     ['DivisionByZero', { kind: 'library', name: 'DivisionByZero' } as AstType],
+    ['an ordered map of ints', { kind: 'orderedMap', value: int } as AstType],
+    ['an ordered map of records', { kind: 'orderedMap', value: named('Batch') } as AstType],
+    ['an entry', { kind: 'entry', value: named('Limits') } as AstType],
+    ['an array of ordered maps', { kind: 'array', element: { kind: 'orderedMap', value: bool } } as AstType],
   ])('generates values of %s', (_, type) => {
     for (const value of sample(type))
       expect(
@@ -246,6 +260,22 @@ describe('arbitraryFor', () => {
     const oks = values.filter((value) => value.ok).length / values.length
     expect(oks).toBeGreaterThan(0.42)
     expect(oks).toBeLessThan(0.58)
+  })
+
+  test('an ordered map has 0 to 8 entries, keys strictly increasing, empty and full maps among them, and small keys a program writes', () => {
+    const maps = sample({ kind: 'orderedMap', value: int }, 1000, 1) as { readonly key: bigint; readonly value: bigint }[][]
+    for (const map of maps) {
+      expect(map.length).toBeLessThanOrEqual(8)
+      const keys = map.map((entry) => entry.key)
+      expect([...keys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual(keys)
+      expect(new Set(keys).size).toBe(keys.length)
+      for (const entry of map) expect(Object.keys(entry)).toEqual(['key', 'value'])
+    }
+    expect(maps.some((map) => map.length === 0)).toBe(true)
+    expect(maps.some((map) => map.length === 8)).toBe(true)
+    const keys = maps.flatMap((map) => map.map((entry) => entry.key))
+    expect(keys.some((key) => key >= -2n && key <= 9n)).toBe(true)
+    expect(keys.some((key) => key > 2n ** 64n || key < -(2n ** 64n))).toBe(true)
   })
 
   test('NonZero never produces zero and includes 1n and -1n', () => {

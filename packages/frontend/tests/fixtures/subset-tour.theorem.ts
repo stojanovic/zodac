@@ -5,7 +5,7 @@ export type Point = {
 
 export type Path = {
   readonly points: readonly Point[]
-  readonly length: bigint
+  readonly distance: bigint
 }
 
 export function negate(p: Point): Point {
@@ -35,5 +35,5 @@ export function sum(start: Point, points: readonly Point[]): Point {
 export function pathTotal(path: Path): bigint {
   const origin: Point = { x: 0n, y: 0n }
   const total = sum(origin, path.points)
-  return total.x + total.y + path.length
+  return total.x + total.y + path.distance
 }

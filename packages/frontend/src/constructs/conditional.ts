@@ -31,8 +31,8 @@ export function compileTest(site: Site, cond: ts.Expression, branches: Branches)
 }
 
 function plainTest(site: Site, cond: ts.Expression): Test {
-  const { ctx, scope } = site
-  const compiled = ctx.compile.expr({ ctx, scope, expected: BOOL }, cond)
+  const { ctx, scope, narrowings } = site
+  const compiled = ctx.compile.expr({ ctx, scope, narrowings, expected: BOOL }, cond)
   if (compiled === undefined) return { then: site, else: site, build: undefined }
   return { then: site, else: site, build: (then, otherwise) => ({ kind: 'if', type: join(then.type, otherwise.type), cond: compiled, then, else: otherwise }) }
 }

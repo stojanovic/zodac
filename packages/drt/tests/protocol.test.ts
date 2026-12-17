@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { parseReply, requestLine } from '../src/protocol.ts'
+import { exchange, parseReply, requestLine } from '../src/protocol.ts'
 
 describe('requestLine', () => {
   test('writes the function name and the codec JSON of each argument', () => {
@@ -43,5 +43,18 @@ describe('parseReply', () => {
     ['an error that is not a string', '{"error":{"message":"x"}}'],
   ])('rejects %s', (_, line) => {
     expect(() => parseReply(line)).toThrow()
+  })
+})
+
+describe('exchange', () => {
+  test('kills a process that stops answering and names the pending call', async () => {
+    const answersOnce = String.raw`process.stdin.once('data', () => process.stdout.write('{"ok":null}\n')); setInterval(() => {}, 1000)`
+    const calls = [
+      { function: 'a', args: [] },
+      { function: 'b', args: [1n] },
+    ]
+    await expect(exchange({ label: 'stuck', command: process.execPath, args: ['-e', answersOnce], calls, timeoutMs: 300 })).rejects.toThrow(
+      'stuck timed out after 300 ms with 1 of 2 calls answered; the pending call was {"function":"b","args":[{"$bigint":"1"}]}',
+    )
   })
 })

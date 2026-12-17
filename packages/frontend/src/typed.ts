@@ -49,40 +49,24 @@ export type Typed =
   | { readonly kind: 'err'; readonly type: AstType; readonly error: Typed }
   | { readonly kind: 'divide'; readonly type: AstType; readonly op: 'div' | 'mod'; readonly left: Typed; readonly right: Typed }
   | { readonly kind: 'matchResult'; readonly type: AstType; readonly on: string; readonly ok: Typed; readonly err: Typed }
-
-// A test narrows a variable by giving it one of these in the scope. The extra key never reaches the AST: `valueType` drops it.
-export type Narrowed =
-  | { readonly kind: 'union'; readonly name: string; readonly variant: string | boolean }
-  | { readonly kind: 'result'; readonly value: AstType; readonly error: AstType; readonly ok: boolean }
+  | { readonly kind: 'map'; readonly type: AstType; readonly array: Typed; readonly item: string; readonly body: Typed }
+  | { readonly kind: 'filter'; readonly type: AstType; readonly array: Typed; readonly item: string; readonly body: Typed }
+  | { readonly kind: 'concat'; readonly type: AstType; readonly left: Typed; readonly right: Typed }
+  | { readonly kind: 'length'; readonly type: typeof INT; readonly array: Typed }
+  | { readonly kind: 'elementAt'; readonly type: AstType; readonly array: Typed; readonly index: Typed }
+  | { readonly kind: 'slice'; readonly type: AstType; readonly array: Typed; readonly start: Typed; readonly end: Typed }
+  | { readonly kind: 'range'; readonly type: AstType; readonly start: Typed; readonly end: Typed }
+  | { readonly kind: 'sortBy'; readonly type: AstType; readonly array: Typed; readonly item: string; readonly key: Typed }
+  // `type` is the bool result; the AST's `type` key holds `operands`, the type both sides share.
+  | { readonly kind: 'equals'; readonly type: typeof BOOL; readonly operands: AstType; readonly left: Typed; readonly right: Typed }
+  | { readonly kind: 'emptyMap'; readonly type: Extract<AstType, { kind: 'orderedMap' }> }
+  | { readonly kind: 'get'; readonly type: AstType; readonly map: Typed; readonly key: Typed }
+  | { readonly kind: 'set'; readonly type: AstType; readonly map: Typed; readonly key: Typed; readonly value: Typed }
+  | { readonly kind: 'remove'; readonly type: AstType; readonly map: Typed; readonly key: Typed }
+  | { readonly kind: 'size'; readonly type: typeof INT; readonly map: Typed }
+  | { readonly kind: 'entries'; readonly type: AstType; readonly map: Typed }
 
 export type TypedFunction = Omit<AstFunction, 'body'> & { readonly body: Typed }
-
-export function valueType(type: Type): AstType {
-  switch (type.kind) {
-    case 'union':
-      return { kind: 'union', name: type.name }
-    case 'result':
-      return { kind: 'result', value: valueType(type.value), error: valueType(type.error) }
-    case 'nullable':
-      return { kind: 'nullable', inner: valueType(type.inner) }
-    case 'array':
-      return { kind: 'array', element: valueType(type.element) }
-    default:
-      return type
-  }
-}
-
-export function narrowed(type: Narrowed): AstType {
-  return type
-}
-
-export function variantOf(type: Type): string | boolean | undefined {
-  return 'variant' in type && (typeof type.variant === 'string' || typeof type.variant === 'boolean') ? type.variant : undefined
-}
-
-export function okOf(type: Type): boolean | undefined {
-  return 'ok' in type && typeof type.ok === 'boolean' ? type.ok : undefined
-}
 
 export function isNonZero(type: Type): boolean {
   return type.kind === 'library' && type.name === 'NonZero'
@@ -94,7 +78,27 @@ export function isInt(type: Type): boolean {
 }
 
 export function sameType(a: Type, b: Type): boolean {
-  return JSON.stringify(valueType(a)) === JSON.stringify(valueType(b))
+  switch (a.kind) {
+    case 'int':
+    case 'bool':
+      return b.kind === a.kind
+    case 'record':
+    case 'union':
+    case 'brand':
+    case 'library':
+      return b.kind === a.kind && b.name === a.name
+    case 'literal':
+      return b.kind === 'literal' && b.value === a.value
+    case 'array':
+      return b.kind === 'array' && sameType(a.element, b.element)
+    case 'nullable':
+      return b.kind === 'nullable' && sameType(a.inner, b.inner)
+    case 'result':
+      return b.kind === 'result' && sameType(a.value, b.value) && sameType(a.error, b.error)
+    case 'orderedMap':
+    case 'entry':
+      return b.kind === a.kind && sameType(a.value, b.value)
+  }
 }
 
 // The type of a value taken from one of two branches, as TypeScript widens it: a nullable branch makes it nullable, two different ints make it int.
@@ -161,5 +165,35 @@ export function toAst(node: Typed): AstExpr {
       return { kind: 'divide', op: node.op, left: toAst(node.left), right: toAst(node.right) }
     case 'matchResult':
       return { kind: 'matchResult', on: node.on, ok: toAst(node.ok), err: toAst(node.err) }
+    case 'map':
+      return { kind: 'map', array: toAst(node.array), item: node.item, body: toAst(node.body) }
+    case 'filter':
+      return { kind: 'filter', array: toAst(node.array), item: node.item, body: toAst(node.body) }
+    case 'concat':
+      return { kind: 'concat', left: toAst(node.left), right: toAst(node.right) }
+    case 'length':
+      return { kind: 'length', array: toAst(node.array) }
+    case 'elementAt':
+      return { kind: 'elementAt', array: toAst(node.array), index: toAst(node.index) }
+    case 'slice':
+      return { kind: 'slice', array: toAst(node.array), start: toAst(node.start), end: toAst(node.end) }
+    case 'range':
+      return { kind: 'range', start: toAst(node.start), end: toAst(node.end) }
+    case 'sortBy':
+      return { kind: 'sortBy', array: toAst(node.array), item: node.item, key: toAst(node.key) }
+    case 'equals':
+      return { kind: 'equals', type: node.operands, left: toAst(node.left), right: toAst(node.right) }
+    case 'emptyMap':
+      return { kind: 'emptyMap', value: node.type.value }
+    case 'get':
+      return { kind: 'get', map: toAst(node.map), key: toAst(node.key) }
+    case 'set':
+      return { kind: 'set', map: toAst(node.map), key: toAst(node.key), value: toAst(node.value) }
+    case 'remove':
+      return { kind: 'remove', map: toAst(node.map), key: toAst(node.key) }
+    case 'size':
+      return { kind: 'size', map: toAst(node.map) }
+    case 'entries':
+      return { kind: 'entries', map: toAst(node.map) }
   }
 }

@@ -1,0 +1,945 @@
+{
+  "version": 4,
+  "source": "examples/golden/src/ledger.theorem.ts",
+  "types": [
+    {
+      "kind": "record",
+      "name": "Request",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "requester",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "refund",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "KindTotals",
+      "fields": [
+        {
+          "name": "purchases",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "refunds",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "kindTotals__loop1",
+      "fields": [
+        {
+          "name": "purchases__loop1",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "refunds__loop1",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "purchaseTotal",
+      "params": [
+        {
+          "name": "requests",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Request"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "fold",
+        "array": {
+          "kind": "map",
+          "array": {
+            "kind": "filter",
+            "array": {
+              "kind": "var",
+              "name": "requests"
+            },
+            "item": "request",
+            "body": {
+              "kind": "not",
+              "operand": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "request"
+                },
+                "name": "refund"
+              }
+            }
+          },
+          "item": "request",
+          "body": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "request"
+            },
+            "name": "amount"
+          }
+        },
+        "init": {
+          "kind": "int",
+          "value": "0"
+        },
+        "acc": "total",
+        "item": "amount",
+        "body": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "var",
+            "name": "total"
+          },
+          "right": {
+            "kind": "var",
+            "name": "amount"
+          }
+        }
+      }
+    },
+    {
+      "name": "combinedPurchases",
+      "params": [
+        {
+          "name": "first",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Request"
+            }
+          }
+        },
+        {
+          "name": "second",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Request"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "call",
+        "fn": "purchaseTotal",
+        "args": [
+          {
+            "kind": "concat",
+            "left": {
+              "kind": "var",
+              "name": "first"
+            },
+            "right": {
+              "kind": "var",
+              "name": "second"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "kindTotals",
+      "params": [
+        {
+          "name": "requests",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Request"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "KindTotals"
+      },
+      "body": {
+        "kind": "let",
+        "name": "purchases",
+        "type": {
+          "kind": "int"
+        },
+        "value": {
+          "kind": "int",
+          "value": "0"
+        },
+        "body": {
+          "kind": "let",
+          "name": "refunds",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "int",
+            "value": "0"
+          },
+          "body": {
+            "kind": "let",
+            "name": "loop1__state",
+            "type": {
+              "kind": "record",
+              "name": "kindTotals__loop1"
+            },
+            "value": {
+              "kind": "fold",
+              "array": {
+                "kind": "var",
+                "name": "requests"
+              },
+              "init": {
+                "kind": "record",
+                "type": "kindTotals__loop1",
+                "fields": [
+                  {
+                    "name": "purchases__loop1",
+                    "value": {
+                      "kind": "var",
+                      "name": "purchases"
+                    }
+                  },
+                  {
+                    "name": "refunds__loop1",
+                    "value": {
+                      "kind": "var",
+                      "name": "refunds"
+                    }
+                  }
+                ]
+              },
+              "acc": "loop1__state",
+              "item": "request",
+              "body": {
+                "kind": "if",
+                "cond": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "request"
+                  },
+                  "name": "refund"
+                },
+                "then": {
+                  "kind": "record",
+                  "type": "kindTotals__loop1",
+                  "fields": [
+                    {
+                      "name": "purchases__loop1",
+                      "value": {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "loop1__state"
+                        },
+                        "name": "purchases__loop1"
+                      }
+                    },
+                    {
+                      "name": "refunds__loop1",
+                      "value": {
+                        "kind": "bin",
+                        "op": "add",
+                        "left": {
+                          "kind": "field",
+                          "record": {
+                            "kind": "var",
+                            "name": "loop1__state"
+                          },
+                          "name": "refunds__loop1"
+                        },
+                        "right": {
+                          "kind": "field",
+                          "record": {
+                            "kind": "var",
+                            "name": "request"
+                          },
+                          "name": "amount"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "else": {
+                  "kind": "record",
+                  "type": "kindTotals__loop1",
+                  "fields": [
+                    {
+                      "name": "purchases__loop1",
+                      "value": {
+                        "kind": "bin",
+                        "op": "add",
+                        "left": {
+                          "kind": "field",
+                          "record": {
+                            "kind": "var",
+                            "name": "loop1__state"
+                          },
+                          "name": "purchases__loop1"
+                        },
+                        "right": {
+                          "kind": "field",
+                          "record": {
+                            "kind": "var",
+                            "name": "request"
+                          },
+                          "name": "amount"
+                        }
+                      }
+                    },
+                    {
+                      "name": "refunds__loop1",
+                      "value": {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "loop1__state"
+                        },
+                        "name": "refunds__loop1"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "body": {
+              "kind": "let",
+              "name": "purchases",
+              "type": {
+                "kind": "int"
+              },
+              "value": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "loop1__state"
+                },
+                "name": "purchases__loop1"
+              },
+              "body": {
+                "kind": "let",
+                "name": "refunds",
+                "type": {
+                  "kind": "int"
+                },
+                "value": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "loop1__state"
+                  },
+                  "name": "refunds__loop1"
+                },
+                "body": {
+                  "kind": "record",
+                  "type": "KindTotals",
+                  "fields": [
+                    {
+                      "name": "purchases",
+                      "value": {
+                        "kind": "var",
+                        "name": "purchases"
+                      }
+                    },
+                    {
+                      "name": "refunds",
+                      "value": {
+                        "kind": "var",
+                        "name": "refunds"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "spendByRequester",
+      "params": [
+        {
+          "name": "requests",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Request"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "orderedMap",
+        "value": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "spend",
+        "type": {
+          "kind": "orderedMap",
+          "value": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "emptyMap",
+          "value": {
+            "kind": "int"
+          }
+        },
+        "body": {
+          "kind": "let",
+          "name": "spend",
+          "type": {
+            "kind": "orderedMap",
+            "value": {
+              "kind": "int"
+            }
+          },
+          "value": {
+            "kind": "fold",
+            "array": {
+              "kind": "var",
+              "name": "requests"
+            },
+            "init": {
+              "kind": "var",
+              "name": "spend"
+            },
+            "acc": "spend",
+            "item": "request",
+            "body": {
+              "kind": "let",
+              "name": "current",
+              "type": {
+                "kind": "nullable",
+                "inner": {
+                  "kind": "int"
+                }
+              },
+              "value": {
+                "kind": "get",
+                "map": {
+                  "kind": "var",
+                  "name": "spend"
+                },
+                "key": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "request"
+                  },
+                  "name": "requester"
+                }
+              },
+              "body": {
+                "kind": "set",
+                "map": {
+                  "kind": "var",
+                  "name": "spend"
+                },
+                "key": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "request"
+                  },
+                  "name": "requester"
+                },
+                "value": {
+                  "kind": "ifNull",
+                  "value": {
+                    "kind": "var",
+                    "name": "current"
+                  },
+                  "then": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "request"
+                    },
+                    "name": "amount"
+                  },
+                  "else": {
+                    "kind": "bin",
+                    "op": "add",
+                    "left": {
+                      "kind": "var",
+                      "name": "current"
+                    },
+                    "right": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "request"
+                      },
+                      "name": "amount"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "body": {
+            "kind": "var",
+            "name": "spend"
+          }
+        }
+      }
+    },
+    {
+      "name": "largestOtherSpend",
+      "params": [
+        {
+          "name": "requests",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Request"
+            }
+          }
+        },
+        {
+          "name": "requester",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "others",
+        "type": {
+          "kind": "orderedMap",
+          "value": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "remove",
+          "map": {
+            "kind": "call",
+            "fn": "spendByRequester",
+            "args": [
+              {
+                "kind": "var",
+                "name": "requests"
+              }
+            ]
+          },
+          "key": {
+            "kind": "var",
+            "name": "requester"
+          }
+        },
+        "body": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "size",
+              "map": {
+                "kind": "var",
+                "name": "others"
+              }
+            },
+            "right": {
+              "kind": "int",
+              "value": "0"
+            }
+          },
+          "then": {
+            "kind": "null"
+          },
+          "else": {
+            "kind": "fold",
+            "array": {
+              "kind": "entries",
+              "map": {
+                "kind": "var",
+                "name": "others"
+              }
+            },
+            "init": {
+              "kind": "int",
+              "value": "0"
+            },
+            "acc": "largest",
+            "item": "entry",
+            "body": {
+              "kind": "if",
+              "cond": {
+                "kind": "cmp",
+                "op": "gt",
+                "left": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "entry"
+                  },
+                  "name": "value"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "largest"
+                }
+              },
+              "then": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "entry"
+                },
+                "name": "value"
+              },
+              "else": {
+                "kind": "var",
+                "name": "largest"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "byAmount",
+      "params": [
+        {
+          "name": "requests",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Request"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "record",
+          "name": "Request"
+        }
+      },
+      "body": {
+        "kind": "sortBy",
+        "array": {
+          "kind": "var",
+          "name": "requests"
+        },
+        "item": "request",
+        "key": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "request"
+          },
+          "name": "amount"
+        }
+      }
+    },
+    {
+      "name": "largestRequests",
+      "params": [
+        {
+          "name": "requests",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Request"
+            }
+          }
+        },
+        {
+          "name": "count",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "record",
+          "name": "Request"
+        }
+      },
+      "body": {
+        "kind": "slice",
+        "array": {
+          "kind": "call",
+          "fn": "byAmount",
+          "args": [
+            {
+              "kind": "var",
+              "name": "requests"
+            }
+          ]
+        },
+        "start": {
+          "kind": "bin",
+          "op": "sub",
+          "left": {
+            "kind": "length",
+            "array": {
+              "kind": "var",
+              "name": "requests"
+            }
+          },
+          "right": {
+            "kind": "var",
+            "name": "count"
+          }
+        },
+        "end": {
+          "kind": "length",
+          "array": {
+            "kind": "var",
+            "name": "requests"
+          }
+        }
+      }
+    },
+    {
+      "name": "isSortedByAmount",
+      "params": [
+        {
+          "name": "requests",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Request"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "equals",
+        "type": {
+          "kind": "array",
+          "element": {
+            "kind": "record",
+            "name": "Request"
+          }
+        },
+        "left": {
+          "kind": "call",
+          "fn": "byAmount",
+          "args": [
+            {
+              "kind": "var",
+              "name": "requests"
+            }
+          ]
+        },
+        "right": {
+          "kind": "var",
+          "name": "requests"
+        }
+      }
+    },
+    {
+      "name": "spendOfFirst",
+      "params": [
+        {
+          "name": "requests",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Request"
+            }
+          }
+        },
+        {
+          "name": "count",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "spent",
+        "type": {
+          "kind": "int"
+        },
+        "value": {
+          "kind": "int",
+          "value": "0"
+        },
+        "body": {
+          "kind": "let",
+          "name": "spent",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "fold",
+            "array": {
+              "kind": "range",
+              "start": {
+                "kind": "int",
+                "value": "0"
+              },
+              "end": {
+                "kind": "length",
+                "array": {
+                  "kind": "var",
+                  "name": "requests"
+                }
+              }
+            },
+            "init": {
+              "kind": "var",
+              "name": "spent"
+            },
+            "acc": "spent",
+            "item": "index",
+            "body": {
+              "kind": "if",
+              "cond": {
+                "kind": "cmp",
+                "op": "lt",
+                "left": {
+                  "kind": "var",
+                  "name": "index"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "count"
+                }
+              },
+              "then": {
+                "kind": "let",
+                "name": "request",
+                "type": {
+                  "kind": "nullable",
+                  "inner": {
+                    "kind": "record",
+                    "name": "Request"
+                  }
+                },
+                "value": {
+                  "kind": "elementAt",
+                  "array": {
+                    "kind": "var",
+                    "name": "requests"
+                  },
+                  "index": {
+                    "kind": "var",
+                    "name": "index"
+                  }
+                },
+                "body": {
+                  "kind": "ifNull",
+                  "value": {
+                    "kind": "var",
+                    "name": "request"
+                  },
+                  "then": {
+                    "kind": "var",
+                    "name": "spent"
+                  },
+                  "else": {
+                    "kind": "bin",
+                    "op": "add",
+                    "left": {
+                      "kind": "var",
+                      "name": "spent"
+                    },
+                    "right": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "request"
+                      },
+                      "name": "amount"
+                    }
+                  }
+                }
+              },
+              "else": {
+                "kind": "var",
+                "name": "spent"
+              }
+            }
+          },
+          "body": {
+            "kind": "var",
+            "name": "spent"
+          }
+        }
+      }
+    }
+  ]
+}

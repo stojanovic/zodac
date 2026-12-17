@@ -40,11 +40,11 @@ function firstCall(node: ts.Node): ts.CallExpression | undefined {
   return ts.isCallExpression(node) ? node : ts.forEachChild(node, firstCall)
 }
 
-export function compileConstructor({ ctx, scope }: Site, shape: BrandConstructor): Typed | undefined {
+export function compileConstructor({ ctx, scope, narrowings }: Site, shape: BrandConstructor): Typed | undefined {
   const call = firstCall(shape.predicate)
   if (call !== undefined) return reject(ctx, 'S122', call)
-  const cond = ctx.compile.expr({ ctx, scope, expected: BOOL }, shape.predicate)
-  const value = ctx.compile.expr({ ctx, scope, expected: INT }, shape.param)
+  const cond = ctx.compile.expr({ ctx, scope, narrowings, expected: BOOL }, shape.predicate)
+  const value = ctx.compile.expr({ ctx, scope, narrowings, expected: INT }, shape.param)
   if (cond === undefined || value === undefined) return undefined
   const brand = { kind: 'brand', name: shape.brand } as const
   const type = { kind: 'nullable', inner: brand } as const
@@ -52,12 +52,12 @@ export function compileConstructor({ ctx, scope }: Site, shape: BrandConstructor
 }
 
 // A cast to a checked brand skips its predicate. compileConstructor writes the one allowed cast itself, so here it is always S122.
-export function compileCast({ ctx, scope }: Site, node: ts.AsExpression): Typed | undefined {
+export function compileCast({ ctx, scope, narrowings }: Site, node: ts.AsExpression): Typed | undefined {
   const name = referenceName(node.type)
   if (name !== undefined && (ctx.checkedBrands.has(name) || (name === 'NonZero' && ctx.stdlib.has(name)))) return reject(ctx, 'S122', node)
   const decl = name === undefined ? undefined : ctx.types.get(name)
   if (name === undefined || !ctx.types.has(name) || (decl !== undefined && decl.kind !== 'brand')) return reject(ctx, 'S112', node)
-  const value = ctx.compile.expr({ ctx, scope, expected: INT }, node.expression)
+  const value = ctx.compile.expr({ ctx, scope, narrowings, expected: INT }, node.expression)
   if (decl === undefined || value === undefined) return undefined
   if (value.type.kind !== 'int') return reject(ctx, 'S112', node)
   return { kind: 'cast', type: { kind: 'brand', name }, brand: name, value }

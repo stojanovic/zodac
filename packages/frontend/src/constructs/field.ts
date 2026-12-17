@@ -2,9 +2,9 @@ import type { ts } from '../checker.ts'
 import { reject, type Site } from '../context.ts'
 import type { Typed } from '../typed.ts'
 
-export function compileField({ ctx, scope }: Site, node: ts.PropertyAccessExpression): Typed | undefined {
+export function compileField({ ctx, scope, narrowings }: Site, node: ts.PropertyAccessExpression): Typed | undefined {
   if (node.questionDotToken !== undefined) return reject(ctx, 'S105', node)
-  const record = ctx.compile.expr({ ctx, scope }, node.expression)
+  const record = ctx.compile.expr({ ctx, scope, narrowings }, node.expression)
   if (record === undefined) return undefined
   if (record.type.kind !== 'record') return reject(ctx, 'S112', node)
   const decl = ctx.types.get(record.type.name)

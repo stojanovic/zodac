@@ -11,6 +11,7 @@ import CheckFixtures.StrongerBrand
 import CheckFixtures.WrongVariantOrder
 import CheckFixtures.WrongVariantEncoder
 import Golden.Decision.Equiv
+import Golden.Ledger.Equiv
 
 /-! Fails the build unless the statement checker gives every fixture exactly the expected verdicts. -/
 
@@ -20,37 +21,37 @@ open Lean Meta
 
 set_option linter.defProp false in
 /-- A Prop-typed `def` with a correct statement: only the "not a theorem" check can reject it. -/
-def NotATheorem.addHundred_correct := CheckFixtures.Literal.addHundred_correct
+def NotATheorem.addHundred__correct := CheckFixtures.Literal.addHundred__correct
 
-/-- A union with boolean tags, whose constructors take the names `true_` and `false_`. -/
+/-- A union with boolean tags, whose constructors take the names `true__` and `false__`. -/
 inductive Toggle.Toggle where
-  | true_ (n : Int)
-  | false_
+  | true__ (n : Int)
+  | false__
 
 open Semantics in
 instance : Encode Toggle.Toggle := ⟨fun
-  | .true_ n => .record [("on", .bool true), ("n", encode n)]
-  | .false_ => .record [("on", .bool false)]⟩
+  | .true__ n => .record [("on", .bool true), ("n", encode n)]
+  | .false__ => .record [("on", .bool false)]⟩
 
 open Semantics in
-@[translation_simp] theorem Toggle.encode_true_ (n : Int) :
-    encode (Toggle.Toggle.true_ n) = .record [("on", .bool true), ("n", encode n)] := rfl
+@[translation_simp] theorem Toggle.encode__true__ (n : Int) :
+    encode (Toggle.Toggle.true__ n) = .record [("on", .bool true), ("n", encode n)] := rfl
 
 open Semantics in
-@[translation_simp] theorem Toggle.encode_false_ : encode Toggle.Toggle.false_ = .record [("on", .bool false)] := rfl
+@[translation_simp] theorem Toggle.encode__false__ : encode Toggle.Toggle.false__ = .record [("on", .bool false)] := rfl
 
 def Toggle.zero (_ : Toggle.Toggle) : Int := 0
 
-def Toggle.zero_ast : Semantics.FunDecl where
+def Toggle.zero__ast : Semantics.FunDecl where
   name := "zero"
   params := ["t"]
   body := .int 0
 
-def Toggle.table_zero : Semantics.Calls := Semantics.extend Semantics.noCalls Toggle.zero_ast
+def Toggle.table__zero : Semantics.Calls := Semantics.extend Semantics.noCalls Toggle.zero__ast
 
 open Semantics in
-theorem Toggle.zero_correct (t : Toggle.Toggle) : Toggle.table_zero "zero" [encode t] = .ok (encode (Toggle.zero t)) := by
-  cases t <;> translation_equiv [Toggle.table_zero, Toggle.zero_ast, Toggle.zero]
+theorem Toggle.zero__correct (t : Toggle.Toggle) : Toggle.table__zero "zero" [encode t] = .ok (encode (Toggle.zero t)) := by
+  cases t <;> translation_equiv [Toggle.table__zero, Toggle.zero__ast, Toggle.zero]
 
 private def proven (name : String) : Verdict := { name, status := "proven", reasons := [] }
 
@@ -122,7 +123,7 @@ private def withTotalsReordered (m : Ast.Module) : Ast.Module :=
 
 #eval show MetaM Unit from do
   expectVerdicts "missing theorem" (← checkModule (← golden) `Golden.Purchase `CheckFixtures.Missing)
-    [proven "decideRequest", rejected "decideMonth" ["missing constant CheckFixtures.Missing.decideMonth_correct"]]
+    [proven "decideRequest", rejected "decideMonth" ["missing constant CheckFixtures.Missing.decideMonth__correct"]]
 
 #eval show MetaM Unit from do
   let ast := withSub (← golden)
@@ -140,11 +141,11 @@ private def withTotalsReordered (m : Ast.Module) : Ast.Module :=
 #eval show MetaM Unit from do
   expectVerdicts "literal" (← checkModule literalAst `CheckFixtures.Literal `CheckFixtures.Literal) [proven "addHundred"]
 
--- Fails if encoders came from the generated `Encode` instances: Lean accepted `keep_correct` only because
+-- Fails if encoders came from the generated `Encode` instances: Lean accepted `keep__correct` only because
 -- the fixture's instance hides the field.
 #eval show MetaM Unit from do
-  unless (← getEnv).find? ``CheckFixtures.WrongEncoder.keep_correct matches some (.thmInfo _) do
-    throwError "wrong encoder: Lean did not accept keep_correct"
+  unless (← getEnv).find? ``CheckFixtures.WrongEncoder.keep__correct matches some (.thmInfo _) do
+    throwError "wrong encoder: Lean did not accept keep__correct"
   expectVerdicts "wrong encoder" (← checkModule keepAst `CheckFixtures.WrongEncoder `CheckFixtures.WrongEncoder)
     [rejected "keep" [differs]]
 
@@ -207,8 +208,8 @@ private def getAst (check : Option (String × Ast.Expr)) : Ast.Module where
 
 -- The control shows the theorem passes against its own predicate, so only the predicate rejects it.
 #eval show MetaM Unit from do
-  unless (← getEnv).find? ``CheckFixtures.StrongerBrand.get_correct matches some (.thmInfo _) do
-    throwError "stronger brand: Lean did not accept get_correct"
+  unless (← getEnv).find? ``CheckFixtures.StrongerBrand.get__correct matches some (.thmInfo _) do
+    throwError "stronger brand: Lean did not accept get__correct"
   expectVerdicts "stronger brand, its own predicate"
     (← checkModule (getAst (positive 100)) `CheckFixtures.StrongerBrand `CheckFixtures.StrongerBrand) [proven "get"]
   expectVerdicts "stronger brand" (← checkModule (getAst (positive 0)) `CheckFixtures.StrongerBrand `CheckFixtures.StrongerBrand)
@@ -246,8 +247,8 @@ private def sizeAst (variants : List (List Ast.Field)) : Ast.Module where
 
 -- Fails if a union's encoder came from the generated `Encode` instance.
 #eval show MetaM Unit from do
-  unless (← getEnv).find? ``CheckFixtures.WrongVariantEncoder.size_correct matches some (.thmInfo _) do
-    throwError "wrong variant encoder: Lean did not accept size_correct"
+  unless (← getEnv).find? ``CheckFixtures.WrongVariantEncoder.size__correct matches some (.thmInfo _) do
+    throwError "wrong variant encoder: Lean did not accept size__correct"
   expectVerdicts "wrong variant encoder"
     (← checkModule (sizeAst [circle, square]) `CheckFixtures.WrongVariantEncoder `CheckFixtures.WrongVariantEncoder)
     [rejected "size" [differs]]
@@ -267,11 +268,71 @@ private def zeroAst (variants : List (List Ast.Field)) : Ast.Module where
     [proven "zero"]
   expectVerdicts "boolean tags reordered"
     (← checkModule (zeroAst [onFalse, onTrue]) `StatementCheck.Tests.Toggle `StatementCheck.Tests.Toggle)
-    [rejected "zero" ["structure StatementCheck.Tests.Toggle.Toggle differs from the AST: constructors true_, false_, expected false_, true_"]]
+    [rejected "zero" ["structure StatementCheck.Tests.Toggle.Toggle differs from the AST: constructors true__, false__, expected false__, true__"]]
 
 #eval show MetaM Unit from do
   let untagged := zeroAst [[{ name := "n", type := .int }], onFalse]
   expectVerdicts "variant without its tag" (← checkModule untagged `StatementCheck.Tests.Toggle `StatementCheck.Tests.Toggle)
     [rejected "zero" ["structure StatementCheck.Tests.Toggle.Toggle differs from the AST: a variant has no literal tag field on"]]
+
+private def ledgerFunctions : List String :=
+  ["purchaseTotal", "combinedPurchases", "kindTotals", "spendByRequester", "largestOtherSpend", "byAmount",
+    "largestRequests", "isSortedByAmount", "spendOfFirst"]
+
+#eval show MetaM Unit from do
+  expectVerdicts "ledger" (← checkModule (← Ast.Module.load "Golden/Ledger.ast.json") `Golden.Ledger `Golden.Ledger)
+    (ledgerFunctions.map proven)
+
+/-- An ordered map declared as the list of pairs `IntMap Bool` unfolds to. -/
+def Pairs.count (m : List (Int × Bool)) : Int := m.length
+
+def Pairs.count__ast : Semantics.FunDecl where
+  name := "count"
+  params := ["m"]
+  body := .length (.var "m")
+
+def Pairs.table__count : Semantics.Calls := Semantics.extend Semantics.noCalls Pairs.count__ast
+
+open Semantics in
+theorem Pairs.count__correct (m : List (Int × Bool)) :
+    Pairs.table__count "count" [encode m] = .ok (encode (Pairs.count m)) := by
+  translation_equiv [Pairs.table__count, Pairs.count__ast, Pairs.count]
+
+private def countAst (value : Ast.Ty) : Ast.Module where
+  version := 4
+  source := "pairs.theorem.ts"
+  types := []
+  functions := [{ name := "count", params := [{ name := "m", type := .orderedMap value }], result := .int, body := .size (.var "m") }]
+
+-- The control shows the theorem passes when the AST's value type is the Lean one, so only that type rejects it.
+#eval show MetaM Unit from do
+  expectVerdicts "orderedMap as its pairs" (← checkModule (countAst .bool) `StatementCheck.Tests.Pairs `StatementCheck.Tests.Pairs)
+    [proven "count"]
+  expectVerdicts "orderedMap with another value type"
+    (← checkModule (countAst .int) `StatementCheck.Tests.Pairs `StatementCheck.Tests.Pairs) [rejected "count" [differs]]
+
+def Entry.key (e : Int × Bool) : Int := e.1
+
+def Entry.key__ast : Semantics.FunDecl where
+  name := "key"
+  params := ["e"]
+  body := .field (.var "e") "key"
+
+def Entry.table__key : Semantics.Calls := Semantics.extend Semantics.noCalls Entry.key__ast
+
+open Semantics in
+theorem Entry.key__correct (e : Int × Bool) : Entry.table__key "key" [encode e] = .ok (encode (Entry.key e)) := by
+  translation_equiv [Entry.table__key, Entry.key__ast, Entry.key]
+
+private def keyAst (value : Ast.Ty) : Ast.Module where
+  version := 4
+  source := "entry.theorem.ts"
+  types := []
+  functions := [{ name := "key", params := [{ name := "e", type := .entry value }], result := .int, body := .field (.var "e") "key" }]
+
+#eval show MetaM Unit from do
+  expectVerdicts "entry" (← checkModule (keyAst .bool) `StatementCheck.Tests.Entry `StatementCheck.Tests.Entry) [proven "key"]
+  expectVerdicts "entry with another value type"
+    (← checkModule (keyAst .int) `StatementCheck.Tests.Entry `StatementCheck.Tests.Entry) [rejected "key" [differs]]
 
 end StatementCheck.Tests

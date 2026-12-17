@@ -1,0 +1,31 @@
+{
+  "note": "Changes to packages/frontend/src/diagnostics.ts (DIAGNOSTICS), docs/diagnostics.md and the lint plugin's copy. Texts are exact. S102, S103 and S109 keep their codes: each now names only what stays rejected. RESERVED_NAMES (S116) gains every @zodac/stdlib export and every name in semantics-names.json; a test checks both lists, and the stdlib-names test checks only that no stdlib name is a Lean keyword.",
+  "reworded": {
+    "S116": {
+      "reason": "Names become Lean identifiers: letters and digits with single underscores between them, never a reserved word, a @zodac/stdlib export or a name the Lean semantics defines, imported or not. Names with __ are kept for generated code.",
+      "rewrite": "Rename it to letters and digits, joined by single underscores, that are not reserved."
+    },
+    "S102": {
+      "reason": "A let is allowed only as an accumulator that a later for...of loop in the same function updates.",
+      "rewrite": "Use const, or update the let only inside a for...of loop that follows it."
+    },
+    "S103": {
+      "reason": "The only loop is for...of over an array or range(start, end), whose body only updates let accumulators: no while, do, C-style for, for...in, loop inside a loop, or break, continue or return inside a loop.",
+      "rewrite": "Write for (const x of xs) or for (const i of range(start, end)) with let accumulators declared before it, and return after the loop."
+    },
+    "S109": {
+      "reason": "The only assignment is to a let accumulator, inside the for...of loop that updates it.",
+      "rewrite": "Assign the let only inside its loop with =, +=, -= or *=, or build a new value with const."
+    },
+    "S112": {
+      "reason": "The subset has bigint and boolean values, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, const, if, ?:, switch, calls to earlier functions, reduce, map, filter, concat, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size and entries from @zodac/stdlib.",
+      "rewrite": "Rewrite it with the constructs listed in the reason."
+    }
+  },
+  "added": {
+    "S127": {
+      "reason": "An array's length and index are number in JavaScript, and xs[i] is undefined past the end.",
+      "rewrite": "Use length(xs) or elementAt(xs, i) from @zodac/stdlib."
+    }
+  }
+}

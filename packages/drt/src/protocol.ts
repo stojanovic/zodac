@@ -9,6 +9,10 @@ export type NodeName = 'node' | 'node22'
 
 const STDERR_TAIL = 4000
 
+// A function whose work grows with an argument (a range over a 2^70 bound) never answers; a hang reports nothing, so
+// the batch is killed and the run fails instead. One process answers a whole batch, so the limit is generous.
+const DEFAULT_TIMEOUT_MS = 300_000
+
 export function requestLine(call: Call): string {
   return JSON.stringify({ function: call.function, args: call.args.map((arg) => toJson(arg)) })
 }
@@ -35,6 +39,7 @@ export type Exchange = {
   readonly args: readonly string[]
   readonly cwd?: string
   readonly calls: readonly Call[]
+  readonly timeoutMs?: number
 }
 
 /** Writes every call as a request line to one process and reads one reply per call. */
@@ -43,6 +48,15 @@ export function exchange(options: Exchange): Promise<readonly Outcome[]> {
     const child = spawn(options.command, options.args, { cwd: options.cwd, stdio: ['pipe', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
+    const limit = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    const timer = setTimeout(() => {
+      const answered = stdout.split('\n').length - 1
+      const pending = options.calls[answered]
+      child.kill('SIGKILL')
+      const at = pending === undefined ? '' : `; the pending call was ${requestLine(pending)}`
+      fail(new Error(`${options.label} timed out after ${limit} ms with ${answered} of ${options.calls.length} calls answered${at}`))
+    }, limit)
+    child.on('close', () => clearTimeout(timer))
     // Decoded as streams, so a UTF-8 character split across two chunks stays whole.
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk))

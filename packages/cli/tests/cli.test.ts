@@ -196,11 +196,11 @@ test('check-statements does not run initialize blocks of the modules it imports'
       'namespace Hooked',
       'open Semantics',
       'def one : Int := 1',
-      'def one_ast : FunDecl where',
+      'def one__ast : FunDecl where',
       '  name := "one"',
       '  params := []',
       '  body := .int 1',
-      'def table_one : Calls := extend noCalls one_ast',
+      'def table__one : Calls := extend noCalls one__ast',
       'end Hooked',
       '',
     ].join('\n'),
@@ -212,14 +212,14 @@ test('check-statements does not run initialize blocks of the modules it imports'
       'import Hook',
       'namespace Hooked',
       'open Semantics',
-      'theorem one_correct : table_one "one" [] = .ok (encode one) := by',
-      '  translation_equiv [table_one, one_ast, one]',
+      'theorem one__correct : table__one "one" [] = .ok (encode one) := by',
+      '  translation_equiv [table__one, one__ast, one]',
       'end Hooked',
       '',
     ].join('\n'),
   )
   const ast = {
-    version: 3,
+    version: 4,
     source: 'hooked.theorem.ts',
     types: [],
     functions: [{ name: 'one', params: [], result: { kind: 'int' }, body: { kind: 'int', value: '1' } }],
@@ -233,7 +233,7 @@ test('check-statements does not run initialize blocks of the modules it imports'
   }
   const check = spawnSync(join(root, 'lean/.lake/build/bin/check-statements'), [join(dir, 'Hooked.ast.json'), 'Hooked'], { cwd: dir, encoding: 'utf8', env })
   expect(check.stderr).not.toContain('initializer ran')
-  expect(check.stdout).toContain('"status":"proven"')
+  expect(check.stdout, check.stderr).toContain('"status":"proven"')
   expect(check.status).toBe(0)
 })
 

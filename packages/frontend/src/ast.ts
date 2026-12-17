@@ -9,6 +9,8 @@ export type AstType =
   | { readonly kind: 'result'; readonly value: AstType; readonly error: AstType }
   | { readonly kind: 'library'; readonly name: 'NonZero' | 'DivisionByZero' }
   | { readonly kind: 'literal'; readonly value: string | boolean }
+  | { readonly kind: 'orderedMap'; readonly value: AstType }
+  | { readonly kind: 'entry'; readonly value: AstType }
 
 export type AstField = { readonly name: string; readonly type: AstType }
 
@@ -37,7 +39,7 @@ export type AstFunction = {
 }
 
 export type AstModule = {
-  readonly version: 3
+  readonly version: 4
   readonly source: string
   readonly types: readonly AstTypeDecl[]
   readonly functions: readonly AstFunction[]
@@ -89,3 +91,18 @@ export type AstExpr =
   | { readonly kind: 'err'; readonly error: AstExpr }
   | { readonly kind: 'divide'; readonly op: 'div' | 'mod'; readonly left: AstExpr; readonly right: AstExpr }
   | { readonly kind: 'matchResult'; readonly on: string; readonly ok: AstExpr; readonly err: AstExpr }
+  | { readonly kind: 'map'; readonly array: AstExpr; readonly item: string; readonly body: AstExpr }
+  | { readonly kind: 'filter'; readonly array: AstExpr; readonly item: string; readonly body: AstExpr }
+  | { readonly kind: 'concat'; readonly left: AstExpr; readonly right: AstExpr }
+  | { readonly kind: 'length'; readonly array: AstExpr }
+  | { readonly kind: 'elementAt'; readonly array: AstExpr; readonly index: AstExpr }
+  | { readonly kind: 'slice'; readonly array: AstExpr; readonly start: AstExpr; readonly end: AstExpr }
+  | { readonly kind: 'range'; readonly start: AstExpr; readonly end: AstExpr }
+  | { readonly kind: 'sortBy'; readonly array: AstExpr; readonly item: string; readonly key: AstExpr }
+  | { readonly kind: 'equals'; readonly type: AstType; readonly left: AstExpr; readonly right: AstExpr }
+  | { readonly kind: 'emptyMap'; readonly value: AstType }
+  | { readonly kind: 'get'; readonly map: AstExpr; readonly key: AstExpr }
+  | { readonly kind: 'set'; readonly map: AstExpr; readonly key: AstExpr; readonly value: AstExpr }
+  | { readonly kind: 'remove'; readonly map: AstExpr; readonly key: AstExpr }
+  | { readonly kind: 'size'; readonly map: AstExpr }
+  | { readonly kind: 'entries'; readonly map: AstExpr }

@@ -173,22 +173,22 @@ test('one object type with a string-literal field is a union of one variant tagg
 })
 
 test('true and false literal types are boolean tag values', () => {
-  const source = lines('export type Outcome = { readonly ok: true; readonly v: bigint } | { readonly ok: false; readonly e: bigint }')
+  const source = lines('export type Outcome = { readonly done: true; readonly v: bigint } | { readonly done: false; readonly e: bigint }')
   expect(typesOf(source)).toStrictEqual([
     {
       kind: 'union',
       name: 'Outcome',
-      tag: 'ok',
+      tag: 'done',
       variants: [
         {
           fields: [
-            { name: 'ok', type: { kind: 'literal', value: true } },
+            { name: 'done', type: { kind: 'literal', value: true } },
             { name: 'v', type: int },
           ],
         },
         {
           fields: [
-            { name: 'ok', type: { kind: 'literal', value: false } },
+            { name: 'done', type: { kind: 'literal', value: false } },
             { name: 'e', type: int },
           ],
         },
@@ -255,10 +255,42 @@ test('Result<T, E>, NonZero and DivisionByZero from the standard library are res
   expect(JSON.stringify(outcome)).toBe(JSON.stringify(expected))
 })
 
+test('OrderedMap<V> and Entry<V> from the standard library are orderedMap and entry types', () => {
+  const source = lines(
+    "import type { Entry, OrderedMap } from '@zodac/stdlib'",
+    'export type Book = {',
+    '  readonly totals: OrderedMap<bigint>',
+    '  readonly first: Entry<bigint>',
+    '  readonly nested: OrderedMap<readonly bigint[]>',
+    '}',
+  )
+  const expected = [
+    {
+      kind: 'record',
+      name: 'Book',
+      fields: [
+        { name: 'totals', type: { kind: 'orderedMap', value: int } },
+        { name: 'first', type: { kind: 'entry', value: int } },
+        { name: 'nested', type: { kind: 'orderedMap', value: { kind: 'array', element: int } } },
+      ],
+    },
+  ]
+  const types = typesOf(source)
+  expect(types).toStrictEqual(expected)
+  expect(JSON.stringify(types)).toBe(JSON.stringify(expected))
+})
+
+test.each(['OrderedMap<bigint | null>', 'Entry<bigint | null>', 'OrderedMap<null | boolean>'])('a %s, whose value is nullable, is S112', (type) => {
+  const source = lines("import type { Entry, OrderedMap } from '@zodac/stdlib'", 'export type Book = {', `  readonly m: ${type}`, '}')
+  expect(found(compileSource(source))).toStrictEqual(['S112:3'])
+})
+
 test('named imports from @zodac/stdlib are accepted, type-only or not', () => {
   const source = lines(
     "import { type Brand, type Checked, type Result, ok, err, type NonZero, nonZero, divide, remainder } from '@zodac/stdlib'",
     "import type { DivisionByZero } from '@zodac/stdlib'",
+    "import { type Entry, type OrderedMap, length, elementAt, slice, range, sortBy, equals } from '@zodac/stdlib'",
+    "import { emptyMap, get, set, remove, size, entries } from '@zodac/stdlib'",
     'export function f(a: bigint): bigint {',
     '  return a',
     '}',

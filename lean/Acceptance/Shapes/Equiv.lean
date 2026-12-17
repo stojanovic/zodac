@@ -5,24 +5,24 @@ namespace Acceptance.Shapes
 
 open Semantics
 
-theorem litCmp_correct (a : Int) :
-    table_litCmp "litCmp" [encode a] = .ok (encode (litCmp a)) := by
-  translation_equiv [table_litCmp, litCmp_ast, litCmp]
+theorem litCmp__correct (a : Int) :
+    table__litCmp "litCmp" [encode a] = .ok (encode (litCmp a)) := by
+  translation_equiv [table__litCmp, litCmp__ast, litCmp]
 
-theorem foldCmp_correct (xs : List Int) :
-    table_foldCmp "foldCmp" [encode xs] = .ok (encode (foldCmp xs)) := by
-  translation_equiv [table_foldCmp, foldCmp_ast, foldCmp]
+theorem foldCmp__correct (xs : List Int) :
+    table__foldCmp "foldCmp" [encode xs] = .ok (encode (foldCmp xs)) := by
+  translation_equiv [table__foldCmp, foldCmp__ast, foldCmp]
 
-theorem recvIte_correct (c : Int) :
-    table_recvIte "recvIte" [encode c] = .ok (encode (recvIte c)) := by
-  translation_equiv [table_recvIte, recvIte_ast, recvIte]
+theorem recvIte__correct (c : Int) :
+    table__recvIte "recvIte" [encode c] = .ok (encode (recvIte c)) := by
+  translation_equiv [table__recvIte, recvIte__ast, recvIte]
 
-theorem recvLet_correct (c : Int) :
-    table_recvLet "recvLet" [encode c] = .ok (encode (recvLet c)) := by
-  translation_equiv [table_recvLet, recvLet_ast, recvLet]
+theorem recvLet__correct (c : Int) :
+    table__recvLet "recvLet" [encode c] = .ok (encode (recvLet c)) := by
+  translation_equiv [table__recvLet, recvLet__ast, recvLet]
 
-theorem recvFold_correct (xs : List Int) :
-    table_recvFold "recvFold" [encode xs] = .ok (encode (recvFold xs)) := by
-  translation_equiv [table_recvFold, recvFold_ast, recvFold]
+theorem recvFold__correct (xs : List Int) :
+    table__recvFold "recvFold" [encode xs] = .ok (encode (recvFold xs)) := by
+  translation_equiv [table__recvFold, recvFold__ast, recvFold]
 
 end Acceptance.Shapes

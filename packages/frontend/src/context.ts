@@ -1,13 +1,20 @@
 import type { AstType, AstTypeDecl } from './ast.ts'
 import { type Checked, ts } from './checker.ts'
 import { type Diagnostic, type DiagnosticCode, diagnostic, RESERVED_NAMES } from './diagnostics.ts'
-import { okOf, type Type, type Typed, variantOf } from './typed.ts'
+import type { Type, Typed } from './typed.ts'
 
 // The result is undefined when any part of the signature failed. Each parameter type that compiled is kept anyway,
 // so a literal argument still gets the type TypeScript gives it instead of a second report.
 type Signature = { readonly params: readonly (AstType | undefined)[]; readonly result: AstType | undefined }
 
-export type Site = { readonly ctx: Context; readonly scope: Scope; readonly expected?: Type }
+// What a test proved about a variable: the variant a union holds, or which half of a result.
+export type Narrowing = { readonly variant: string | boolean } | { readonly ok: boolean }
+
+type Narrowings = ReadonlyMap<string, Narrowing>
+
+export type Site = { readonly ctx: Context; readonly scope: Scope; readonly narrowings: Narrowings; readonly expected?: Type }
+
+export type Receiver<T extends AstType = AstType> = { readonly name: string; readonly type: T; readonly narrowing: Narrowing | undefined }
 
 type Compilers = {
   readonly expr: (site: Site, node: ts.Expression) => Typed | undefined
@@ -31,7 +38,24 @@ type Scope = ReadonlyMap<string, AstType | undefined>
 
 export const EMPTY_SCOPE: Scope = new Map()
 
-const NAME = /^[A-Za-z][A-Za-z0-9]*$/
+export const EMPTY_NARROWINGS: Narrowings = new Map()
+
+const NAME = /^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$/
+
+// The variable of `x.f`, whose fields may depend on a test. `(x).f` and `x?.f` have none, so they read a plain record field.
+export function receiverOf(site: Site, node: ts.PropertyAccessExpression): Receiver | undefined {
+  if (node.questionDotToken !== undefined || !ts.isIdentifier(node.expression)) return undefined
+  const name = node.expression.text
+  const type = site.scope.get(name)
+  return type === undefined ? undefined : { name, type, narrowing: site.narrowings.get(name) }
+}
+
+// A name is bound again only after its S116; the new value was never tested, so it starts without a narrowing.
+export function bind(site: Site, name: string, type: AstType | undefined): Site {
+  const narrowings = new Map(site.narrowings)
+  narrowings.delete(name)
+  return { ...site, scope: new Map(site.scope).set(name, type), narrowings }
+}
 
 export function reject(ctx: Context, code: DiagnosticCode, node: ts.Node): undefined {
   const sourceFile = ctx.checked.sourceFile
@@ -45,19 +69,23 @@ export function isName(text: string): boolean {
 }
 
 export function declareName(ctx: Context, scope: Scope, name: ts.Identifier): boolean {
+  return declareLocal({ ctx, scope, narrowings: EMPTY_NARROWINGS }, name)
+}
+
+export function declareLocal(site: Site, name: ts.Identifier): boolean {
   const text = name.text
-  if (isName(text) && !ctx.globals.has(text) && !scope.has(text) && !boundFields(ctx, scope).has(text)) return true
-  reject(ctx, 'S116', name)
+  if (isName(text) && !site.ctx.globals.has(text) && !site.scope.has(text) && !boundFields(site).has(text)) return true
+  reject(site.ctx, 'S116', name)
   return false
 }
 
 // The Lean pattern for a narrowed variable binds its fields by their own names, so a local of the same name would capture them.
-function boundFields(ctx: Context, scope: Scope): ReadonlySet<string> {
+function boundFields({ ctx, scope, narrowings }: Site): ReadonlySet<string> {
   const names = new Set<string>()
-  for (const type of scope.values()) {
-    const ok = type?.kind === 'result' ? okOf(type) : undefined
-    if (ok !== undefined) names.add(ok ? 'value' : 'error')
-    const variant = type?.kind === 'union' ? variantOf(type) : undefined
+  for (const [name, narrowing] of narrowings) {
+    if ('ok' in narrowing) names.add(narrowing.ok ? 'value' : 'error')
+    const variant = 'variant' in narrowing ? narrowing.variant : undefined
+    const type = scope.get(name)
     const decl = type?.kind === 'union' ? ctx.types.get(type.name) : undefined
     if (variant === undefined || decl?.kind !== 'union') continue
     const tagged = decl.variants.find((candidate) =>

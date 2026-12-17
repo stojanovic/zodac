@@ -36,6 +36,13 @@ def throwAll (errors : List String) : IO Unit :=
   throwAll (mismatch "Golden/Decision.lean" defs (renderDefs m "Golden.Decision") ++
     mismatch "Golden/Decision/Equiv.lean" equiv (renderEquiv m "Golden.Decision"))
 
+#eval show IO Unit from do
+  let m ← Ast.Module.load "Golden/Ledger.ast.json"
+  let defs ← IO.FS.readFile "Golden/Ledger.lean"
+  let equiv ← IO.FS.readFile "Golden/Ledger/Equiv.lean"
+  throwAll (mismatch "Golden/Ledger.lean" defs (renderDefs m "Golden.Ledger") ++
+    mismatch "Golden/Ledger/Equiv.lean" equiv (renderEquiv m "Golden.Ledger"))
+
 def v (x : String) : Expr := .var x
 
 def ints (names : List String) : List Ast.Param := names.map (⟨·, .int⟩)
@@ -82,16 +89,16 @@ def h : Ast.Function := intFn "h" ["a"] (.bin .mul (v "a") (.int 2))
   missing (renderDefs m "T") [
     "  (g a a) + (h (g a 1))",
     "  body := .bin .add (.call \"g\" [.var \"a\", .var \"a\"]) (.call \"h\" [.call \"g\" [.var \"a\", .int 1]])",
-    "def table_g : Calls := extend noCalls g_ast",
-    "def table_h : Calls := extend table_g h_ast",
-    "def table_f : Calls := extend table_h f_ast"] ++
+    "def table__g : Calls := extend noCalls g__ast",
+    "def table__h : Calls := extend table__g h__ast",
+    "def table__f : Calls := extend table__h f__ast"] ++
   missing (renderEquiv m "T") [
-    "  translation_equiv [table_g, g_ast, g]",
+    "  translation_equiv [table__g, g__ast, g]",
     -- f's call to g passes h's call table, so the proof needs h's skip lemma, emitted after h's theorem.
-    "  translation_equiv [table_f, f_ast, f, g_correct, h_correct, table_h_skip]",
-    "theorem table_h_skip (fn : String) (args : List Value) (other : (fn == \"h\") = false) :",
-    "    table_h fn args = table_g fn args := by",
-    "  simp [table_h, extend, h_ast, other]"]
+    "  translation_equiv [table__f, f__ast, f, g__correct, h__correct, table__h__skip]",
+    "theorem table__h__skip (fn : String) (args : List Value) (other : (fn == \"h\") = false) :",
+    "    table__h fn args = table__g fn args := by",
+    "  simp [table__h, extend, h__ast, other]"]
 
 -- A function whose callees are all adjacent gets no skip lemma, which keeps the golden files unchanged.
 #eval throwAll <|
@@ -112,9 +119,9 @@ def h : Ast.Function := intFn "h" ["a"] (.bin .mul (v "a") (.int 2))
   let m := moduleOf [] [intFn "f" [] (.int 7)]
   missing (renderDefs m "T") ["@[translation_def] def f : Int :=", "  7", "  params := []"] ++
   missing (renderEquiv m "T") [
-    "theorem f_correct :",
-    "    table_f \"f\" [] = .ok (encode f) := by",
-    "  translation_equiv [table_f, f_ast, f]"]
+    "theorem f__correct :",
+    "    table__f \"f\" [] = .ok (encode f) := by",
+    "  translation_equiv [table__f, f__ast, f]"]
 
 -- An array of arrays parenthesizes its element type, at any depth.
 #eval throwAll <|
@@ -128,10 +135,10 @@ def h : Ast.Function := intFn "h" ["a"] (.bin .mul (v "a") (.int 2))
   let m := moduleOf [grid] [f, c]
   missing (renderDefs m "T") [
     "  rows : List (List Int)",
-    "@[translation_simp ←] theorem Grid.encode_mk (rows : List (List Int)) :",
+    "@[translation_simp ←] theorem Grid.encode__mk (rows : List (List Int)) :",
     "@[translation_def] def f (g : Grid) (xs : List Int) : List (List Int) :=",
     "@[translation_def] def c (t : List (List (List Int))) : Int :="] ++
-  missing (renderEquiv m "T") ["theorem f_correct (g : Grid) (xs : List Int) :"]
+  missing (renderEquiv m "T") ["theorem f__correct (g : Grid) (xs : List Int) :"]
 
 -- Inline `let`, folds with compound operands, and statement-position nesting.
 #eval throwAll <|
@@ -220,8 +227,8 @@ private def rOf (e : Expr) : Expr := .record "R" [("x", e)]
   missing defs [
     "@[translation_def] def g (a : Int) (b : Int) : Int :=",
     "@[translation_def] def h (a : Int) : Int :=",
-    "def g_ast : FunDecl where",
-    "def table_g : Calls := extend noCalls g_ast",
+    "def g__ast : FunDecl where",
+    "def table__g : Calls := extend noCalls g__ast",
     "instance : Encode R := ⟨fun r => .record [(\"x\", encode r.x)]⟩"] ++
   (if (lines.filter (·.startsWith "@[translation_def]")).length == 2 && untagged.isEmpty then []
     else [s!"attribute misplaced in:\n{defs}"])
@@ -272,9 +279,9 @@ private def nullableInt : Ast.Ty := .nullable .int
       "(c : Except DivisionByZero (List Int)) (d : Bool) (e : NonZero) : Option (Except Bool Int) :=",
     "  none",
     "  body := .null"] ++
-  missing (renderEquiv m "T") ["  cases b <;> cases c <;> translation_equiv [table_f, f_ast, f]"]
+  missing (renderEquiv m "T") ["  cases b <;> cases c <;> translation_equiv [table__f, f__ast, f]"]
 
--- A boolean tag renders `true_` / `false_`; a variant with no other field has no binders and no parentheses.
+-- A boolean tag renders `true__` / `false__`; a variant with no other field has no binders and no parentheses.
 -- A match arm reads the narrowed field through its binder, and the AST term is the erased `if` chain.
 #eval throwAll <|
   let levelOf : Ast.Function := {
@@ -287,28 +294,28 @@ private def nullableInt : Ast.Ty := .nullable .int
   let m := moduleOf [flag] [levelOf, mk]
   missing (renderDefs m "T") [
     "inductive Flag where",
-    "  | true_ (level : Int)",
-    "  | false_",
+    "  | true__ (level : Int)",
+    "  | false__",
     "instance : Encode Flag := ⟨fun",
-    "  | .true_ level => .record [(\"on\", .bool true), (\"level\", encode level)]",
-    "  | .false_ => .record [(\"on\", .bool false)]⟩",
-    "@[translation_simp] theorem Flag.encode_true_ (level : Int) :",
-    "    encode (Flag.true_ level) = .record [(\"on\", .bool true), (\"level\", encode level)] := rfl",
-    "@[translation_simp] theorem Flag.encode_false_ :",
-    "    encode Flag.false_ = .record [(\"on\", .bool false)] := rfl",
+    "  | .true__ level => .record [(\"on\", .bool true), (\"level\", encode level)]",
+    "  | .false__ => .record [(\"on\", .bool false)]⟩",
+    "@[translation_simp] theorem Flag.encode__true__ (level : Int) :",
+    "    encode (Flag.true__ level) = .record [(\"on\", .bool true), (\"level\", encode level)] := rfl",
+    "@[translation_simp] theorem Flag.encode__false__ :",
+    "    encode Flag.false__ = .record [(\"on\", .bool false)] := rfl",
     "  match f with",
-    "  | .true_ level => level",
-    "  | .false_ => 0",
+    "  | .true__ level => level",
+    "  | .false__ => 0",
     "  body := .ite (.bin .eq (.field (.var \"f\") \"on\") (.bool true)) (.field (.var \"f\") \"level\") (.int 0)",
     "  if a > 0 then",
-    "    .true_ a",
+    "    .true__ a",
     "  else",
-    "    .false_",
+    "    .false__",
     "  body := .ite (.bin .gt (.var \"a\") (.int 0)) (.record [(\"on\", .bool true), (\"level\", .var \"a\")]) " ++
       "(.record [(\"on\", .bool false)])"] ++
   missing (renderEquiv m "T") [
-    "  cases f <;> translation_equiv [table_levelOf, levelOf_ast, levelOf]",
-    "  translation_equiv [table_mk, mk_ast, mk]"]
+    "  cases f <;> translation_equiv [table__levelOf, levelOf__ast, levelOf]",
+    "  translation_equiv [table__mk, mk__ast, mk]"]
 
 -- A match arm binds a field by its own name, `on_f` when that name is already in scope, and `_` when the arm does
 -- not read it. Arms follow the union's order, the default fills a variant without an arm, and a `let` body starts
@@ -324,7 +331,7 @@ private def nullableInt : Ast.Ty := .nullable .int
   let defs := renderDefs m "T"
   missing defs [
     "  match s with",
-    "  | .circle s_r => s_r + r",
+    "  | .circle s__r => s__r + r",
     "  | .square side =>",
     "    let y : Int := side",
     "    y * y",
@@ -372,8 +379,8 @@ private def nullableInt : Ast.Ty := .nullable .int
     "    some ⟨n, h⟩",
     "  else",
     "    none",
-    "  if h_ : h > 0 then",
-    "    some ⟨h, h_⟩",
+    "  if h__ : h > 0 then",
+    "    some ⟨h, h__⟩",
     "  let d : Option NonZero := (if h : a ≠ 0 then some ⟨a, h⟩ else none)",
     "  let q : Except DivisionByZero Int := (if b = 0 then .error .divisionByZero else .ok (a.tdiv b))",
     "  let i : Ref := b",
@@ -430,14 +437,14 @@ private def box : Ast.TypeDecl := .record "Box" [⟨"o", nullableInt⟩]
     "  body := .bin .add (.ite (.bin .eq (.var \"x\") (.null)) (.bin .add (.var \"a\") (.int 1)) (.var \"x\")) " ++
       "(.ite (.bin .eq (.call \"o\" [.var \"a\"]) (.null)) (.int 0) (.call \"o\" [.var \"a\"]))",
     "  match r with",
-    "  | .ok r_value => r_value + value",
+    "  | .ok r__value => r__value + value",
     "  | .error _ => 0",
     "  body := .ite (.field (.var \"r\") \"ok\") (.bin .add (.field (.var \"r\") \"value\") (.var \"value\")) (.int 0)",
     "  .ok (some a)",
     "  body := .record [(\"ok\", .bool true), (\"value\", .var \"a\")]",
     "  .error true",
     "  let z : Int := (match x with | none => 0 | some x => x)"] ++
-  missing (renderEquiv m "T") ["  cases r <;> translation_equiv [table_mr, mr_ast, mr]"]
+  missing (renderEquiv m "T") ["  cases r <;> translation_equiv [table__mr, mr__ast, mr]"]
 
 -- Booleans: `&&`, `||` and `!` with their operands wrapped as for `bin`, except a `!` operand of `&&` or `||`.
 -- An arithmetic chain leans left, so a left operand at the same precedence needs no parentheses.
@@ -458,7 +465,7 @@ private def box : Ast.TypeDecl := .record "Box" [⟨"o", nullableInt⟩]
 #eval throwAll <|
   let fold := .foldl (v "xs") (.record "Flag" [("on", .bool true), ("level", .int 0)]) "acc" "x" (.record "Flag" [("on", .bool false)])
   let m := moduleOf [flag] [{ name := "fl", params := [⟨"xs", .array .int⟩], result := .union "Flag", body := fold }]
-  missing (renderDefs m "T") ["  xs.foldl (fun acc x => Flag.false_) (Flag.true_ 0)"]
+  missing (renderDefs m "T") ["  xs.foldl (fun acc x => Flag.false__) (Flag.true__ 0)"]
 
 -- An AST that no well-typed module produces renders text that cannot parse, so the generated module fails to build
 -- rather than state something else.
@@ -471,8 +478,164 @@ private def box : Ast.TypeDecl := .record "Box" [⟨"o", nullableInt⟩]
     ("union literal with a key its variant lacks", moduleOf [flag]
       [{ name := "f", params := [], result := .union "Flag", body := .record "Flag" [("on", .bool false), ("level", .int 1)] }]),
     ("match on an undeclared union", moduleOf [] [intFn "f" ["a"] (.match_ "a" "Nope" "kind" [] (some (.int 0)))]),
-    ("union tag that is not a literal", moduleOf [.union "U" "kind" [[⟨"kind", .int⟩]]] [])]
+    ("union tag that is not a literal", moduleOf [.union "U" "kind" [[⟨"kind", .int⟩]]] []),
+    ("entry field other than key or value",
+      moduleOf [] [{ name := "f", params := [⟨"e", .entry .int⟩], result := .int, body := .field (v "e") "other" }])]
   cases.filterMap fun (label, m) =>
     if (renderDefs m "T").contains unrenderable then none else some s!"{label}: rendered without {repr unrenderable}"
+
+-- An ordered map is `IntMap v` and an entry `Int × v`; each is parenthesized inside another type, and parenthesizes
+-- a compound value type.
+#eval throwAll <|
+  let f : Ast.Function := {
+    name := "f"
+    params := [⟨"m", .orderedMap .int⟩, ⟨"es", .array (.entry .int)⟩, ⟨"o", .nullable (.orderedMap .int)⟩,
+      ⟨"n", .orderedMap (.array .int)⟩]
+    result := .entry (.array .int)
+    body := .null }
+  missing (renderDefs (moduleOf [] [f]) "T") [
+    "@[translation_def] def f (m : IntMap Int) (es : List (Int × Int)) (o : Option (IntMap Int)) " ++
+      "(n : IntMap (List Int)) : Int × (List Int) :="]
+
+private def ints2 : List Ast.Param := [⟨"xs", .array .int⟩, ⟨"ys", .array .int⟩]
+
+-- List forms: a method's receiver is wrapped as a fold's array, a function's arguments as call arguments, `length`
+-- carries its own parentheses, and `map`'s body is ascribed when it is not anchored. A `sortBy` key and an index read
+-- a checked value's number. `equals` is `Decidable.decide (l = r)`: its left side is ascribed when neither side is anchored, and
+-- a side of type `T` meets a `T | null` comparison as `some`.
+#eval throwAll <|
+  let ints1 : Ast.Ty := .array .int
+  let g : Ast.Function := { name := "g", params := [⟨"xs", ints1⟩], result := ints1, body := v "xs" }
+  let lists := .concat (.concat (v "xs") (v "ys"))
+    (.map (.filter (v "xs") "x" (.bin .gt (v "x") (.int 0))) "x" (.bin .add (v "x") (.int 1)))
+  let m := moduleOf [pos] [g,
+    { name := "lists", params := ints2, result := ints1, body := lists },
+    { name := "ones", params := ints2, result := ints1, body := .map (v "xs") "x" (.int 1) },
+    { name := "picks", params := ints2 ++ ints ["i"], result := ints1
+      body := .slice (v "xs") (.bin .add (v "i") (.int 1)) (.length (.call "g" [v "xs"])) },
+    { name := "at", params := ints ["i"], result := nullableInt
+      body := .elementAt (.range (.int (-1)) (v "i")) (.bin .sub (v "i") (.int 1)) },
+    { name := "sorted", params := [⟨"ps", .array (.brand "Pos")⟩], result := .array (.brand "Pos")
+      body := .sortBy (v "ps") "p" (v "p") },
+    { name := "same", params := ints2, result := .bool
+      body := .equals ints1 (.array .scalar) (.call "g" [v "xs"]) (v "ys") },
+    { name := "lit", params := [], result := .bool, body := .equals .int .scalar (.int 1) (.bin .add (.int 1) (.int 1)) },
+    { name := "opt", params := [⟨"a", .int⟩, ⟨"o", nullableInt⟩], result := .bool
+      body := .equals nullableInt (.nullable .scalar) (v "a") (v "o") },
+    { name := "flip", params := [⟨"p", .bool⟩, ⟨"q", .bool⟩], result := .bool
+      body := .equals .bool .scalar (.not (v "p")) (.and (v "p") (v "q")) }]
+  missing (renderDefs m "T") [
+    "  (xs ++ ys) ++ ((xs.filter (fun x => x > 0)).map (fun x => x + 1))",
+    "  body := .concat (.concat (.var \"xs\") (.var \"ys\")) (.map (.filter (.var \"xs\") \"x\" " ++
+      "(.bin .gt (.var \"x\") (.int 0))) \"x\" (.bin .add (.var \"x\") (.int 1)))",
+    "  xs.map (fun x => (1 : Int))",
+    "  slice xs (i + 1) ((g xs).length : Int)",
+    "  body := .slice (.var \"xs\") (.bin .add (.var \"i\") (.int 1)) (.length (.call \"g\" [.var \"xs\"]))",
+    "  elementAt (range (-1) i) (i - 1)",
+    "  body := .elementAt (.range (.int (-1)) (.var \"i\")) (.bin .sub (.var \"i\") (.int 1))",
+    "  sortBy ps (fun p => p.val)",
+    "  body := .sortBy (.var \"ps\") \"p\" (.var \"p\")",
+    "  Decidable.decide (g xs = ys)",
+    "  body := .equals (.array .scalar) (.call \"g\" [.var \"xs\"]) (.var \"ys\")",
+    "  Decidable.decide ((1 : Int) = (1 + 1))",
+    "  Decidable.decide (some a = o)",
+    "  Decidable.decide ((!p) = (p && q))",
+    "  body := .equals (.nullable .scalar) (.var \"a\") (.var \"o\")"] ++
+  missing (renderEquiv m "T") [
+    "  translation_equiv [table__picks, picks__ast, picks, g__correct, table__lists__skip, table__ones__skip]",
+    "  translation_equiv [table__same, same__ast, same, g__correct, table__lists__skip, table__ones__skip, " ++
+      "table__picks__skip, table__at__skip, table__sorted__skip]"]
+
+-- Map forms: `emptyMap` is ascribed where Lean has no expected type, `get`, `set` and `remove` take call arguments,
+-- `size` reads the map's length, `entries` is the map itself, and an entry's `key` and `value` are `.1` and `.2`. A
+-- function with `emptyMap` names its value type for the proof, once per type, last.
+#eval throwAll <|
+  let tally := .foldl (v "xs") (.emptyMap .int) "acc" "x"
+    (.mapSet (v "acc") (v "x") (.bin .add (.coalesce (.mapGet (v "acc") (v "x")) (.int 0)) (.int 1)))
+  let biggest := .foldl (.entries (.mapRemove (v "m") (v "k"))) (.int 0) "best" "e"
+    (.ite (.bin .gt (.field (v "e") "value") (v "best")) (.field (v "e") "key") (v "best"))
+  let two := .let_ "a" (.orderedMap .int) (.emptyMap .int)
+    (.let_ "b" (.orderedMap .bool) (.emptyMap .bool) (.let_ "c" (.orderedMap .int) (.emptyMap .int) (.int 0)))
+  let m := moduleOf [] [
+    { name := "tally", params := [⟨"xs", .array .int⟩], result := .orderedMap .int, body := tally },
+    { name := "biggest", params := [⟨"m", .orderedMap .int⟩, ⟨"k", .int⟩], result := .int, body := biggest },
+    { name := "empty", params := [⟨"m", .orderedMap .int⟩], result := .bool,
+      body := .bin .eq (.size (.mapSet (v "m") (.int 1) (.int 2))) (.int 0) },
+    intFn "two" [] two]
+  missing (renderDefs m "T") [
+    "  xs.foldl (fun acc x => IntMap.set acc x (((IntMap.get acc x).getD 0) + 1)) (IntMap.empty : IntMap Int)",
+    "  body := .foldl (.var \"xs\") (.emptyMap) \"acc\" \"x\" (.mapSet (.var \"acc\") (.var \"x\") (.bin .add " ++
+      "(.ite (.bin .eq (.mapGet (.var \"acc\") (.var \"x\")) (.null)) (.int 0) (.mapGet (.var \"acc\") (.var \"x\"))) (.int 1)))",
+    "  (IntMap.remove m k).foldl (fun best e => (if e.2 > best then e.1 else best)) (0 : Int)",
+    "  body := .foldl (.mapRemove (.var \"m\") (.var \"k\")) (.int 0) \"best\" \"e\" (.ite (.bin .gt " ++
+      "(.field (.var \"e\") \"value\") (.var \"best\")) (.field (.var \"e\") \"key\") (.var \"best\"))",
+    "  ((IntMap.set m 1 2).length : Int) = 0",
+    "  body := .bin .eq (.length (.mapSet (.var \"m\") (.int 1) (.int 2))) (.int 0)",
+    "  let a : IntMap Int := IntMap.empty"] ++
+  missing (renderEquiv m "T") [
+    "  translation_equiv [table__tally, tally__ast, tally, Semantics.encode_emptyMap (V := Int)]",
+    "  translation_equiv [table__biggest, biggest__ast, biggest]",
+    "  translation_equiv [table__two, two__ast, two, Semantics.encode_emptyMap (V := Int), " ++
+      "Semantics.encode_emptyMap (V := Bool)]"]
+
+private def item : Ast.TypeDecl := .record "Item" [⟨"flag", .union "Flag"⟩, ⟨"n", .int⟩]
+
+-- A record or union held as `T | null` anywhere gets `EncodeNotNull`, and one an `equals` type reaches gets
+-- `EqualsEncode` last in its block. A union's instances name each constructor's lemma. A loop record's `encode__mk`
+-- carries no attribute and its function's proof rewrites with it; a name that only looks like a loop record keeps it.
+#eval throwAll <|
+  let opt : Ast.TypeDecl := .record "Opt" [⟨"o", .nullable (.record "Item")⟩]
+  let loop : Ast.TypeDecl := .record "loopy__loop1" [⟨"a__loop1", .int⟩]
+  let notLoops : List Ast.TypeDecl :=
+    [.record "other__loop1" [⟨"a", .int⟩], .record "loopy__loopx" [⟨"a", .int⟩], .record "loopy__loop" [⟨"a", .int⟩]]
+  let items : Ast.Ty := .array (.record "Item")
+  let eqShape := match Ast.shapeOf [flag, item] items with
+    | .ok s => s
+    | .error _ => .scalar
+  let loopy := .let_ "s" (.record "loopy__loop1")
+    (.foldl (v "xs") (.record "loopy__loop1" [("a__loop1", .int 0)]) "s" "x"
+      (.record "loopy__loop1" [("a__loop1", .bin .add (.field (v "s") "a__loop1") (v "x"))]))
+    (.field (v "s") "a__loop1")
+  let m := moduleOf ([flag, item, opt, loop] ++ notLoops) [
+    { name := "eq", params := [⟨"a", items⟩, ⟨"b", items⟩], result := .bool, body := .equals items eqShape (v "a") (v "b") },
+    { name := "held", params := [], result := .int, body := .let_ "f" (.nullable (.union "Flag")) .null (.int 0) },
+    { name := "loopy", params := [⟨"xs", .array .int⟩], result := .int, body := loopy }]
+  let defs := renderDefs m "T"
+  let flagShape := ".union \"on\" [(.bool true, [(\"level\", .scalar)]), (.bool false, [])]"
+  missing defs [
+    "instance : EncodeNotNull Flag := ⟨fun r => by cases r <;> simp [Flag.encode__true__, Flag.encode__false__]⟩",
+    s!"instance : EqualsEncode Flag ({flagShape}) :=",
+    "  ⟨fun a b => by cases a <;> cases b <;> simp [equals_simp, Flag.encode__true__, Flag.encode__false__]⟩",
+    s!"instance : EqualsEncode Item (.record [(\"flag\", {flagShape}), (\"n\", .scalar)]) :=",
+    "  ⟨fun a b => by cases a <;> cases b <;> simp [equals_simp, Item.encode__mk]⟩",
+    "theorem loopy__loop1.encode__mk (a__loop1 : Int) :",
+    "@[translation_simp] theorem loopy__loop1.field__a__loop1 (r : loopy__loop1) : " ++
+      "getField (encode r) \"a__loop1\" = .ok (encode r.a__loop1) := rfl",
+    "@[translation_simp ←] theorem other__loop1.encode__mk (a : Int) :",
+    "@[translation_simp ←] theorem loopy__loopx.encode__mk (a : Int) :",
+    "@[translation_simp ←] theorem loopy__loop.encode__mk (a : Int) :",
+    "  let s : loopy__loop1 := xs.foldl (fun s x => ({ a__loop1 := s.a__loop1 + x } : loopy__loop1)) " ++
+      "({ a__loop1 := 0 } : loopy__loop1)"] ++
+  (if defs.contains ("getField (encode r) \"n\" = .ok (encode r.n) := rfl\n\ninstance : EncodeNotNull Item := " ++
+      "⟨fun r => by cases r <;> simp [Item.encode__mk]⟩\n\ninstance : EqualsEncode Item") then []
+    else [s!"Item's instances missing or out of order in:\n{defs}"]) ++
+  (if defs.contains "EncodeNotNull Opt" || defs.contains "EqualsEncode Opt" || defs.contains "EqualsEncode loopy"
+    then [s!"instance for a type that is neither nullable nor compared in:\n{defs}"] else []) ++
+  missing (renderEquiv m "T") ["  translation_equiv [table__loopy, loopy__ast, loopy, ← loopy__loop1.encode__mk]"]
+
+-- A match arm binds a field read inside a collection form's body or argument; an item named like the subject hides it.
+#eval throwAll <|
+  let byShape (arm : Expr) : Ast.Function := {
+    name := "f", params := [⟨"xs", .array .int⟩, ⟨"s", .union "Shape"⟩], result := .array .int
+    body := .match_ "s" "Shape" "kind"
+      [(.str "circle", arm),
+       (.str "square", .slice (v "xs") (.field (v "s") "side") (.length (v "xs"))),
+       (.str "dot", .sortBy (v "xs") "y" (.bin .add (v "y") (.field (v "s") "x")))] none }
+  missing (renderDefs (moduleOf [shape] [byShape (.map (v "xs") "x" (.bin .mul (v "x") (.field (v "s") "r")))]) "T") [
+    "  | .circle r => xs.map (fun x => x * r)",
+    "  | .square side => slice xs side (xs.length : Int)",
+    "  | .dot x => sortBy xs (fun y => y + x)"] ++
+  missing (renderDefs (moduleOf [shape] [byShape (.filter (v "xs") "s" (.field (v "s") "r"))]) "T") [
+    "  | .circle _ => xs.filter (fun s => s.r)"]
 
 end Translate.Tests

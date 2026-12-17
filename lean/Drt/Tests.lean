@@ -200,7 +200,10 @@ private def handmade : Ast.Module :=
       fn "unbound" [⟨"x", .brand "Unbound"⟩],
       fn "numeric" [⟨"x", .brand "Numeric"⟩],
       fn "undeclared" [⟨"x", .record "Missing"⟩],
-      fn "brandAsRecord" [⟨"x", .record "Numeric"⟩]] }
+      fn "brandAsRecord" [⟨"x", .record "Numeric"⟩],
+      fn "map" [⟨"m", .orderedMap .int⟩],
+      fn "flags" [⟨"m", .orderedMap .bool⟩],
+      fn "entry" [⟨"e", .entry .int⟩]] }
 
 #eval show IO Unit from do
   let m := handmade
@@ -224,6 +227,67 @@ private def handmade : Ast.Module :=
   expectRejected m (call "undeclared" [obj []]) "undeclared: parameter x: Missing is not a record declared before its use"
   expectRejected m (call "brandAsRecord" [obj []])
     "brandAsRecord: parameter x: Numeric is not a record declared before its use"
+
+private def entryOf (key : Int) (value : String) : String := obj [("key", int key), ("value", value)]
+
+private def mapOf (entries : List (Int × String)) : String :=
+  "[" ++ ", ".intercalate (entries.map fun (k, v) => entryOf k v) ++ "]"
+
+-- An ordered map is an array of {key, value} entries with strictly increasing int keys.
+#eval show IO Unit from do
+  let m := handmade
+  let zero := s!"\{\"ok\":{int 0}}"
+  expect m (call "map" ["[]"]) zero
+  expect m (call "map" [mapOf [(1, int 10)]]) zero
+  expect m (call "map" [mapOf [(-5, int 10), (-1, int 0), (3, int (-7))]]) zero
+  expect m (call "flags" [mapOf [(0, "true"), (1, "false")]]) zero
+  expect m (call "entry" [entryOf 4 (int 9)]) zero
+  expectRejected m (call "map" [mapOf [(1, int 10), (5, int 20), (3, int 30)]])
+    "map: parameter m: element 2: key 3 is not greater than the key 5 before it"
+  expectRejected m (call "map" [mapOf [(2, int 10), (2, int 20)]])
+    "map: parameter m: element 1: key 2 is not greater than the key 2 before it"
+  expectRejected m (call "map" [mapOf [(-1, int 10), (-3, int 20)]])
+    "map: parameter m: element 1: key -3 is not greater than the key -1 before it"
+  expectRejected m (call "map" [s!"[{entryOf 1 (int 10)}, {obj [("key", int 2)]}]"])
+    "map: parameter m: element 1: missing field value"
+  expectRejected m (call "map" [s!"[{obj [("key", int 1), ("value", int 10), ("extra", int 0)]}]"])
+    "map: parameter m: element 0: extra field extra"
+  expectRejected m (call "map" [s!"[{obj [("key", str "a"), ("value", int 10)]}]"])
+    "map: parameter m: element 0: field key: expected an int, got the string \"a\""
+  expectRejected m (call "map" [mapOf [(1, int 10), (2, "true")]])
+    "map: parameter m: element 1: field value: expected an int, got the boolean true"
+  expectRejected m (call "flags" [mapOf [(1, int 1)]])
+    "flags: parameter m: element 0: field value: expected a boolean, got the int 1"
+  expectRejected m (call "map" [s!"[{int 1}]"])
+    "map: parameter m: element 0: expected a map entry record, got the int 1"
+  expectRejected m (call "map" [entryOf 1 (int 10)])
+    "map: parameter m: expected an ordered map array, got a record with keys [key, value]"
+  expectRejected m (call "entry" [obj [("value", int 1)]]) "entry: parameter e: missing field key"
+  expectRejected m (call "entry" ["[]"]) "entry: parameter e: expected a map entry record, got an array"
+
+private def ledgerRequest (id requester amount : Int) (refund : Bool) : String :=
+  obj [("id", int id), ("requester", int requester), ("amount", int amount), ("refund", toString refund)]
+
+-- Every ledger function's parameters: arrays of requests and int counts pass the check and reach `eval`.
+#eval show IO Unit from do
+  let m ← Ast.Module.load "Golden/Ledger.ast.json"
+  let requests := s!"[{ledgerRequest 1 7 300 false}, {ledgerRequest 2 8 50 true}, {ledgerRequest 3 7 (-20) false}]"
+  let okInt := fun (n : Int) => s!"\{\"ok\":{int n}}"
+  expect m (call "purchaseTotal" [requests]) (okInt 280)
+  expect m (call "purchaseTotal" ["[]"]) (okInt 0)
+  expect m (call "combinedPurchases" [requests, "[]"]) (okInt 280)
+  expectPrefix m (call "kindTotals" [requests]) "{\"ok\":{"
+  expectPrefix m (call "spendByRequester" [requests]) "{\"ok\":["
+  expectPrefix m (call "largestOtherSpend" [requests, int 7]) "{\"ok\":"
+  expectPrefix m (call "byAmount" [requests]) "{\"ok\":["
+  expectPrefix m (call "largestRequests" [requests, int 2]) "{\"ok\":["
+  expectPrefix m (call "largestRequests" [requests, int (-1)]) "{\"ok\":["
+  expectPrefix m (call "isSortedByAmount" [requests]) "{\"ok\":"
+  expect m (call "spendOfFirst" [requests, int 2]) (okInt 350)
+  expectRejected m (call "spendOfFirst" [requests, "true"])
+    "spendOfFirst: parameter count: expected an int, got the boolean true"
+  expectRejected m (call "purchaseTotal" [s!"[{ledgerRequest 1 7 300 false}, {request 2 50}]"])
+    "purchaseTotal: parameter requests: element 1: missing field requester"
 
 /-- Runs `serve` on `input` and returns what it wrote to stdout and stderr, in order, and its exit code. -/
 private def serveOn (m : Ast.Module) (input : String) : IO (String × UInt32) := do

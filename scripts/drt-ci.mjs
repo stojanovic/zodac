@@ -9,6 +9,7 @@ const CLI = ['node', 'packages/cli/src/main.ts']
 const DRT_TARGETS = [
   ['examples/golden/src/purchase.theorem.ts', 'Golden.Purchase'],
   ['examples/golden/src/decision.theorem.ts', 'Golden.Decision'],
+  ['examples/golden/src/ledger.theorem.ts', 'Golden.Ledger'],
   ['examples/golden/fixtures/refactored.theorem.ts', 'Acceptance.Refactored'],
 ]
 

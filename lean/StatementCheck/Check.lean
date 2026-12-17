@@ -12,6 +12,8 @@ the statement, and once by replaying the proof and everything it depends on outs
 open Lean Meta
 
 deriving instance Lean.ToExpr for Semantics.BinOp
+deriving instance Lean.ToExpr for Semantics.Value
+deriving instance Lean.ToExpr for Semantics.Shape
 deriving instance Lean.ToExpr for Semantics.Expr
 deriving instance Lean.ToExpr for Semantics.FunDecl
 
@@ -43,6 +45,8 @@ def leanType (defs : Name) : Ast.Ty → Expr
   | .result v e => mkApp2 (mkConst ``Except [Level.zero, Level.zero]) (leanType defs e) (leanType defs v)
   | .library "NonZero" => mkConst ``Semantics.NonZero
   | .library "DivisionByZero" => mkConst ``Semantics.DivisionByZero
+  | .orderedMap v => mkApp (mkConst ``Semantics.IntMap) (leanType defs v)
+  | .entry v => mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) (mkConst ``Int) (leanType defs v)
   | .library _ | .literal _ => mkConst `StatementCheck.noLeanType
 
 private def kernelDefEq (a b : Expr) : MetaM Bool := do
@@ -216,6 +220,16 @@ private partial def encoder (types : List Ast.TypeDecl) (defs : Name) : Ast.Ty �
     withLocalDeclD `u type fun u => do
       let cases ← mkAppOptM (Name.mkStr (Name.mkStr defs n) "casesOn") (#[valueMotive type, u] ++ minors.toArray |>.map some)
       mkLambdaFVars #[u] cases
+  | .entry v => do
+    let key ← encoder types defs .int
+    let value ← encoder types defs v
+    withLocalDeclD `e (leanType defs (.entry v)) fun e => do
+      let pairs := [("key", (mkApp key (← mkAppM ``Prod.fst #[e])).headBeta), ("value", (mkApp value (← mkAppM ``Prod.snd #[e])).headBeta)]
+      mkLambdaFVars #[e] (← recordValue pairs)
+  | .orderedMap v => do
+    let entry ← encoder types defs (.entry v)
+    withLocalDeclD `m (leanType defs (.orderedMap v)) fun m => do
+      mkLambdaFVars #[m] (mkApp (mkConst ``Semantics.Value.array) (← mkAppM ``List.map #[entry, m]))
   | t => throwError "type {repr t} has no encoder: a literal appears only as a union's tag field"
 
 /-- `∀ params, chain "f" [encode p, ...] = .ok (encode (f params))` for the last function of `upTo`,
@@ -284,7 +298,7 @@ private def proofReplays (base : Environment) (thm : Name) : MetaM Bool := do
   catch _ => pure false
 
 private def astDiffers (defs : Name) (f : Ast.Function) : MetaM Bool := do
-  let some info := (← getEnv).find? (Name.mkStr defs (f.name ++ "_ast")) | return false
+  let some info := (← getEnv).find? (Name.mkStr defs (f.name ++ "__ast")) | return false
   match info.value? with
   | some value => return !(← kernelDefEq value (toExpr f.toFunDecl))
   | none => return true
@@ -292,7 +306,7 @@ private def astDiffers (defs : Name) (f : Ast.Function) : MetaM Bool := do
 private def checkFunction (base : Environment) (ast : Ast.Module) (ns : Namespaces) (upTo : List Ast.Function) : MetaM Verdict := do
   let some f := upTo.getLast? | throwError "no function to check"
   let fn := Name.mkStr ns.defs f.name
-  let thm := Name.mkStr ns.theorems (f.name ++ "_correct")
+  let thm := Name.mkStr ns.theorems (f.name ++ "__correct")
   let env ← getEnv
   let missing := [fn, thm].filter (!env.contains ·)
   unless missing.isEmpty do

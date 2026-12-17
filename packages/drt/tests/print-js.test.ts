@@ -18,7 +18,7 @@ const cmp = (op: 'lt' | 'le' | 'gt' | 'ge' | 'eq' | 'ne', left: AstExpr, right: 
 const ite = (cond: AstExpr, then: AstExpr, otherwise: AstExpr): AstExpr => ({ kind: 'if', cond, then, else: otherwise })
 
 const HAND_BUILT: AstModule = {
-  version: 3,
+  version: 4,
   source: 'hand-built',
   types: [
     {
@@ -115,7 +115,7 @@ const tagged = (tag: string, ...fields: { name: string; value: AstExpr }[]): Ast
 })
 
 const PHASE_TWO: AstModule = {
-  version: 3,
+  version: 4,
   source: 'hand-built',
   types: [
     {
@@ -262,6 +262,142 @@ const PHASE_TWO_JS = [
   '',
 ].join('\n')
 
+const INTS: AstType = { kind: 'array', element: INT }
+const ITEM: AstType = { kind: 'record', name: 'Item' }
+const INT_MAP: AstType = { kind: 'orderedMap', value: INT }
+const fn = (name: string, params: readonly [string, AstType][], typed: { readonly result: AstType; readonly body: AstExpr }) => ({
+  name,
+  params: params.map(([param, type]) => ({ name: param, type })),
+  ...typed,
+})
+
+const PHASE_THREE: AstModule = {
+  version: 4,
+  source: 'hand-built',
+  types: [
+    {
+      kind: 'record',
+      name: 'Item',
+      fields: [
+        { name: 'id', type: INT },
+        { name: 'n', type: INT },
+      ],
+    },
+  ],
+  functions: [
+    fn('doubled', [['xs', INTS]], {
+      result: INTS,
+      body: { kind: 'map', array: v('xs'), item: 'x', body: { kind: 'bin', op: 'mul', left: v('x'), right: int('2') } },
+    }),
+    fn('positives', [['xs', INTS]], { result: INTS, body: { kind: 'filter', array: v('xs'), item: 'x', body: cmp('gt', v('x'), int('0')) } }),
+    fn(
+      'joined',
+      [
+        ['xs', INTS],
+        ['ys', INTS],
+      ],
+      { result: INTS, body: { kind: 'concat', left: v('xs'), right: v('ys') } },
+    ),
+    fn('count', [['xs', INTS]], { result: INT, body: { kind: 'length', array: v('xs') } }),
+    fn(
+      'at',
+      [
+        ['xs', INTS],
+        ['i', INT],
+      ],
+      { result: { kind: 'nullable', inner: INT }, body: { kind: 'elementAt', array: v('xs'), index: v('i') } },
+    ),
+    fn(
+      'part',
+      [
+        ['xs', INTS],
+        ['s', INT],
+        ['e', INT],
+      ],
+      { result: INTS, body: { kind: 'slice', array: v('xs'), start: v('s'), end: v('e') } },
+    ),
+    fn(
+      'span',
+      [
+        ['s', INT],
+        ['e', INT],
+      ],
+      { result: INTS, body: { kind: 'range', start: v('s'), end: v('e') } },
+    ),
+    fn('ordered', [['rs', { kind: 'array', element: ITEM }]], {
+      result: { kind: 'array', element: ITEM },
+      body: { kind: 'sortBy', array: v('rs'), item: 'r', key: field(v('r'), 'id') },
+    }),
+    fn(
+      'same',
+      [
+        ['a', ITEM],
+        ['b', ITEM],
+      ],
+      { result: BOOL, body: { kind: 'equals', type: ITEM, left: v('a'), right: v('b') } },
+    ),
+    fn(
+      'sameLists',
+      [
+        ['a', { kind: 'array', element: INTS }],
+        ['b', { kind: 'array', element: INTS }],
+      ],
+      { result: BOOL, body: { kind: 'equals', type: { kind: 'array', element: INTS }, left: v('a'), right: v('b') } },
+    ),
+    fn('fresh', [], { result: INT_MAP, body: { kind: 'emptyMap', value: INT } }),
+    fn(
+      'lookup',
+      [
+        ['m', INT_MAP],
+        ['k', INT],
+      ],
+      { result: { kind: 'nullable', inner: INT }, body: { kind: 'get', map: v('m'), key: v('k') } },
+    ),
+    fn(
+      'put',
+      [
+        ['m', INT_MAP],
+        ['k', INT],
+        ['v', INT],
+      ],
+      { result: INT_MAP, body: { kind: 'set', map: v('m'), key: v('k'), value: v('v') } },
+    ),
+    fn(
+      'drop',
+      [
+        ['m', INT_MAP],
+        ['k', INT],
+      ],
+      { result: INT_MAP, body: { kind: 'remove', map: v('m'), key: v('k') } },
+    ),
+    fn('entryCount', [['m', INT_MAP]], { result: INT, body: { kind: 'size', map: v('m') } }),
+    fn('keys', [['m', INT_MAP]], { result: INTS, body: { kind: 'map', array: { kind: 'entries', map: v('m') }, item: 'e', body: field(v('e'), 'key') } }),
+  ],
+}
+
+const EQUALS_JS =
+  "(function equals(a, b) { if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => equals(x, b[i])); if (typeof a === 'object' && a !== null) { if (typeof b !== 'object' || b === null || Array.isArray(b)) return false; const ka = Object.keys(a); return ka.length === Object.keys(b).length && ka.every((k) => Object.hasOwn(b, k) && equals(a[k], b[k])); } return a === b; })"
+
+const PHASE_THREE_JS = [
+  'export function doubled(xs) { return (xs).map((x) => (x * 2n)); }',
+  'export function positives(xs) { return (xs).filter((x) => (x > 0n)); }',
+  'export function joined(xs, ys) { return (xs).concat(ys); }',
+  'export function count(xs) { return BigInt((xs).length); }',
+  'export function at(xs, i) { return ((xs, i) => (i < 0n || i >= BigInt(xs.length) ? null : xs[Number(i)]))(xs, i); }',
+  'export function part(xs, s, e) { return ((xs, s, e) => { const clamp = (i) => (i < 0n ? 0 : i > BigInt(xs.length) ? xs.length : Number(i)); return xs.slice(clamp(s), clamp(e)); })(xs, s, e); }',
+  'export function span(s, e) { return ((s, e) => Array.from({ length: s < e ? Number(e - s) : 0 }, (_, i) => s + BigInt(i)))(s, e); }',
+  'export function ordered(rs) { return (rs).map((r) => ({ k: (r).id, x: r })).sort((p, q) => (p.k < q.k ? -1 : p.k > q.k ? 1 : 0)).map((e) => e.x); }',
+  `export function same(a, b) { return ${EQUALS_JS}(a, b); }`,
+  `export function sameLists(a, b) { return ${EQUALS_JS}(a, b); }`,
+  'export function fresh() { return []; }',
+  'export function lookup(m, k) { return ((m, k) => ((e) => (e === undefined ? null : e.value))(m.find((x) => x.key === k)))(m, k); }',
+  'export function put(m, k, v) { return ((m, k, v) => ((i) => (i === -1 ? [...m, { key: k, value: v }] : [...m.slice(0, i), { key: k, value: v }, ...m.slice(m[i].key === k ? i + 1 : i)]))(m.findIndex((x) => k <= x.key)))(m, k, v); }',
+  'export function drop(m, k) { return ((m, k) => m.filter((x) => x.key !== k))(m, k); }',
+  'export function entryCount(m) { return BigInt((m).length); }',
+  'export function keys(m) { return (m).map((e) => (e).key); }',
+  '',
+].join('\n')
+
 const directories: string[] = []
 
 afterAll(async () => {
@@ -327,13 +463,91 @@ test('those printed forms compute what their erased eval expressions compute', a
   expect([run('nonZero', 0n), run('nonZero', -4n)]).toEqual([null, -4n])
 })
 
+test('a hand-built module using every collection and ordered-map form prints to the exact text', () => {
+  expect(printModule(PHASE_THREE)).toBe(PHASE_THREE_JS)
+})
+
+test('the printed collection forms compute what eval computes: clamped bounds, no negative-from-end, stable sort, key-sorted maps', async () => {
+  const exports = await load(printModule(PHASE_THREE))
+  const run = (name: string, ...args: unknown[]) => callable(exports, name)(...args)
+  const big = 2n ** 70n
+  expect(run('doubled', [1n, -2n, big])).toEqual([2n, -4n, 2n * big])
+  expect(run('doubled', [])).toEqual([])
+  expect(run('positives', [3n, -1n, 0n, 5n])).toEqual([3n, 5n])
+  expect(run('joined', [1n], [2n, 3n])).toEqual([1n, 2n, 3n])
+  expect(run('joined', [], [])).toEqual([])
+  expect([run('count', []), run('count', [1n, 2n, 3n])]).toEqual([0n, 3n])
+  const xs = [10n, 20n, 30n]
+  expect([-1n, 0n, 2n, 3n, big, -big].map((i) => run('at', xs, i))).toEqual([null, 10n, 30n, null, null, null])
+  expect(run('at', [], 0n)).toBe(null)
+  const four = [1n, 2n, 3n, 4n]
+  const parts: [bigint, bigint, bigint[]][] = [
+    [-1n, 2n, [1n, 2n]],
+    [1n, 3n, [2n, 3n]],
+    [3n, 1n, []],
+    [2n, 2n, []],
+    [2n, 100n, [3n, 4n]],
+    [-5n, -1n, []],
+    [big, 2n * big, []],
+    [-big, big, four],
+    [0n, 4n, four],
+  ]
+  for (const [s, e, expected] of parts) expect(run('part', four, s, e), `${s}..${e}`).toEqual(expected)
+  expect(run('span', 3n, 3n)).toEqual([])
+  expect(run('span', -2n, 1n)).toEqual([-2n, -1n, 0n])
+  expect(run('span', 5n, 2n)).toEqual([])
+  expect(run('span', big, big + 2n)).toEqual([big, big + 1n])
+  const item = (id: bigint, n: bigint) => ({ id, n })
+  expect(run('ordered', [item(2n, 0n), item(1n, 1n), item(2n, 2n), item(-big, 3n), item(1n, 4n)])).toEqual([
+    item(-big, 3n),
+    item(1n, 1n),
+    item(1n, 4n),
+    item(2n, 0n),
+    item(2n, 2n),
+  ])
+  expect(run('ordered', [])).toEqual([])
+  expect(run('same', item(1n, 2n), { n: 2n, id: 1n })).toBe(true)
+  expect(run('same', item(1n, 2n), item(1n, 3n))).toBe(false)
+  expect(run('same', item(big, 0n), item(big, 0n))).toBe(true)
+  expect(run('sameLists', [[1n], [2n, 3n]], [[1n], [2n, 3n]])).toBe(true)
+  expect(run('sameLists', [[1n], [2n, 3n]], [[1n], [2n]])).toBe(false)
+  expect(run('sameLists', [], [[]])).toBe(false)
+  expect(run('sameLists', [], [])).toBe(true)
+  expect(run('fresh')).toEqual([])
+  const entry = (key: bigint, value: bigint) => ({ key, value })
+  const m = [entry(1n, 10n), entry(3n, 30n)]
+  expect([run('lookup', m, 3n), run('lookup', m, 1n), run('lookup', m, 2n), run('lookup', [], 0n)]).toEqual([30n, 10n, null, null])
+  expect(run('put', m, 2n, 20n)).toEqual([entry(1n, 10n), entry(2n, 20n), entry(3n, 30n)])
+  expect(run('put', m, 3n, 33n)).toEqual([entry(1n, 10n), entry(3n, 33n)])
+  expect(run('put', m, 0n, 0n)).toEqual([entry(0n, 0n), ...m])
+  expect(run('put', m, big, 9n)).toEqual([...m, entry(big, 9n)])
+  expect(run('put', [], 5n, 1n)).toEqual([entry(5n, 1n)])
+  expect(m).toEqual([entry(1n, 10n), entry(3n, 30n)])
+  expect(run('drop', m, 1n)).toEqual([entry(3n, 30n)])
+  expect(run('drop', m, 2n)).toEqual(m)
+  expect([run('entryCount', m), run('entryCount', [])]).toEqual([2n, 0n])
+  expect(run('keys', m)).toEqual([1n, 3n])
+})
+
+test('a name that would shadow a global the printed forms call is rejected', () => {
+  for (const reserved of ['Array', 'BigInt', 'Number', 'Object', 'undefined']) {
+    expect(() => printModule({ ...PHASE_THREE, functions: [fn(reserved, [], { result: INT, body: int('0') })] }), reserved).toThrow()
+    expect(() =>
+      printModule({
+        ...PHASE_THREE,
+        functions: [fn('f', [['xs', INTS]], { result: INTS, body: { kind: 'map', array: v('xs'), item: reserved, body: int('0') } })],
+      }),
+    ).toThrow()
+  }
+})
+
 test('an empty module prints a single newline', () => {
-  expect(printModule({ version: 3, source: 'empty', types: [], functions: [] })).toBe('\n')
+  expect(printModule({ version: 4, source: 'empty', types: [], functions: [] })).toBe('\n')
 })
 
 test('malformed literals, names and kinds are rejected rather than printed', () => {
   const withBody = (body: AstExpr, name = 'f'): AstModule => ({
-    version: 3,
+    version: 4,
     source: 'bad',
     types: PHASE_TWO.types,
     functions: [{ name, params: [], result: INT, body }],
@@ -379,7 +593,7 @@ test('a match with only a default prints the default', () => {
   expect(printModule(module)).toBe('export function f(s) { return 3n; }\n')
 })
 
-test('a printed sampled module exports every function, and each returns a value of its result type', async () => {
+test('a printed sampled module exports every function, and each returns a value of its result type with at most 8 elements in any array or map', async () => {
   const module = sampleProgramModule({ programs: 60, seed: 21 })
   const exports = await load(printModule(module))
   expect(Object.keys(exports).sort()).toEqual(module.functions.map((fn) => fn.name).sort())
@@ -399,7 +613,18 @@ test('a printed sampled module exports every function, and each returns a value 
         return expect(value).toBe(type.value)
       case 'array':
         expect(Array.isArray(value)).toBe(true)
+        expect((value as unknown[]).length).toBeLessThanOrEqual(8)
         return (value as unknown[]).forEach((item) => expectOfType(item, type.element))
+      case 'orderedMap': {
+        expectOfType(value, { kind: 'array', element: { kind: 'entry', value: type.value } })
+        const keys = (value as { readonly key: bigint }[]).map((entry) => entry.key)
+        return keys.slice(1).forEach((key, index) => expect(key > (keys[index] as bigint)).toBe(true))
+      }
+      case 'entry':
+        return expectFields(value, [
+          { name: 'key', type: INT },
+          { name: 'value', type: type.value },
+        ])
       case 'nullable':
         return value === null ? undefined : expectOfType(value, type.inner)
       case 'result': {
@@ -429,6 +654,7 @@ test('a printed sampled module exports every function, and each returns a value 
       }
     }
   }
+  expect(module.functions.some((candidate) => candidate.result.kind === 'orderedMap')).toBe(true)
   for (const call of sampleCalls(module, { runs: 5, seed: 21 })) {
     const type = results.get(call.function)
     if (type === undefined) throw new Error(`no result type for ${call.function}`)

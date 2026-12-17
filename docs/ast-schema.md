@@ -1,19 +1,19 @@
-# AST JSON, version 3
+# AST JSON, version 4
 
-Version 3 (phase 2) adds booleans, discriminated unions, `T | null`, `Result`, brands, division and the standard library's calls. Type declarations gain a `kind`. Readers accept only version 3.
+Version 4 adds collections: `map`, `filter` and `concat` methods; the standard library's `length`, `elementAt`, `slice`, `range`, `sortBy` and `equals`; the ordered map `OrderedMap<V>` and its functions; and `for…of` loops, which the frontend writes as folds. Readers accept only version 4.
 
-The contract between the frontend (TypeScript, writes it) and the Lean side (`Ast.Json` reads it; `translate` and `check-statements` consume it). `lean/Golden/Purchase.ast.json` and `lean/Golden/Decision.ast.json` are complete examples and test references.
+The contract between the frontend (TypeScript, writes it) and the Lean side (`Ast.Json` reads it; `translate` and `check-statements` consume it). `lean/Golden/Purchase.ast.json`, `lean/Golden/Decision.ast.json` and `lean/Golden/Ledger.ast.json` are complete examples and test references.
 
 The file is `JSON.stringify(module, null, 2)` plus a trailing newline. Key order inside every object is the order listed here. Readers must not depend on it; writers must produce it.
 
 ## Module
 
 ```json
-{ "version": 3, "source": "examples/golden/src/purchase.theorem.ts", "types": [TypeDecl], "functions": [FunctionDecl] }
+{ "version": 4, "source": "examples/golden/src/purchase.theorem.ts", "types": [TypeDecl], "functions": [FunctionDecl] }
 ```
 
 - `source`: the theorem file's path relative to the source root the frontend was given, with `/` separators.
-- `types`: the file's type aliases, in source order. A type is declared before any type or function that uses it.
+- `types`: the file's type aliases, in source order, then one generated record per loop that updates two or more accumulators (see Loops), in the order of their functions and, within a function, of their loops. A type is declared before any type or function that uses it.
 - `functions`: function declarations in source order. A function calls only functions listed before it.
 
 ## Type declarations
@@ -49,6 +49,8 @@ Type = { "kind": "int" }
      | { "kind": "result", "value": Type, "error": Type }
      | { "kind": "library", "name": "NonZero" | "DivisionByZero" }
      | { "kind": "literal", "value": string | boolean }
+     | { "kind": "orderedMap", "value": Type }
+     | { "kind": "entry", "value": Type }
 FunctionDecl = { "name": string, "params": [{ "name": string, "type": Type }], "result": Type, "body": Expr }
 ```
 
@@ -64,6 +66,12 @@ FunctionDecl = { "name": string, "params": [{ "name": string, "type": Type }], "
 | `result` | the standard library's `Result<T, E>` | `Except E T` |
 | `library` | the standard library's `NonZero` or `DivisionByZero` | `Semantics.NonZero` (`{ n : Int // n ≠ 0 }`) or `Semantics.DivisionByZero` |
 | `literal` | a tag field's literal type; only inside a union variant's fields | none: it becomes the constructor |
+| `orderedMap` | the standard library's `OrderedMap<V>`: a readonly array of `{ key, value }` sorted by `key`, each key once | `Semantics.IntMap V` (`List (Int × V)`) |
+| `entry` | the standard library's `Entry<V>`, `{ readonly key: bigint; readonly value: V }`; only as the element type of `entries(m)` | `Int × V` |
+
+- An `entry` has two fields, `key` (an `int`) and `value`; a `field` read of either is a plain `field` node.
+- `value` of an `orderedMap` or `entry` is never `nullable`: `get` returns `T | null`, and a nullable value would make a missing key and a stored `null` the same.
+- `elementAt` on an array whose element type is `nullable` is rejected for the same reason (S112).
 
 ## Expressions
 
@@ -95,6 +103,26 @@ The version 2 kinds keep their keys. In the table, **E** is the expression the L
 | `divide` | `op`: `div` `mod`; `left`; `right` (an `int`) | the standard library's `divide(left, right)` or `remainder(left, right)` | `.ite (.bin .eq r (.int 0)) (.record [("ok", .bool false), ("error", .record [("kind", .str "divisionByZero")])]) (.record [("ok", .bool true), ("value", .bin .op l r)])` |
 | `matchResult` | `on` (a variable's name, of result type); `ok`; `err` | `if (on.ok) ok else err`; `!on.ok` swaps the branches | `.ite (.field (.var on) "ok") o e` |
 
+The collection kinds, with their keys in order. `item` is a name bound in `body` or `key`, like a fold's `item`.
+
+| `kind` | Other keys, in order | Meaning | E |
+| --- | --- | --- | --- |
+| `map` | `array`; `item`; `body` | `array.map((item) => body)` | `.map a "item" b` |
+| `filter` | `array`; `item`; `body` (type `bool`) | `array.filter((item) => body)` | `.filter a "item" b` |
+| `concat` | `left`; `right` (arrays of one element type) | `left.concat(right)` | `.concat l r` |
+| `length` | `array` | `length(array)`, an `int` | `.length a` |
+| `elementAt` | `array`; `index` (an `int`) | `elementAt(array, index)`, of type `nullable` element: `null` when `index < 0` or `index ≥ length` | `.elementAt a i` |
+| `slice` | `array`; `start`; `end` (`int`s) | `slice(array, start, end)`: both bounds clamped to `[0, length]`, empty when `start ≥ end` | `.slice a s e` |
+| `range` | `start`; `end` (`int`s) | `range(start, end)`: `start, start + 1, …, end - 1`, an array of `int`; empty when `start ≥ end` | `.range s e` |
+| `sortBy` | `array`; `item`; `key` (type `int`) | `sortBy(array, (item) => key)`: stable, ascending by `key` | `.sortBy a "item" k` |
+| `equals` | `type` (the operands' type); `left`; `right` | `equals(left, right)`, a `bool` | `.equals S l r`, `S` the shape of `type` (below) |
+| `emptyMap` | `value` (the map's value type) | `emptyMap()` | `.emptyMap` |
+| `get` | `map`; `key` | `get(map, key)`, of type `nullable` value | `.mapGet m k` |
+| `set` | `map`; `key`; `value` | `set(map, key, value)` | `.mapSet m k v` |
+| `remove` | `map`; `key` | `remove(map, key)` | `.mapRemove m k` |
+| `size` | `map` | `size(map)`, an `int` | `.length m` |
+| `entries` | `map` | `entries(map)`, an array of `entry` | `m` |
+
 - **`match`:**
   - **Arms and default:**
     - Each arm's `tag` is one variant's tag value. Arms are in source order, and every variant has at most one arm.
@@ -107,8 +135,46 @@ The version 2 kinds keep their keys. In the table, **E** is the expression the L
 - **Standard library calls:**
   - `nonZero(n)` is written as `{ "kind": "if", "cond": { "kind": "cmp", "op": "ne", "left": n, "right": { "kind": "int", "value": "0" } }, "then": { "kind": "cast", "brand": "NonZero", "value": n }, "else": { "kind": "null" } }`.
   - `ok`, `err`, `divide` and `remainder` have their own kinds above.
-  - No other standard-library name appears in an AST.
+  - `length`, `elementAt`, `slice`, `range`, `sortBy`, `equals`, `emptyMap`, `get`, `set`, `remove`, `size` and `entries` have their own kinds above; `map`, `filter` and `concat` are methods. No other standard-library name appears in an AST.
+- **Callbacks** (`map`, `filter`, `sortBy`, and `fold` as before) are inline arrows with one parameter (two for `fold`) and an expression or block body; the frontend never writes a function value.
+- **`equals`:** `type` is the type both operands have; the frontend rejects `equals` on two different types. The reader computes the shape `S` from `type` and the module's declarations:
+
+  | `type` | Shape |
+  | --- | --- |
+  | `int`, `bool`, `brand`, `literal`, `library NonZero` | `.scalar` |
+  | `record R` | `.record [(f, shape of f's type), …]`, R's fields in declared order |
+  | `union U` with tag `t` | `.union "t" [(T, [(f, shape), …]), …]`: one entry per variant in declared order, `T` its tag value (`.str "v"` or `.bool b`), and its fields other than the tag in declared order |
+  | `array t` | `.array (shape of t)` |
+  | `nullable t` | `.nullable (shape of t)` |
+  | `result v e` | `.union "ok" [(.bool true, [("value", shape of v)]), (.bool false, [("error", shape of e)])]` |
+  | `library DivisionByZero` | `.record [("kind", .scalar)]` |
+  | `orderedMap v` | `.array (.record [("key", .scalar), ("value", shape of v)])` |
+  | `entry v` | `.record [("key", .scalar), ("value", shape of v)]` |
+
+  `eval` compares records field by field by name, so the order of keys in a value never matters.
+- **`===` and `!==`** on records and arrays stay rejected (S107); `equals` is the only structural comparison.
+- **Raw `xs.length` and `xs[i]`** never appear: the frontend rejects them (S127).
+
+## Loops
+
+`for (const x of xs) { … }` has no node of its own. The frontend writes it as one `fold`, where `xs` is an array expression or a `range(a, b)` call.
+
+- **Accumulators:** the `let` variables the loop body assigns. Each is declared with `let` in the same function before the loop, as an ordinary `let` node with its initial value. Only loop bodies assign them.
+- **One accumulator `a`:** the loop becomes `let a = fold(xs, var a, acc "a", item "x", body)`, a `let` of `a`'s own type that rebinds `a`. The rest of the function follows as its `body`.
+- **Several accumulators `a1 … an`:** the frontend adds a record declaration to `types`:
+  - its name is `<function>__loop<N>`, with `N` counting the function's loops from 1 in source order;
+  - its fields are `<ai>__loop<N>`, one per accumulator in declaration order, with the accumulator's type.
+
+  The loop becomes `let loop<N>__state = fold(xs, record <function>__loop<N> { <ai>__loop<N>: var ai, … }, acc "loop<N>__state", item "x", body)`, typed with the generated record, then `let ai = field(var loop<N>__state, "<ai>__loop<N>")` for each accumulator in order, then the rest of the function.
+- **The body** is written from the loop's statements, in order. Each accumulator `a` is first the expression `S(a)`: `var a` with one accumulator, `field(var loop<N>__state, "<a>__loop<N>")` with several.
+  - `a = e` (also `a += e`, `a -= e`, `a *= e`, as `bin` with `a`): `e` with each accumulator read replaced by its current expression. As the last statement on its path, the result goes straight into the final value; otherwise it is `let a = …` and `a`'s expression becomes `var a`.
+  - `const y = e`: `let y = e`, with accumulator reads replaced the same way.
+  - `if (c) { S1 } else { S2 }`, then the rest `R`: `if c then (S1; R) else (S2; R)`, so `R` is written once into each branch. A missing `else` is an empty `S2`. `if (x === null)` and `!== null` on a nullable `const` become `ifNull`, as elsewhere.
+  - At the end of each path, the final value: the accumulator's current expression with one accumulator, or `record <function>__loop<N>` with every field's current expression with several.
+- **Not allowed in a loop body:** `return`, `break`, `continue` (S103), another loop (S103), assignment to anything but this loop's accumulators (S109), and a name that shadows an accumulator (S116).
 
 ## Names
 
-Every name (type, field, function, parameter, `const`, fold `acc` and `item`, string tag value) matches `/^[A-Za-z][A-Za-z0-9]*$/` and is not a reserved word (see the diagnostics table, S116). The frontend enforces this, so the Lean side never escapes identifiers.
+Every name the source declares (type, field, function, parameter, `const`, `let`, fold `acc` and `item`, callback parameter, string tag value) matches `/^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$/`: single underscores between letters or digits, never two in a row, never first or last. It is not a reserved word (S116). The reserved words gain every `@zodac/stdlib` export and every public name `open Semantics` makes visible (the list in `semantics-names.json`, generated from the built Lean environment), whether the file imports them or not.
+
+Every generated name contains `__`, so it never equals a source name. The frontend generates the loop record `<function>__loop<N>`, its fields `<a>__loop<N>`, and the loop state `loop<N>__state`; the translator's own (`f__ast`, `table__f`, `f__correct`, `table__f__skip`, `T.encode__mk`, `T.field__x`, `U.encode__v` and the binders) are listed in the render rules. Readers accept a name that matches `/^[A-Za-z][A-Za-z0-9]*(__?[A-Za-z0-9]+)*$/`. The Lean side never escapes identifiers.

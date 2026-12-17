@@ -1,6 +1,6 @@
 import { ts } from '../checker.ts'
-import { reject, type Site } from '../context.ts'
-import { join, type Typed, valueType } from '../typed.ts'
+import { bind, reject, type Site } from '../context.ts'
+import { join, type Typed } from '../typed.ts'
 import type { Test } from './conditional.ts'
 import { isNullLiteral, stripParens } from './literal.ts'
 
@@ -17,7 +17,7 @@ export function nullTest(site: Site, cond: ts.Expression): Test | undefined {
   const type = site.scope.get(name.text)
   if (type?.kind !== 'nullable') return undefined
   const value: Typed = { kind: 'var', type, name: name.text }
-  const present = { ...site, scope: new Map(site.scope).set(name.text, type.inner) }
+  const present = bind(site, name.text, type.inner)
   const ifNull = (whenNull: Typed, whenPresent: Typed): Typed => ({
     kind: 'ifNull',
     type: join(whenNull.type, whenPresent.type),
@@ -36,12 +36,12 @@ function isVariableRead(node: ts.Expression): boolean {
 }
 
 export function compileCoalesce(site: Site, node: ts.BinaryExpression): Typed | undefined {
-  const { ctx, scope } = site
+  const { ctx, scope, narrowings } = site
   if (!isVariableRead(node.left)) return reject(ctx, 'S112', node.left)
-  const value = ctx.compile.expr({ ctx, scope }, node.left)
-  const inner = value?.type.kind === 'nullable' ? valueType(value.type.inner) : undefined
+  const value = ctx.compile.expr({ ctx, scope, narrowings }, node.left)
+  const inner = value?.type.kind === 'nullable' ? value.type.inner : undefined
   if (value !== undefined && inner === undefined) reject(ctx, 'S105', node)
-  const fallback = ctx.compile.expr({ ctx, scope, expected: site.expected ?? inner }, node.right)
+  const fallback = ctx.compile.expr({ ctx, scope, narrowings, expected: site.expected ?? inner }, node.right)
   if (value === undefined || inner === undefined || fallback === undefined) return undefined
   return { kind: 'coalesce', type: join(inner, fallback.type), value, fallback }
 }

@@ -2,8 +2,9 @@ import path from 'node:path'
 import type { AstFunction, AstModule, AstTypeDecl } from './ast.ts'
 import { openFile, ts } from './checker.ts'
 import { brandConstructor } from './constructs/brand.ts'
+import { loopRecords } from './constructs/loop.ts'
 import { type Context, reject } from './context.ts'
-import { type Diagnostic, type DiagnosticCode, diagnostic } from './diagnostics.ts'
+import { type Diagnostic, type DiagnosticCode, diagnostic, STDLIB_NAMES } from './diagnostics.ts'
 import { compileExpr } from './expressions.ts'
 import { compileFunction } from './functions.ts'
 import { compileBlock } from './statements.ts'
@@ -70,10 +71,12 @@ export function compileFile(file: string, options: { readonly sourceRoot: string
   if (ctx.diagnostics.length > 0 || definedTypes.length !== types.length || definedFunctions.length !== functions.length) {
     return { ok: false, diagnostics: ctx.diagnostics.toSorted((a, b) => a.line - b.line || a.column - b.column) }
   }
-  return { ok: true, module: { version: 3, source, types: definedTypes, functions: definedFunctions } }
+  const loops = loopRecords(
+    ctx,
+    definedFunctions.map((fn) => fn.name),
+  )
+  return { ok: true, module: { version: 4, source, types: [...definedTypes, ...loops], functions: definedFunctions } }
 }
-
-const STDLIB_NAMES: ReadonlySet<string> = new Set(['Brand', 'Checked', 'Result', 'ok', 'err', 'NonZero', 'nonZero', 'divide', 'remainder', 'DivisionByZero'])
 
 export function compileImport(ctx: Context, node: ts.ImportDeclaration): void {
   const clause = node.importClause

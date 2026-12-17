@@ -106,25 +106,25 @@ structure Pair where
 
 instance : Encode Pair := ⟨fun r => .record [("left", encode r.left), ("right", encode r.right)]⟩
 
-@[translation_simp] theorem Pair.encode_mk (left : Int) (right : Int) :
+@[translation_simp] theorem Pair.encode__mk (left : Int) (right : Int) :
     encode (Pair.mk left right) = .record [("left", encode left), ("right", encode right)] := rfl
 
-@[translation_simp] theorem Pair.field_left (r : Pair) : getField (encode r) "left" = .ok (encode r.left) := rfl
+@[translation_simp] theorem Pair.field__left (r : Pair) : getField (encode r) "left" = .ok (encode r.left) := rfl
 
-@[translation_simp] theorem Pair.field_right (r : Pair) : getField (encode r) "right" = .ok (encode r.right) := rfl
+@[translation_simp] theorem Pair.field__right (r : Pair) : getField (encode r) "right" = .ok (encode r.right) := rfl
 
 def swapSum (p : Pair) (k : Int) : Pair :=
   if p.left < k then { left := p.right, right := p.left } else { left := p.left + k, right := p.right }
 
-def swapSum_ast : FunDecl where
+def swapSum__ast : FunDecl where
   name := "swapSum"
   params := ["p", "k"]
   body := .ite (.bin .lt (.field (.var "p") "left") (.var "k")) (.record [("left", .field (.var "p") "right"), ("right", .field (.var "p") "left")]) (.record [("left", .bin .add (.field (.var "p") "left") (.var "k")), ("right", .field (.var "p") "right")])
 
-def table_swapSum : Calls := extend noCalls swapSum_ast
+def table__swapSum : Calls := extend noCalls swapSum__ast
 
-theorem swapSum_correct (p : Pair) (k : Int) :
-    table_swapSum "swapSum" [encode p, encode k] = .ok (encode (swapSum p k)) := by
-  translation_equiv [table_swapSum, swapSum_ast, swapSum]
+theorem swapSum__correct (p : Pair) (k : Int) :
+    table__swapSum "swapSum" [encode p, encode k] = .ok (encode (swapSum p k)) := by
+  translation_equiv [table__swapSum, swapSum__ast, swapSum]
 
 end SemanticsTests

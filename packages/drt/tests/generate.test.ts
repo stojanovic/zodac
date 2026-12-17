@@ -9,6 +9,7 @@ const DIVISION_BY_ZERO: AstType = { kind: 'library', name: 'DivisionByZero' }
 const OUTCOME: AstType = { kind: 'result', value: INT, error: DIVISION_BY_ZERO }
 const nullable = (inner: AstType): AstType => ({ kind: 'nullable', inner })
 const array = (element: AstType): AstType => ({ kind: 'array', element })
+const orderedMap = (value: AstType): AstType => ({ kind: 'orderedMap', value })
 
 const COVERAGE_KEYS = [
   'int',
@@ -35,6 +36,21 @@ const COVERAGE_KEYS = [
   'err',
   'divide',
   'matchResult',
+  'map',
+  'filter',
+  'concat',
+  'length',
+  'elementAt',
+  'slice',
+  'range',
+  'sortBy',
+  'equals',
+  'emptyMap',
+  'get',
+  'set',
+  'remove',
+  'size',
+  'entries',
   'bin:add',
   'bin:sub',
   'bin:mul',
@@ -58,11 +74,96 @@ type Scope = {
   // Inside a `match` arm or a `matchResult` branch: the fields a read on that variable may name.
   readonly narrowed: ReadonlyMap<string, readonly AstField[]>
   readonly accumulators: AstType[]
+  // The program's value types, to type a `map` whose body's type cannot be inferred.
+  readonly allowed: readonly AstType[]
+  // Under a value bound to a name or iterated over, where nothing may grow an array or a map.
+  readonly small: boolean
 }
+
+type Fold = Extract<AstExpr, { kind: 'fold' }>
 
 function bind(scope: Scope, name: string, type: AstType): Scope {
   expect(scope.vars.has(name), `${name} is bound twice`).toBe(false)
   return { ...scope, vars: new Map([...scope.vars, [name, type]]) }
+}
+
+function holds(scope: Scope, type: AstType): boolean {
+  switch (type.kind) {
+    case 'array':
+    case 'orderedMap':
+    case 'entry':
+      return true
+    case 'nullable':
+      return holds(scope, type.inner)
+    case 'result':
+      return holds(scope, type.value) || holds(scope, type.error)
+    case 'record':
+    case 'union': {
+      const decl = scope.types.get(type.name)
+      const fields = decl?.kind === 'record' ? decl.fields : decl?.kind === 'union' ? decl.variants.flatMap((variant) => variant.fields) : []
+      return fields.some((entry) => holds(scope, entry.type))
+    }
+    default:
+      return false
+  }
+}
+
+const smallFor = (scope: Scope, type: AstType): Scope => (holds(scope, type) ? { ...scope, small: true } : scope)
+
+function attempt<T>(run: () => T): T | undefined {
+  try {
+    return run()
+  } catch {
+    return undefined
+  }
+}
+
+// Types an array a form iterates over or measures. A `map` does not write its element type, so when inference fails
+// each array of a program type is tried, with accumulators set aside, until one fits the array and its use.
+function withArray(expr: AstExpr, scope: Scope, use: (element: AstType, at: Scope) => void): void {
+  const run = (type: AstType, at: Scope) => {
+    if (type.kind !== 'array') throw new Error(`${expr.kind} is not an array`)
+    check(expr, type, at)
+    use(type.element, at)
+  }
+  const inferred = attempt(() => infer(expr, { ...scope, accumulators: [] }))
+  const entries = scope.allowed.flatMap((type): AstType[] => (type.kind === 'orderedMap' ? [{ kind: 'entry', value: type.value }] : []))
+  const elements = [...scope.allowed, ...scope.allowed.map(array), ...entries]
+  const candidates = [...(inferred === undefined ? [] : [inferred]), ...elements.map(array)]
+  const found = candidates.find((type) => passes(() => run(type, { ...scope, accumulators: [] })))
+  if (found === undefined) throw new Error(`no array type fits ${JSON.stringify(expr)}`)
+  run(found, scope)
+}
+
+function checkFold(expr: Fold, expected: AstType, scope: Scope): void {
+  const fold = (acc: AstType, at: Scope) => () =>
+    withArray(expr.array, { ...at, small: true }, (element, source) => {
+      const inside = smallFor({ ...at, accumulators: source.accumulators }, acc)
+      check(expr.init, acc, inside)
+      if (acc.kind !== 'array' && acc.kind !== 'orderedMap') return check(expr.body, acc, bind(bind(inside, expr.acc, acc), expr.item, element))
+      // A map starts empty and gains at most one key an item; an array may gain more, so only outside a bound value.
+      if (acc.kind === 'orderedMap') expect(expr.init).toEqual({ kind: 'emptyMap', value: acc.value })
+      else expect(at.small, 'a fold that builds an array under a bound value').toBe(false)
+      return checkGrowth(expr, acc, bind(inside, expr.item, element))
+    })
+  // A fold whose accumulator is `T` also makes a `T | null`.
+  const acc = expected.kind === 'nullable' && !passes(fold(expected, { ...scope, accumulators: [] })) ? expected.inner : expected
+  fold(acc, scope)()
+  scope.accumulators.push(acc)
+}
+
+// The accumulator of a fold that builds an array or a map is out of scope except as the first operand of one step.
+function checkGrowth(expr: Fold, acc: AstType, scope: Scope): void {
+  const { body } = expr
+  const own = (operand: AstExpr) => operand.kind === 'var' && operand.name === expr.acc
+  if (acc.kind === 'array' && body.kind === 'concat' && own(body.left)) return check(body.right, acc, scope)
+  if (acc.kind === 'orderedMap' && body.kind === 'set' && own(body.map)) {
+    check(body.key, INT, scope)
+    return check(body.value, acc.value, scope)
+  }
+  if (acc.kind === 'orderedMap' && body.kind === 'remove' && own(body.map)) return check(body.key, INT, scope)
+  if (acc.kind === 'orderedMap') throw new Error(`a fold that builds a map with a ${body.kind} body`)
+  check(body, acc, scope)
 }
 
 function narrow(scope: Scope, name: string, fields: readonly AstField[]): Scope {
@@ -113,7 +214,7 @@ function branches(expr: AstExpr, scope: Scope): readonly { readonly expr: AstExp
       ]
     case 'let':
       expect(expr.type.kind).not.toBe('array')
-      check(expr.value, expr.type, scope)
+      check(expr.value, expr.type, smallFor(scope, expr.type))
       return [{ expr: expr.body, scope: bind(scope, expr.name, expr.type) }]
     case 'ifNull': {
       if (expr.value.kind !== 'var') throw new Error('ifNull on a non-variable')
@@ -173,9 +274,14 @@ function infer(expr: AstExpr, scope: Scope): AstType {
       const fields =
         expr.record.kind === 'var' && scope.narrowed.has(expr.record.name)
           ? scope.narrowed.get(expr.record.name)
-          : ((type) => (type.kind === 'record' ? (scope.types.get(type.name) as Extract<AstTypeDecl, { kind: 'record' }> | undefined)?.fields : undefined))(
-              infer(expr.record, scope),
-            )
+          : ((type) => {
+              if (type.kind === 'entry')
+                return [
+                  { name: 'key', type: INT },
+                  { name: 'value', type: type.value },
+                ]
+              return type.kind === 'record' ? (scope.types.get(type.name) as Extract<AstTypeDecl, { kind: 'record' }> | undefined)?.fields : undefined
+            })(infer(expr.record, scope))
       const field = fields?.find((candidate) => candidate.name === expr.name)
       if (field === undefined) throw new Error(`no field ${expr.name} on ${JSON.stringify(expr.record)}`)
       return field.type
@@ -184,16 +290,55 @@ function infer(expr: AstExpr, scope: Scope): AstType {
       const callee = scope.earlier.get(expr.fn)
       if (callee === undefined) throw new Error(`${expr.fn} is not an earlier function of the same program`)
       expect(expr.args).toHaveLength(callee.params.length)
-      expr.args.forEach((arg, index) => check(arg, callee.params[index]?.type ?? INT, scope))
+      expr.args.forEach((arg, index) => {
+        const type = callee.params[index]?.type ?? INT
+        check(arg, type, smallFor(scope, type))
+      })
       return callee.result
     }
     case 'fold': {
-      const items = infer(expr.array, scope)
-      if (items.kind !== 'array') throw new Error('fold over a non-array')
       const acc = infer(expr.init, scope)
       check(expr, acc, scope)
       return acc
     }
+    case 'map': {
+      const source = infer(expr.array, scope)
+      if (source.kind !== 'array') throw new Error('map over a non-array')
+      const type = array(infer(expr.body, bind(scope, expr.item, source.element)))
+      check(expr, type, scope)
+      return type
+    }
+    case 'filter':
+    case 'slice':
+    case 'sortBy':
+    case 'concat': {
+      const type = infer(expr.kind === 'concat' ? expr.left : expr.array, scope)
+      check(expr, type, scope)
+      return type
+    }
+    case 'range':
+      check(expr, array(INT), scope)
+      return array(INT)
+    case 'emptyMap':
+      return orderedMap(expr.value)
+    case 'set':
+    case 'remove': {
+      const type = infer(expr.map, scope)
+      check(expr, type, scope)
+      return type
+    }
+    case 'entries': {
+      const map = infer(expr.map, scope)
+      if (map.kind !== 'orderedMap') throw new Error('entries of a non-map')
+      return array({ kind: 'entry', value: map.value })
+    }
+    case 'length':
+    case 'size':
+      check(expr, INT, scope)
+      return INT
+    case 'equals':
+      check(expr, BOOL, scope)
+      return BOOL
     case 'record': {
       const decl = scope.types.get(expr.type)
       check(expr, { kind: decl?.kind === 'union' ? 'union' : 'record', name: expr.type }, scope)
@@ -218,7 +363,9 @@ function infer(expr: AstExpr, scope: Scope): AstType {
   }
 }
 
-function check(expr: AstExpr, expected: AstType, scope: Scope): void {
+function check(expr: AstExpr, expected: AstType, outer: Scope): void {
+  // A value that holds no array or map carries none out, so what it is built from need not stay small.
+  const scope = outer.small && !holds(outer, expected) ? { ...outer, small: false } : outer
   const forks = branches(expr, scope)
   if (forks !== undefined) return forks.forEach((fork) => check(fork.expr, expected, fork.scope))
   if (expr.kind === 'var' || expr.kind === 'field' || expr.kind === 'call') {
@@ -226,21 +373,19 @@ function check(expr: AstExpr, expected: AstType, scope: Scope): void {
     if (expected.kind === 'nullable' && JSON.stringify(actual) === JSON.stringify(expected.inner)) return
     return expect(actual).toEqual(expected)
   }
-  if (expr.kind === 'fold') {
-    const items = infer(expr.array, scope)
-    if (items.kind !== 'array') throw new Error('fold over a non-array')
-    expect(expected.kind).not.toBe('array')
-    // A fold whose accumulator is `T` also makes a `T | null`.
-    const fold = (acc: AstType) => () => {
-      check(expr.init, acc, scope)
-      check(expr.body, acc, bind(bind(scope, expr.acc, acc), expr.item, items.element))
-    }
-    const acc = expected.kind === 'nullable' && !passes(fold(expected)) ? expected.inner : expected
-    fold(acc)()
-    scope.accumulators.push(acc)
-    return
-  }
+  if (expr.kind === 'fold') return checkFold(expr, expected, scope)
   if (expr.kind === 'null') return expect(expected.kind).toBe('nullable')
+  // `elementAt` and `get` make a `T | null`, never a `T`.
+  if (expr.kind === 'elementAt') {
+    if (expected.kind !== 'nullable') throw new Error(`elementAt where a ${expected.kind} is expected`)
+    check(expr.array, array(expected.inner), scope)
+    return check(expr.index, INT, scope)
+  }
+  if (expr.kind === 'get') {
+    if (expected.kind !== 'nullable') throw new Error(`get where a ${expected.kind} is expected`)
+    check(expr.map, orderedMap(expected.inner), scope)
+    return check(expr.key, INT, scope)
+  }
   // Every other form makes a value that is never null, which a nullable type also accepts.
   checkValue(expr, expected.kind === 'nullable' ? expected.inner : expected, scope)
 }
@@ -301,6 +446,73 @@ function checkValue(expr: AstExpr, expected: AstType, scope: Scope): void {
       check(expr.left, INT, scope)
       return check(expr.right, INT, scope)
     default:
+      return checkCollection(expr, expected, scope)
+  }
+}
+
+function checkCollection(expr: AstExpr, expected: AstType, scope: Scope): void {
+  switch (expr.kind) {
+    case 'map': {
+      if (expected.kind !== 'array') throw new Error(`map where a ${expected.kind} is expected`)
+      return withArray(expr.array, { ...scope, small: true }, (element, source) =>
+        check(expr.body, expected.element, bind({ ...scope, accumulators: source.accumulators }, expr.item, element)),
+      )
+    }
+    case 'filter':
+    case 'sortBy': {
+      if (expected.kind !== 'array') throw new Error(`${expr.kind} where a ${expected.kind} is expected`)
+      check(expr.array, expected, { ...scope, small: true })
+      const inside = bind(scope, expr.item, expected.element)
+      return expr.kind === 'filter' ? check(expr.body, BOOL, inside) : check(expr.key, INT, inside)
+    }
+    case 'slice':
+      expect(expected.kind).toBe('array')
+      check(expr.array, expected, scope)
+      check(expr.start, INT, scope)
+      return check(expr.end, INT, scope)
+    case 'concat':
+      expect(expected.kind).toBe('array')
+      expect(scope.small, 'concat under a bound value').toBe(false)
+      check(expr.left, expected, scope)
+      return check(expr.right, expected, scope)
+    case 'range': {
+      expect(expected).toEqual(array(INT))
+      // Literal bounds in [-3, 3] and [-3, 5]: a range is at most 8 long.
+      const bound = (value: AstExpr) => (value.kind === 'int' ? Number(value.value) : Number.NaN)
+      expect(bound(expr.start)).toBeGreaterThanOrEqual(-3)
+      expect(bound(expr.start)).toBeLessThanOrEqual(3)
+      expect(bound(expr.end)).toBeGreaterThanOrEqual(-3)
+      expect(bound(expr.end)).toBeLessThanOrEqual(5)
+      check(expr.start, INT, scope)
+      return check(expr.end, INT, scope)
+    }
+    case 'length':
+      expect(expected).toEqual(INT)
+      return withArray(expr.array, scope, () => undefined)
+    case 'size':
+      expect(expected).toEqual(INT)
+      return expect(infer(expr.map, scope).kind).toBe('orderedMap')
+    case 'equals':
+      expect(expected).toEqual(BOOL)
+      expect(['int', 'bool', 'record', 'array']).toContain(expr.type.kind)
+      check(expr.left, expr.type, scope)
+      return check(expr.right, expr.type, scope)
+    case 'emptyMap':
+      return expect(expected).toEqual(orderedMap(expr.value))
+    case 'set':
+      if (expected.kind !== 'orderedMap') throw new Error(`set where a ${expected.kind} is expected`)
+      expect(scope.small, 'set under a bound value').toBe(false)
+      check(expr.map, expected, scope)
+      check(expr.key, INT, scope)
+      return check(expr.value, expected.value, scope)
+    case 'remove':
+      if (expected.kind !== 'orderedMap') throw new Error(`remove where a ${expected.kind} is expected`)
+      check(expr.map, expected, scope)
+      return check(expr.key, INT, scope)
+    case 'entries':
+      if (expected.kind !== 'array' || expected.element.kind !== 'entry') throw new Error(`entries where a ${expected.kind} is expected`)
+      return check(expr.map, orderedMap(expected.element.value), scope)
+    default:
       throw new Error(`${expr.kind} where a ${expected.kind} is expected`)
   }
 }
@@ -313,12 +525,37 @@ function children(expr: AstExpr): readonly AstExpr[] {
     case 'null':
     case 'var':
       return []
+    case 'emptyMap':
+      return []
     case 'bin':
     case 'cmp':
     case 'and':
     case 'or':
     case 'divide':
+    case 'concat':
+    case 'equals':
       return [expr.left, expr.right]
+    case 'map':
+    case 'filter':
+      return [expr.array, expr.body]
+    case 'length':
+      return [expr.array]
+    case 'elementAt':
+      return [expr.array, expr.index]
+    case 'slice':
+      return [expr.array, expr.start, expr.end]
+    case 'range':
+      return [expr.start, expr.end]
+    case 'sortBy':
+      return [expr.array, expr.key]
+    case 'get':
+    case 'remove':
+      return [expr.map, expr.key]
+    case 'set':
+      return [expr.map, expr.key, expr.value]
+    case 'size':
+    case 'entries':
+      return [expr.map]
     case 'not':
       return [expr.operand]
     case 'if':
@@ -414,7 +651,20 @@ function checkTypes(types: readonly AstTypeDecl[]): readonly AstType[] {
       expect([INT, BOOL, ...named]).toContainEqual(field.type)
     })
   })
-  return [INT, BOOL, ...named, { kind: 'union', name: last.name }, NON_ZERO, DIVISION_BY_ZERO, OUTCOME, nullable(INT), nullable(BOOL), nullable(NON_ZERO)]
+  const maps = [orderedMap(INT), orderedMap(named[0] ?? INT)]
+  return [
+    INT,
+    BOOL,
+    ...named,
+    { kind: 'union', name: last.name },
+    NON_ZERO,
+    DIVISION_BY_ZERO,
+    OUTCOME,
+    nullable(INT),
+    nullable(BOOL),
+    nullable(NON_ZERO),
+    ...maps,
+  ]
 }
 
 function checkProgram(program: Program): readonly AstType[] {
@@ -430,9 +680,9 @@ function checkProgram(program: Program): readonly AstType[] {
     expect([...allowed, ...allowed.map(array)]).toEqual(expect.arrayContaining(fn.params.map((param) => param.type)))
     // An array result only ever matches a parameter's type.
     expect([...allowed, ...fn.params.map((param) => param.type)]).toContainEqual(fn.result)
-    const empty: Scope = { types, earlier, vars: new Map(), narrowed: new Map(), accumulators }
+    const empty: Scope = { types, earlier, vars: new Map(), narrowed: new Map(), accumulators, allowed, small: false }
     const scope = fn.params.reduce((outer, param) => bind(outer, param.name, param.type), empty)
-    check(fn.body, fn.result, scope)
+    check(fn.body, fn.result, smallFor(scope, fn.result))
     expect(depth(fn.body)).toBeLessThanOrEqual(4)
     earlier.set(fn.name, fn)
   }
@@ -445,15 +695,19 @@ test('the same seed gives the same module and another seed a different one', () 
   expect(sampleProgramModule({ programs: 30, seed: 8 })).not.toEqual(first)
 })
 
-test('a module is version 3 from a generated source and holds every program', () => {
+test('50 programs from seed 1 come out the same on a second run', () => {
+  expect(sampleProgramModule({ programs: 50, seed: 1 })).toEqual(sampleProgramModule({ programs: 50, seed: 1 }))
+})
+
+test('a module is version 4 from a generated source and holds every program', () => {
   const module = sampleProgramModule({ programs: 25, seed: 3 })
-  expect(module.version).toBe(3)
+  expect(module.version).toBe(4)
   expect(module.source).toBe('generated')
   expect([...programs(module).keys()].sort()).toEqual(Array.from({ length: 25 }, (_, index) => `p${index}`).sort())
 })
 
 test('zero programs give an empty module and a bad count is rejected', () => {
-  expect(sampleProgramModule({ programs: 0, seed: 1 })).toEqual({ version: 3, source: 'generated', types: [], functions: [] })
+  expect(sampleProgramModule({ programs: 0, seed: 1 })).toEqual({ version: 4, source: 'generated', types: [], functions: [] })
   expect(() => sampleProgramModule({ programs: -1, seed: 1 })).toThrow(RangeError)
   expect(() => sampleProgramModule({ programs: 1.5, seed: 1 })).toThrow(RangeError)
 })
@@ -536,6 +790,28 @@ test('200 programs use booleans as values, every union, nullable, result and div
   expect([...unionLiterals].sort()).toEqual(['v0', 'v1', 'v2'])
 })
 
+test('200 programs have folds that build an array and a map by one step, map parameters, reads of an entry and ranges both empty and not', () => {
+  const module = sampleProgramModule({ programs: 200, seed: 1 })
+  const exprs = expressions(module)
+  const has = (found: (expr: AstExpr) => boolean, what: string) => expect(exprs.some(found), what).toBe(true)
+  const own = (expr: Fold, operand: AstExpr) => operand.kind === 'var' && operand.name === expr.acc
+  has((expr) => expr.kind === 'fold' && expr.body.kind === 'concat' && own(expr, expr.body.left), 'a fold that concatenates onto its accumulator')
+  has((expr) => expr.kind === 'fold' && expr.body.kind === 'set' && own(expr, expr.body.map), 'a fold that sets a key in its accumulator')
+  has((expr) => expr.kind === 'fold' && expr.body.kind === 'remove' && own(expr, expr.body.map), 'a fold that removes a key from its accumulator')
+  has((expr) => expr.kind === 'field' && expr.name === 'key', 'an entry key read')
+  has((expr) => expr.kind === 'field' && expr.name === 'value' && expr.record.kind === 'var', 'an entry value read')
+  const bound = (expr: AstExpr) => (expr.kind === 'int' ? Number(expr.value) : Number.NaN)
+  has((expr) => expr.kind === 'range' && bound(expr.start) >= bound(expr.end), 'an empty range')
+  has((expr) => expr.kind === 'range' && bound(expr.start) < 0 && bound(expr.end) > 0, 'a range across zero')
+  has((expr) => expr.kind === 'equals' && expr.type.kind === 'record', 'equals on records')
+  has((expr) => expr.kind === 'equals' && expr.type.kind === 'array', 'equals on arrays')
+  has((expr) => expr.kind === 'equals' && expr.type.kind === 'bool', 'equals on booleans')
+  expect(module.functions.some((fn) => fn.params.some((param) => param.type.kind === 'orderedMap'))).toBe(true)
+  const accumulators = [...programs(module).values()].flatMap((program) => checkProgram(program).map((type) => type.kind))
+  expect(accumulators).toContain('array')
+  expect(accumulators).toContain('orderedMap')
+})
+
 test('every cast is the nonZero shape: a non-zero test, the cast of the same value, and null', () => {
   const module = sampleProgramModule({ programs: 200, seed: 1 })
   const exprs = expressions(module)
@@ -565,7 +841,7 @@ test('coverage counts a fold over a field read under fold:field and fold:compute
     body: { kind: 'var', name: 'acc' },
   })
   const module: AstModule = {
-    version: 3,
+    version: 4,
     source: 'generated',
     types: [{ kind: 'record', name: 'T', fields: [{ name: 'f0', type: ints }] }],
     functions: [
@@ -587,7 +863,7 @@ test('coverage counts a fold over a field read under fold:field and fold:compute
 
 test('coverage counts each node once and each operator under its kind', () => {
   const module: AstModule = {
-    version: 3,
+    version: 4,
     source: 'generated',
     types: [],
     functions: [
@@ -614,6 +890,58 @@ test('coverage counts each node once and each operator under its kind', () => {
     'bin:mul': 1,
     var: 3,
     int: 2,
+  })
+})
+
+test('coverage reaches every child of the collection and map forms', () => {
+  const x: AstExpr = { kind: 'var', name: 'x' }
+  const m: AstExpr = { kind: 'emptyMap', value: INT }
+  const body: AstExpr = {
+    kind: 'length',
+    array: {
+      kind: 'concat',
+      left: { kind: 'map', array: x, item: 'i', body: { kind: 'elementAt', array: x, index: x } },
+      right: {
+        kind: 'filter',
+        array: { kind: 'slice', array: x, start: x, end: x },
+        item: 'i',
+        body: {
+          kind: 'equals',
+          type: INT,
+          left: { kind: 'size', map: { kind: 'set', map: m, key: x, value: x } },
+          right: { kind: 'get', map: { kind: 'remove', map: m, key: x }, key: x },
+        },
+      },
+    },
+  }
+  const sorted: AstExpr = { kind: 'sortBy', array: { kind: 'range', start: x, end: x }, item: 'i', key: { kind: 'entries', map: m } }
+  const counts = coverage({
+    version: 4,
+    source: 'generated',
+    types: [],
+    functions: [
+      { name: 'f', params: [], result: INT, body },
+      { name: 'g', params: [], result: INT, body: sorted },
+    ],
+  })
+  expect(counts).toEqual({
+    ...Object.fromEntries(COVERAGE_KEYS.map((key) => [key, 0])),
+    length: 1,
+    concat: 1,
+    map: 1,
+    elementAt: 1,
+    filter: 1,
+    slice: 1,
+    equals: 1,
+    size: 1,
+    set: 1,
+    get: 1,
+    remove: 1,
+    emptyMap: 3,
+    sortBy: 1,
+    range: 1,
+    entries: 1,
+    var: 12,
   })
 })
 
@@ -646,7 +974,7 @@ test('coverage reaches every child of the union, nullable, result and division f
       },
     },
   }
-  const counts = coverage({ version: 3, source: 'generated', types: [], functions: [{ name: 'f', params: [], result: INT, body }] })
+  const counts = coverage({ version: 4, source: 'generated', types: [], functions: [{ name: 'f', params: [], result: INT, body }] })
   expect(counts).toEqual({
     ...Object.fromEntries(COVERAGE_KEYS.map((key) => [key, 0])),
     match: 1,

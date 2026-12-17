@@ -1,11 +1,13 @@
 import type { AstType, AstTypeDecl } from '../ast.ts'
 import { ts } from '../checker.ts'
-import { reject, type Site } from '../context.ts'
-import { join, narrowed, sameType, type Typed, variantOf } from '../typed.ts'
+import { type Receiver, receiverOf, reject, type Site } from '../context.ts'
+import { join, sameType, type Typed } from '../typed.ts'
 import type { Test } from './conditional.ts'
 import { stripParens, tagLiteral } from './literal.ts'
 
 type UnionDecl = Extract<AstTypeDecl, { readonly kind: 'union' }>
+
+type UnionType = Extract<AstType, { readonly kind: 'union' }>
 
 type Subject = { readonly on: string; readonly decl: UnionDecl }
 
@@ -21,20 +23,19 @@ function tagsOf(decl: UnionDecl): readonly (string | boolean | undefined)[] {
 }
 
 function narrow(site: Site, subject: Subject, variant: string | boolean): Site {
-  return { ...site, scope: new Map(site.scope).set(subject.on, narrowed({ kind: 'union', name: subject.decl.name, variant })) }
+  return { ...site, narrowings: new Map(site.narrowings).set(subject.on, { variant }) }
 }
 
 // x.tag on a variable of a union type no test has narrowed yet. A union whose declaration failed is `null`: already reported.
 function subjectOf(site: Site, node: ts.Expression): Subject | null | undefined {
   const access = stripParens(node)
-  if (!ts.isPropertyAccessExpression(access) || access.questionDotToken !== undefined || !ts.isIdentifier(access.expression)) return undefined
-  const on = access.expression.text
-  const type = site.scope.get(on)
-  if (type?.kind !== 'union' || variantOf(type) !== undefined) return undefined
-  const decl = site.ctx.types.get(type.name)
+  if (!ts.isPropertyAccessExpression(access)) return undefined
+  const receiver = receiverOf(site, access)
+  if (receiver === undefined || receiver.type.kind !== 'union' || receiver.narrowing !== undefined) return undefined
+  const decl = site.ctx.types.get(receiver.type.name)
   if (decl === undefined) return null
   if (decl.kind !== 'union' || access.name.text !== decl.tag) return undefined
-  return { on, decl }
+  return { on: receiver.name, decl }
 }
 
 function match(subject: Subject, arms: readonly Arm[], otherwise: Typed | null): Typed | undefined {
@@ -74,14 +75,12 @@ export function tagTest(site: Site, cond: ts.Expression): Test | undefined {
 }
 
 // A field read on a union variable: in an arm the narrowed variant's field; elsewhere only a field every variant has with one type.
-export function compileVariantField(site: Site, node: ts.PropertyAccessExpression): Typed | undefined {
-  const { ctx, scope } = site
-  const record = ctx.compile.expr({ ctx, scope }, node.expression)
-  if (record === undefined || record.type.kind !== 'union') return undefined
-  const decl = ctx.types.get(record.type.name)
+export function compileVariantField({ ctx }: Site, node: ts.PropertyAccessExpression, receiver: Receiver<UnionType>): Typed | undefined {
+  const decl = ctx.types.get(receiver.type.name)
   if (decl?.kind !== 'union') return undefined
+  const record: Typed = { kind: 'var', type: receiver.type, name: receiver.name }
   const name = node.name.text
-  const variant = variantOf(record.type)
+  const variant = receiver.narrowing !== undefined && 'variant' in receiver.narrowing ? receiver.narrowing.variant : undefined
   const tags = tagsOf(decl)
   const variants = decl.variants.filter((_, i) => variant === undefined || tags[i] === variant)
   const fields = variants.map((candidate) => candidate.fields.find((field) => field.name === name))

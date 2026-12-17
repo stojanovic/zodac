@@ -166,6 +166,12 @@ function libraryType(ctx: Context, name: string, node: ts.TypeReferenceNode): As
     return valueType === undefined || errorType === undefined ? undefined : { kind: 'result', value: valueType, error: errorType }
   }
   if ((name === 'NonZero' || name === 'DivisionByZero') && value === undefined) return { kind: 'library', name }
+  if ((name === 'OrderedMap' || name === 'Entry') && value !== undefined && error === undefined) {
+    const valueType = compileType(ctx, value)
+    // get returns V | null, so a nullable V would make a missing key and a stored null the same value.
+    if (valueType?.kind === 'nullable') return reject(ctx, 'S112', node)
+    return valueType === undefined ? undefined : { kind: name === 'OrderedMap' ? 'orderedMap' : 'entry', value: valueType }
+  }
   return reject(ctx, 'S119', node)
 }
 

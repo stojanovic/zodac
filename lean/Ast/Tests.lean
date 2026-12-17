@@ -16,7 +16,7 @@ private def same (a b : Semantics.Expr) : Bool :=
   toString (repr a) == toString (repr b)
 
 private def moduleWith (types body : String) : String :=
-  "{\"version\": 3, \"source\": \"x.ts\", \"types\": [" ++ types ++ "], \"functions\": [" ++
+  "{\"version\": 4, \"source\": \"x.ts\", \"types\": [" ++ types ++ "], \"functions\": [" ++
     "{\"name\": \"f\", \"params\": [], \"result\": {\"kind\": \"int\"}, \"body\": " ++ body ++ "}]}"
 
 private def withBody (body : String) : String := moduleWith "" body
@@ -37,7 +37,7 @@ private def onlyBody (json : String) : IO Semantics.Expr :=
 
 #eval show IO Unit from do
   let m ← Module.load "Golden/Purchase.ast.json"
-  check "version" (m.version == 3)
+  check "version" (m.version == 4)
   check "source" (m.source == "examples/golden/src/purchase.theorem.ts")
   let types := m.types.map fun
     | .record name fields => some (name, fields.map fun f => (f.name, f.type))
@@ -48,8 +48,8 @@ private def onlyBody (json : String) : IO Semantics.Expr :=
     some ("Request", [("id", .int), ("amount", .int)])])
   match m.functions with
   | [request, month] =>
-    check "decideRequest" (shape request.toFunDecl == shape Golden.Purchase.decideRequest_ast)
-    check "decideMonth" (shape month.toFunDecl == shape Golden.Purchase.decideMonth_ast)
+    check "decideRequest" (shape request.toFunDecl == shape Golden.Purchase.decideRequest__ast)
+    check "decideMonth" (shape month.toFunDecl == shape Golden.Purchase.decideMonth__ast)
     check "decideMonth requests type"
       (month.params.map (·.type) == [.record "Limits", .record "Totals", .array (.record "Request")])
     check "decideRequest typed lets"
@@ -73,7 +73,7 @@ private def decisionFunctions : List (String × List String × Semantics.Expr) :
 
 #eval show IO Unit from do
   let m ← Module.load "Golden/Decision.ast.json"
-  check "decision version" (m.version == 3)
+  check "decision version" (m.version == 4)
   check "decision source" (m.source == "examples/golden/src/decision.theorem.ts")
   check "decision function names" (m.functions.map (·.name) == decisionFunctions.map (·.1))
   for (f, name, params, body) in m.functions.zip decisionFunctions do
@@ -120,6 +120,12 @@ private def letType (type : String) : String :=
     "unsupported AST version 1"
   expectError "{\"version\": 2, \"source\": \"x.ts\", \"types\": [], \"functions\": []}"
     "unsupported AST version 2"
+  expectError "{\"version\": 3, \"source\": \"x.ts\", \"types\": [], \"functions\": []}"
+    "unsupported AST version 3"
+  expectError "{\"version\": 5, \"source\": \"x.ts\", \"types\": [], \"functions\": []}"
+    "unsupported AST version 5"
+  expectError (withBody "{\"kind\": \"push\"}") "unknown expression kind \"push\""
+  expectError (withBody (letType "{\"kind\": \"map\", \"value\": {\"kind\": \"int\"}}")) "unknown type kind \"map\""
   expectError (withBody "{\"kind\": \"while\"}") "unknown expression kind \"while\""
   expectError (withBody "{\"kind\": \"int\", \"value\": \"007\"}") "non-canonical integer \"007\""
   expectError (withBody "{\"kind\": \"int\", \"value\": \"-0\"}") "non-canonical integer \"-0\""
@@ -203,5 +209,124 @@ private def letType (type : String) : String :=
   check "match, only a default" (same (Expr.match_ "x" "U" "t" [] (some (.int 9))).erase (.int 9))
   check "match, nothing to run fails in eval"
     ((Semantics.eval Semantics.noCalls (Expr.match_ "x" "U" "t" [] none).erase [("x", .null)]) matches .error _)
+
+/-- Name, parameters and erased body of every function in `Golden/Ledger.ast.json`: the `body :=` terms of the
+generated `Golden/Ledger.lean`, whose build proved them the erasure of this JSON. Together they use every
+version 4 expression kind. -/
+private def ledgerFunctions : List (String × List String × Semantics.Expr) := [
+  ("purchaseTotal", ["requests"], .foldl (.map (.filter (.var "requests") "request" (.not (.field (.var "request") "refund"))) "request" (.field (.var "request") "amount")) (.int 0) "total" "amount" (.bin .add (.var "total") (.var "amount"))),
+  ("combinedPurchases", ["first", "second"], .call "purchaseTotal" [.concat (.var "first") (.var "second")]),
+  ("kindTotals", ["requests"], .let_ "purchases" (.int 0) (.let_ "refunds" (.int 0) (.let_ "loop1__state" (.foldl (.var "requests") (.record [("purchases__loop1", .var "purchases"), ("refunds__loop1", .var "refunds")]) "loop1__state" "request" (.ite (.field (.var "request") "refund") (.record [("purchases__loop1", .field (.var "loop1__state") "purchases__loop1"), ("refunds__loop1", .bin .add (.field (.var "loop1__state") "refunds__loop1") (.field (.var "request") "amount"))]) (.record [("purchases__loop1", .bin .add (.field (.var "loop1__state") "purchases__loop1") (.field (.var "request") "amount")), ("refunds__loop1", .field (.var "loop1__state") "refunds__loop1")]))) (.let_ "purchases" (.field (.var "loop1__state") "purchases__loop1") (.let_ "refunds" (.field (.var "loop1__state") "refunds__loop1") (.record [("purchases", .var "purchases"), ("refunds", .var "refunds")])))))),
+  ("spendByRequester", ["requests"], .let_ "spend" (.emptyMap) (.let_ "spend" (.foldl (.var "requests") (.var "spend") "spend" "request" (.let_ "current" (.mapGet (.var "spend") (.field (.var "request") "requester")) (.mapSet (.var "spend") (.field (.var "request") "requester") (.ite (.bin .eq (.var "current") (.null)) (.field (.var "request") "amount") (.bin .add (.var "current") (.field (.var "request") "amount")))))) (.var "spend"))),
+  ("largestOtherSpend", ["requests", "requester"], .let_ "others" (.mapRemove (.call "spendByRequester" [.var "requests"]) (.var "requester")) (.ite (.bin .eq (.length (.var "others")) (.int 0)) (.null) (.foldl (.var "others") (.int 0) "largest" "entry" (.ite (.bin .gt (.field (.var "entry") "value") (.var "largest")) (.field (.var "entry") "value") (.var "largest"))))),
+  ("byAmount", ["requests"], .sortBy (.var "requests") "request" (.field (.var "request") "amount")),
+  ("largestRequests", ["requests", "count"], .slice (.call "byAmount" [.var "requests"]) (.bin .sub (.length (.var "requests")) (.var "count")) (.length (.var "requests"))),
+  ("isSortedByAmount", ["requests"], .equals (.array (.record [("id", .scalar), ("requester", .scalar), ("amount", .scalar), ("refund", .scalar)])) (.call "byAmount" [.var "requests"]) (.var "requests")),
+  ("spendOfFirst", ["requests", "count"], .let_ "spent" (.int 0) (.let_ "spent" (.foldl (.range (.int 0) (.length (.var "requests"))) (.var "spent") "spent" "index" (.ite (.bin .lt (.var "index") (.var "count")) (.let_ "request" (.elementAt (.var "requests") (.var "index")) (.ite (.bin .eq (.var "request") (.null)) (.var "spent") (.bin .add (.var "spent") (.field (.var "request") "amount")))) (.var "spent"))) (.var "spent")))]
+
+#eval show IO Unit from do
+  let m ← Module.load "Golden/Ledger.ast.json"
+  check "ledger version" (m.version == 4)
+  check "ledger type names" (m.types.map TypeDecl.name == ["Request", "KindTotals", "kindTotals__loop1"])
+  check "ledger function names" (m.functions.map (·.name) == ledgerFunctions.map (·.1))
+  for (f, name, params, body) in m.functions.zip ledgerFunctions do
+    check s!"ledger {name}" (shape f.toFunDecl == shape ⟨name, params, body⟩)
+  check "ledger results" (m.functions.map (·.result) == [
+    .int, .int, .record "KindTotals", .orderedMap .int, .nullable .int, .array (.record "Request"),
+    .array (.record "Request"), .bool, .int])
+  match m.functions.map (·.body) with
+  | [_, _, _, spend, others, _, _, sorted, _] =>
+    check "spendByRequester typed tree" (spend matches .let_ "spend" (.orderedMap .int) (.emptyMap .int) _)
+    check "largestOtherSpend typed tree" (others matches
+      .let_ "others" (.orderedMap .int) (.mapRemove _ _) (.ite (.bin .eq (.size _) _) .null (.foldl (.entries _) ..)))
+    check "isSortedByAmount typed tree" (sorted matches .equals (.array (.record "Request")) _ _ _)
+  | _ => throw (IO.userError "Ast.Tests: expected 9 Ledger functions")
+
+private def varJson (x : String) : String := s!"\{\"kind\": \"var\", \"name\": \"{x}\"}"
+
+private def equalsAt (type : String) : String :=
+  s!"\{\"kind\": \"equals\", \"type\": {type}, \"left\": {varJson "x"}, \"right\": {varJson "y"}}"
+
+private def shapeAt (types type : String) : IO Semantics.Shape := do
+  match ← onlyBody (moduleWith types (equalsAt type)) with
+  | .equals s (.var "x") (.var "y") => pure s
+  | _ => throw (IO.userError "Ast.Tests: equals did not erase to .equals")
+
+private def sameShape (a b : Semantics.Shape) : Bool :=
+  toString (repr a) == toString (repr b)
+
+private def recordR :=
+  "{\"kind\": \"record\", \"name\": \"R\", \"fields\": [" ++
+    "{\"name\": \"a\", \"type\": {\"kind\": \"int\"}}, {\"name\": \"b\", \"type\": {\"kind\": \"bool\"}}]}"
+
+private def unionU :=
+  "{\"kind\": \"union\", \"name\": \"U\", \"tag\": \"t\", \"variants\": [" ++
+    "{\"fields\": [{\"name\": \"t\", \"type\": {\"kind\": \"literal\", \"value\": \"one\"}}, " ++
+    "{\"name\": \"r\", \"type\": {\"kind\": \"record\", \"name\": \"R\"}}]}, " ++
+    "{\"fields\": [{\"name\": \"t\", \"type\": {\"kind\": \"literal\", \"value\": \"two\"}}]}]}"
+
+private def intType := "{\"kind\": \"int\"}"
+
+-- Each row of the schema's shape table, from the declarations the module gives.
+#eval show IO Unit from do
+  let types := ", ".intercalate [recordR, unionU, flagUnion, "{\"kind\": \"brand\", \"name\": \"B\", \"base\": {\"kind\": \"int\"}, \"check\": null}"]
+  let at_ (type : String) (expected : Semantics.Shape) : IO Unit := do
+    let s ← shapeAt types type
+    check s!"shape of {type}: {repr s}" (sameShape s expected)
+  at_ intType .scalar
+  at_ "{\"kind\": \"bool\"}" .scalar
+  at_ "{\"kind\": \"brand\", \"name\": \"B\"}" .scalar
+  at_ "{\"kind\": \"literal\", \"value\": \"one\"}" .scalar
+  at_ "{\"kind\": \"library\", \"name\": \"NonZero\"}" .scalar
+  at_ "{\"kind\": \"record\", \"name\": \"R\"}" (.record [("a", .scalar), ("b", .scalar)])
+  at_ "{\"kind\": \"union\", \"name\": \"U\"}"
+    (.union "t" [(.str "one", [("r", .record [("a", .scalar), ("b", .scalar)])]), (.str "two", [])])
+  at_ "{\"kind\": \"union\", \"name\": \"Flag\"}" (.union "on" [(.bool true, []), (.bool false, [("n", .scalar)])])
+  at_ s!"\{\"kind\": \"array\", \"element\": {intType}}" (.array .scalar)
+  at_ "{\"kind\": \"nullable\", \"inner\": {\"kind\": \"record\", \"name\": \"R\"}}" (.nullable (.record [("a", .scalar), ("b", .scalar)]))
+  at_ s!"\{\"kind\": \"result\", \"value\": {intType},\"error\": \{\"kind\": \"library\", \"name\": \"DivisionByZero\"}}"
+    (.union "ok" [(.bool true, [("value", .scalar)]), (.bool false, [("error", .record [("kind", .scalar)])])])
+  at_ "{\"kind\": \"library\", \"name\": \"DivisionByZero\"}" (.record [("kind", .scalar)])
+  at_ s!"\{\"kind\": \"orderedMap\", \"value\": \{\"kind\": \"array\", \"element\": {intType}}}"
+    (.array (.record [("key", .scalar), ("value", .array .scalar)]))
+  at_ "{\"kind\": \"entry\", \"value\": {\"kind\": \"record\", \"name\": \"R\"}}"
+    (.record [("key", .scalar), ("value", .record [("a", .scalar), ("b", .scalar)])])
+
+-- The computed shape decides what `eval` compares: the tag first, then the fields of that variant, by name.
+#eval show IO Unit from do
+  let body ← onlyBody (moduleWith flagUnion (equalsAt "{\"kind\": \"union\", \"name\": \"Flag\"}"))
+  let run (x y : Semantics.Value) : Option Bool := match Semantics.eval Semantics.noCalls body [("x", x), ("y", y)] with
+    | .ok (.bool b) => some b
+    | _ => none
+  check "equals, same variant, keys in another order"
+    (run (.record [("on", .bool false), ("n", .int 1)]) (.record [("n", .int 1), ("on", .bool false)]) == some true)
+  check "equals, same variant, different field"
+    (run (.record [("on", .bool false), ("n", .int 1)]) (.record [("on", .bool false), ("n", .int 2)]) == some false)
+  check "equals, different variants" (run (.record [("on", .bool true)]) (.record [("on", .bool false), ("n", .int 1)]) == some false)
+  check "equals, not a Flag value fails" (run (.int 1) (.int 1) == none)
+
+#eval show IO Unit from do
+  let nullableInt := s!"\{\"kind\": \"nullable\", \"inner\": {intType}}"
+  expectError (withBody (letType s!"\{\"kind\": \"orderedMap\", \"value\": {nullableInt}}")) "nullable value type inside orderedMap"
+  expectError (withBody (letType s!"\{\"kind\": \"entry\", \"value\": {nullableInt}}")) "nullable value type inside entry"
+  expectError (withBody s!"\{\"kind\": \"emptyMap\", \"value\": {nullableInt}}") "nullable value type inside emptyMap"
+  expectError (withBody (letType "{\"kind\": \"orderedMap\"}")) "property not found: value"
+  expectError (withBody (equalsAt "{\"kind\": \"record\", \"name\": \"R\"}")) "equals at \"R\": not a record declared before it"
+  expectError (moduleWith flagUnion (equalsAt "{\"kind\": \"record\", \"name\": \"Flag\"}"))
+    "equals at \"Flag\": not a record declared before it"
+  expectError (moduleWith recordR (equalsAt "{\"kind\": \"union\", \"name\": \"R\"}")) "equals at \"R\": not a union declared before it"
+  expectError (withBody (equalsAt "{\"kind\": \"brand\", \"name\": \"B\"}")) "equals at \"B\": not a brand declared before it"
+  -- A record whose field names the record itself resolves it among the declarations before it, so it fails instead of looping.
+  expectError
+    (moduleWith "{\"kind\": \"record\", \"name\": \"S\", \"fields\": [{\"name\": \"s\", \"type\": {\"kind\": \"record\", \"name\": \"S\"}}]}"
+      (equalsAt "{\"kind\": \"record\", \"name\": \"S\"}"))
+    "equals at \"S\": not a record declared before it"
+  expectError
+    (moduleWith "{\"kind\": \"union\", \"name\": \"V\", \"tag\": \"t\", \"variants\": [{\"fields\": [{\"name\": \"t\", \"type\": {\"kind\": \"int\"}}]}]}"
+      (equalsAt "{\"kind\": \"union\", \"name\": \"V\"}"))
+    "equals at \"V\": a variant has no literal tag field \"t\""
+  expectError (withBody s!"\{\"kind\": \"equals\", \"left\": {varJson "x"}, \"right\": {varJson "y"}}") "property not found: type"
+  expectError (withBody s!"\{\"kind\": \"slice\", \"array\": {varJson "x"}, \"start\": {int1}}") "property not found: end"
+  expectError (withBody s!"\{\"kind\": \"sortBy\", \"array\": {varJson "x"}, \"key\": {int1}}") "property not found: item"
 
 end Ast.Tests

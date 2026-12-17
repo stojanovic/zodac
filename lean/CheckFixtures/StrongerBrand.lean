@@ -1,7 +1,7 @@
 import Semantics
 
 /-! `Pos` admits only values above 100 where the AST's check admits every positive value, so
-`get_correct` quantifies over fewer inputs than TypeScript accepts. -/
+`get__correct` quantifies over fewer inputs than TypeScript accepts. -/
 
 namespace CheckFixtures.StrongerBrand
 
@@ -11,14 +11,14 @@ abbrev Pos := { n : Int // n > 100 }
 
 def get (p : Pos) : Int := p.val
 
-def get_ast : FunDecl where
+def get__ast : FunDecl where
   name := "get"
   params := ["p"]
   body := .var "p"
 
-def table_get : Calls := extend noCalls get_ast
+def table__get : Calls := extend noCalls get__ast
 
-theorem get_correct (p : Pos) : table_get "get" [encode p] = .ok (encode (get p)) := by
-  translation_equiv [table_get, get_ast, get]
+theorem get__correct (p : Pos) : table__get "get" [encode p] = .ok (encode (get p)) := by
+  translation_equiv [table__get, get__ast, get]
 
 end CheckFixtures.StrongerBrand

@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest'
 import { commands, parseOptions } from './drt-ci.mjs'
 
-test('commands lists the golden, decision, refactored and semantics runs with the given numbers', () => {
+test('commands lists the golden, decision, ledger, refactored and semantics runs with the given numbers', () => {
   expect(commands({ runs: 7, programs: 3, semanticsRuns: 5 })).toEqual([
     ['node', 'packages/cli/src/main.ts', 'drt', 'examples/golden/src/purchase.theorem.ts', '--module', 'Golden.Purchase', '--runs', '7'],
     ['node', 'packages/cli/src/main.ts', 'drt', 'examples/golden/src/decision.theorem.ts', '--module', 'Golden.Decision', '--runs', '7'],
+    ['node', 'packages/cli/src/main.ts', 'drt', 'examples/golden/src/ledger.theorem.ts', '--module', 'Golden.Ledger', '--runs', '7'],
     ['node', 'packages/cli/src/main.ts', 'drt', 'examples/golden/fixtures/refactored.theorem.ts', '--module', 'Acceptance.Refactored', '--runs', '7'],
     ['node', 'packages/cli/src/main.ts', 'semantics', '--programs', '3', '--runs', '5'],
   ])

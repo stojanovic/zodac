@@ -48,6 +48,7 @@ function subToAdd(e: AstExpr): AstExpr {
     case 'str':
     case 'null':
     case 'var':
+    case 'emptyMap':
       return e
     case 'bin':
       return { ...e, op: e.op === 'sub' ? 'add' : e.op, left: subToAdd(e.left), right: subToAdd(e.right) }
@@ -55,7 +56,30 @@ function subToAdd(e: AstExpr): AstExpr {
     case 'and':
     case 'or':
     case 'divide':
+    case 'concat':
+    case 'equals':
       return { ...e, left: subToAdd(e.left), right: subToAdd(e.right) }
+    case 'map':
+    case 'filter':
+      return { ...e, array: subToAdd(e.array), body: subToAdd(e.body) }
+    case 'length':
+      return { ...e, array: subToAdd(e.array) }
+    case 'elementAt':
+      return { ...e, array: subToAdd(e.array), index: subToAdd(e.index) }
+    case 'slice':
+      return { ...e, array: subToAdd(e.array), start: subToAdd(e.start), end: subToAdd(e.end) }
+    case 'range':
+      return { ...e, start: subToAdd(e.start), end: subToAdd(e.end) }
+    case 'sortBy':
+      return { ...e, array: subToAdd(e.array), key: subToAdd(e.key) }
+    case 'get':
+    case 'remove':
+      return { ...e, map: subToAdd(e.map), key: subToAdd(e.key) }
+    case 'set':
+      return { ...e, map: subToAdd(e.map), key: subToAdd(e.key), value: subToAdd(e.value) }
+    case 'size':
+    case 'entries':
+      return { ...e, map: subToAdd(e.map) }
     case 'not':
       return { ...e, operand: subToAdd(e.operand) }
     case 'ifNull':

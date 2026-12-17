@@ -51,7 +51,7 @@ function writtenTag(node: ts.ObjectLiteralExpression, tag: string): string | boo
 }
 
 function compileProperty(site: Site, property: ts.ObjectLiteralElementLike, shape: Shape | undefined): Entry | undefined {
-  const { ctx, scope } = site
+  const { ctx, scope, narrowings } = site
   if (ts.isPropertyAssignment(property) && ts.isIdentifier(property.name)) {
     const key = property.name.text
     const declared = shape?.fields?.find((field) => field.name === key)?.type
@@ -60,7 +60,7 @@ function compileProperty(site: Site, property: ts.ObjectLiteralElementLike, shap
     if (key === shape?.tag || (shape === undefined && ts.isStringLiteral(stripParens(property.initializer)))) {
       return { name: key, value: declared === undefined ? undefined : tagValue(declared, tagLiteral(property.initializer)) }
     }
-    return { name: key, value: ctx.compile.expr({ ctx, scope, expected: declared }, property.initializer) }
+    return { name: key, value: ctx.compile.expr({ ctx, scope, narrowings, expected: declared }, property.initializer) }
   }
   if (ts.isShorthandPropertyAssignment(property) && property.objectAssignmentInitializer === undefined) {
     return { name: property.name.text, value: compileName(site, property.name) }

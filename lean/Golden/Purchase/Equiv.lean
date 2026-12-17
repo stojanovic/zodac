@@ -5,12 +5,12 @@ namespace Golden.Purchase
 
 open Semantics
 
-theorem decideRequest_correct (limits : Limits) (totals : Totals) (request : Request) :
-    table_decideRequest "decideRequest" [encode limits, encode totals, encode request] = .ok (encode (decideRequest limits totals request)) := by
-  translation_equiv [table_decideRequest, decideRequest_ast, decideRequest]
+theorem decideRequest__correct (limits : Limits) (totals : Totals) (request : Request) :
+    table__decideRequest "decideRequest" [encode limits, encode totals, encode request] = .ok (encode (decideRequest limits totals request)) := by
+  translation_equiv [table__decideRequest, decideRequest__ast, decideRequest]
 
-theorem decideMonth_correct (limits : Limits) (start : Totals) (requests : List Request) :
-    table_decideMonth "decideMonth" [encode limits, encode start, encode requests] = .ok (encode (decideMonth limits start requests)) := by
-  translation_equiv [table_decideMonth, decideMonth_ast, decideMonth, decideRequest_correct]
+theorem decideMonth__correct (limits : Limits) (start : Totals) (requests : List Request) :
+    table__decideMonth "decideMonth" [encode limits, encode start, encode requests] = .ok (encode (decideMonth limits start requests)) := by
+  translation_equiv [table__decideMonth, decideMonth__ast, decideMonth, decideRequest__correct]
 
 end Golden.Purchase

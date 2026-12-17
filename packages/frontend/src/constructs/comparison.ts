@@ -1,7 +1,7 @@
 import type { CmpOp } from '../ast.ts'
 import { ts } from '../checker.ts'
 import { reject, type Site } from '../context.ts'
-import { BOOL, isInt, type Typed, valueType } from '../typed.ts'
+import { BOOL, isInt, type Typed } from '../typed.ts'
 import { isNullLiteral, stripParens } from './literal.ts'
 
 const STRICT: ReadonlyMap<ts.SyntaxKind, CmpOp> = new Map([
@@ -15,14 +15,14 @@ const STRICT: ReadonlyMap<ts.SyntaxKind, CmpOp> = new Map([
 
 export const COMPARISON_TOKENS: readonly ts.SyntaxKind[] = [...STRICT.keys(), ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]
 
-export function compileComparison({ ctx, scope }: Site, node: ts.BinaryExpression): Typed | undefined {
+export function compileComparison({ ctx, scope, narrowings }: Site, node: ts.BinaryExpression): Typed | undefined {
   const op = STRICT.get(node.operatorToken.kind)
   // Rejected at the node before its operands, so that the node's report comes first at their shared position.
   if (op === undefined) reject(ctx, 'S107', node)
   const leftNull = isNullLiteral(stripParens(node.left))
   const rightNull = isNullLiteral(stripParens(node.right))
-  const left = leftNull ? undefined : ctx.compile.expr({ ctx, scope }, node.left)
-  const right = rightNull ? undefined : ctx.compile.expr({ ctx, scope }, node.right)
+  const left = leftNull ? undefined : ctx.compile.expr({ ctx, scope, narrowings }, node.left)
+  const right = rightNull ? undefined : ctx.compile.expr({ ctx, scope, narrowings }, node.right)
   if (op === undefined) return undefined
   const equality = op === 'eq' || op === 'ne'
   if (leftNull || rightNull) {
@@ -30,7 +30,7 @@ export function compileComparison({ ctx, scope }: Site, node: ts.BinaryExpressio
     if (leftNull && rightNull) return reject(ctx, 'S107', node)
     if (value === undefined) return undefined
     if (!equality || value.type.kind !== 'nullable') return reject(ctx, 'S107', node)
-    const absent: Typed = { kind: 'null', type: valueType(value.type) }
+    const absent: Typed = { kind: 'null', type: value.type }
     return { kind: 'cmp', type: BOOL, op, left: left ?? absent, right: right ?? absent }
   }
   if (left === undefined || right === undefined) return undefined

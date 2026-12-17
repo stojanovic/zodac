@@ -1,7 +1,7 @@
 import Lean
 import Semantics.Core
 
-/-! Reads the frontend's AST JSON, version 3, as `docs/ast-schema.md` specifies. -/
+/-! Reads the frontend's AST JSON, version 4, as `docs/ast-schema.md` specifies. -/
 
 namespace Ast
 
@@ -24,10 +24,13 @@ inductive Ty where
   | result (value error : Ty)
   | library (name : String)
   | literal (value : Tag)
+  | orderedMap (value : Ty)
+  | entry (value : Ty)
   deriving Repr, BEq
 
 /-- `Semantics.Expr` plus what the translator needs and erasing drops: a `let`'s value type, a record's
-type name, brand casts, and the source forms of `match`, `T | null`, `Result` and `divide`. -/
+type name, brand casts, the source forms of `match`, `T | null`, `Result`, `divide`, `size` and `entries`,
+the type `equals` compares at, and the value type of `emptyMap`. -/
 inductive Expr where
   | int (n : Int)
   | var (x : String)
@@ -53,6 +56,22 @@ inductive Expr where
   | err (e : Expr)
   | divide (op : Semantics.BinOp) (a b : Expr)
   | matchResult (x : String) (onOk onErr : Expr)
+  | map (xs : Expr) (item : String) (body : Expr)
+  | filter (xs : Expr) (item : String) (body : Expr)
+  | concat (a b : Expr)
+  | length (xs : Expr)
+  | elementAt (xs i : Expr)
+  | slice (xs start stop : Expr)
+  | range (start stop : Expr)
+  | sortBy (xs : Expr) (item : String) (key : Expr)
+  /-- `shape` is not a key of the JSON: the reader computes it from `type` and the declarations. -/
+  | equals (type : Ty) (shape : Semantics.Shape) (a b : Expr)
+  | emptyMap (value : Ty)
+  | mapGet (m k : Expr)
+  | mapSet (m k v : Expr)
+  | mapRemove (m k : Expr)
+  | size (m : Expr)
+  | entries (m : Expr)
   deriving Repr, Inhabited
 
 private def tagValue : Tag → Semantics.Expr
@@ -86,6 +105,22 @@ def Expr.erase : Expr → Semantics.Expr
     .ite (.bin .eq b.erase (.int 0)) (.record [("ok", .bool false), ("error", .record [("kind", .str "divisionByZero")])])
       (.record [("ok", .bool true), ("value", .bin op a.erase b.erase)])
   | .matchResult x onOk onErr => .ite (.field (.var x) "ok") onOk.erase onErr.erase
+  | .map xs item body => .map xs.erase item body.erase
+  | .filter xs item body => .filter xs.erase item body.erase
+  | .concat a b => .concat a.erase b.erase
+  | .length xs => .length xs.erase
+  | .elementAt xs i => .elementAt xs.erase i.erase
+  | .slice xs start stop => .slice xs.erase start.erase stop.erase
+  | .range start stop => .range start.erase stop.erase
+  | .sortBy xs item key => .sortBy xs.erase item key.erase
+  | .equals _ shape a b => .equals shape a.erase b.erase
+  | .emptyMap _ => .emptyMap
+  | .mapGet m k => .mapGet m.erase k.erase
+  | .mapSet m k v => .mapSet m.erase k.erase v.erase
+  | .mapRemove m k => .mapRemove m.erase k.erase
+  -- An ordered map is its array of entries at run time.
+  | .size m => .length m.erase
+  | .entries m => m.erase
 def Expr.eraseFields : List (String × Expr) → List (String × Semantics.Expr)
   | [] => []
   | (n, e) :: rest => (n, e.erase) :: Expr.eraseFields rest
@@ -111,8 +146,8 @@ structure Field where
 /-- The Lean constructor a union variant with this tag renders to and is checked against. -/
 def Tag.ctorName : Tag → String
   | .str s => s
-  | .bool true => "true_"
-  | .bool false => "false_"
+  | .bool true => "true__"
+  | .bool false => "false__"
 
 /-- The literal value of a variant's tag field, if it has one. -/
 def variantTag (tag : String) (fields : List Field) : Option Tag :=
@@ -190,6 +225,11 @@ private def tagFromJson? : Json → Except String Tag
   | .bool b => pure (.bool b)
   | j => throw s!"tag {j.compress} is not a string or a boolean"
 
+/-- A nullable value would make a missing key and a stored `null` the same result of `get`. -/
+private def mapValue (kind : String) : Ty → Except String Ty
+  | .nullable _ => throw s!"nullable value type inside {kind}"
+  | value => pure value
+
 partial def Ty.fromJson? (j : Json) : Except String Ty := do
   match ← str j "kind" with
   | "int" => pure .int
@@ -209,7 +249,54 @@ partial def Ty.fromJson? (j : Json) : Except String Ty := do
     | name@"NonZero" | name@"DivisionByZero" => pure (.library name)
     | name => throw s!"unknown library type \"{name}\""
   | "literal" => return .literal (← tagFromJson? (← j.getObjVal? "value"))
+  | kind@"orderedMap" => return .orderedMap (← mapValue kind (← Ty.fromJson? (← j.getObjVal? "value")))
+  | kind@"entry" => return .entry (← mapValue kind (← Ty.fromJson? (← j.getObjVal? "value")))
   | k => throw s!"unknown type kind \"{k}\""
+
+/-- Finds a declaration and the declarations before it. Resolving the names inside it among those only keeps a
+declaration that names itself from looping: the schema declares every type before its use. -/
+def resolve (name : String) : List TypeDecl → Option (TypeDecl × List TypeDecl)
+  | [] => none
+  | d :: rest =>
+    if d.name == name then some (d, [])
+    else (resolve name rest).map fun (found, before) => (found, d :: before)
+
+private def tagShapeValue : Tag → Semantics.Value
+  | .str s => .str s
+  | .bool b => .bool b
+
+private def notDeclared (name what : String) : Except String α :=
+  throw s!"equals at \"{name}\": not a {what} declared before it"
+
+/-- The shape `equals` compares values of `type` by, from the declarations `types`. -/
+partial def shapeOf (types : List TypeDecl) (type : Ty) : Except String Semantics.Shape := do
+  let fieldShapes (before : List TypeDecl) (fields : List Field) : Except String (List (String × Semantics.Shape)) :=
+    fields.mapM fun f => do return (f.name, ← shapeOf before f.type)
+  let entry (value : Ty) : Except String Semantics.Shape := do
+    return .record [("key", .scalar), ("value", ← shapeOf types value)]
+  match type with
+  | .int | .bool | .literal _ | .library "NonZero" => pure .scalar
+  | .brand name => match resolve name types with
+    | some (.brand .., _) => pure .scalar
+    | _ => notDeclared name "brand"
+  | .record name => match resolve name types with
+    | some (.record _ fields, before) => return .record (← fieldShapes before fields)
+    | _ => notDeclared name "record"
+  | .union name => match resolve name types with
+    | some (.union _ tag variants, before) => do
+      let shapes ← variants.mapM fun fields => do
+        let some t := variantTag tag fields | throw s!"equals at \"{name}\": a variant has no literal tag field \"{tag}\""
+        return (tagShapeValue t, ← fieldShapes before (fields.filter (·.name != tag)))
+      return .union tag shapes
+    | _ => notDeclared name "union"
+  | .array t => return .array (← shapeOf types t)
+  | .nullable t => return .nullable (← shapeOf types t)
+  | .result v e =>
+    return .union "ok" [(.bool true, [("value", ← shapeOf types v)]), (.bool false, [("error", ← shapeOf types e)])]
+  | .library "DivisionByZero" => pure (.record [("kind", .scalar)])
+  | .library name => throw s!"unknown library type \"{name}\""
+  | .orderedMap v => return .array (← entry v)
+  | .entry v => entry v
 
 /-- `types` are the declarations read so far: a `match` takes its tag field from its union's. -/
 partial def exprFromJson? (types : List TypeDecl) (j : Json) : Except String Expr := do
@@ -252,6 +339,23 @@ partial def exprFromJson? (types : List TypeDecl) (j : Json) : Except String Exp
   | "err" => return .err (← sub "error")
   | kind@"divide" => return .divide (← binOp kind (← str j "op")) (← sub "left") (← sub "right")
   | "matchResult" => return .matchResult (← str j "on") (← sub "ok") (← sub "err")
+  | "map" => return .map (← sub "array") (← str j "item") (← sub "body")
+  | "filter" => return .filter (← sub "array") (← str j "item") (← sub "body")
+  | "concat" => return .concat (← sub "left") (← sub "right")
+  | "length" => return .length (← sub "array")
+  | "elementAt" => return .elementAt (← sub "array") (← sub "index")
+  | "slice" => return .slice (← sub "array") (← sub "start") (← sub "end")
+  | "range" => return .range (← sub "start") (← sub "end")
+  | "sortBy" => return .sortBy (← sub "array") (← str j "item") (← sub "key")
+  | "equals" =>
+    let type ← Ty.fromJson? (← j.getObjVal? "type")
+    return .equals type (← shapeOf types type) (← sub "left") (← sub "right")
+  | kind@"emptyMap" => return .emptyMap (← mapValue kind (← Ty.fromJson? (← j.getObjVal? "value")))
+  | "get" => return .mapGet (← sub "map") (← sub "key")
+  | "set" => return .mapSet (← sub "map") (← sub "key") (← sub "value")
+  | "remove" => return .mapRemove (← sub "map") (← sub "key")
+  | "size" => return .size (← sub "map")
+  | "entries" => return .entries (← sub "map")
   | k => throw s!"unknown expression kind \"{k}\""
 
 private def typed (j : Json) : Except String (String × Ty) := do
@@ -285,7 +389,7 @@ private def functionFromJson? (types : List TypeDecl) (j : Json) : Except String
 
 def Module.fromJson? (j : Json) : Except String Module := do
   let version ← (← j.getObjVal? "version").getNat?
-  unless version == 3 do throw s!"unsupported AST version {version}"
+  unless version == 4 do throw s!"unsupported AST version {version}"
   let types ← (← list j "types").foldlM (fun earlier t => do return earlier ++ [← typeDeclFromJson? earlier t]) []
   return {
     version
