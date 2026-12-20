@@ -824,7 +824,8 @@ test('every cast is the nonZero shape: a non-zero test, the cast of the same val
   }
 })
 
-test('generation never runs out of choices and stays well-typed across seeds', () => {
+// 2000 programs: a few seconds on a laptop, more on a shared CI runner, so past vitest's 5-second default.
+test('generation never runs out of choices and stays well-typed across seeds', { timeout: 60_000 }, () => {
   for (let seed = 100; seed < 110; seed += 1) {
     for (const program of programs(sampleProgramModule({ programs: 200, seed })).values()) checkProgram(program)
   }
