@@ -1,8 +1,10 @@
-name: nightly
+name: weekly
 
+# Every push already runs the deep DRT. This run keeps searching on new seeds while the code sits unchanged:
+# DRT samples, so each run tests inputs the earlier ones did not.
 on:
   schedule:
-    - cron: '0 3 * * *'
+    - cron: '0 3 * * 1'
   workflow_dispatch:
 
 permissions:

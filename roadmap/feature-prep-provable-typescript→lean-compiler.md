@@ -176,7 +176,7 @@ Each built-in is implemented once in Lean, with its `eval` lemma proven once. Th
 
 Both loops compare output in one canonical encoding. JSON has no bigint and JSON.stringify throws on one, so each integer travels as a tagged object such as {"$bigint":"15000"}, which describes itself without the function's types. fast-check, the frontend and Lean share that single codec. The codec covers runtime values crossing between Node and Lean. An integer literal in the AST JSON is part of the program, not a runtime value, and its node already names its kind, so it is written as `{"kind":"int","value":"15000"}`.
 
-Case counts are configurable. The defaults are 1,000 generated cases per function on every push and 100,000 nightly. Seeds are recorded, and every failing case is saved as a regression case.
+Case counts are configurable. Every push runs 100,000 generated cases per function and 2,000 generated programs for the semantics loop; a weekly scheduled run repeats that on new seeds while the code is unchanged. Seeds are recorded, and every failing case is saved as a regression case.
 
 ### What is trusted
 
