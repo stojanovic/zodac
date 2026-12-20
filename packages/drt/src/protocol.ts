@@ -10,8 +10,10 @@ export type NodeName = 'node' | 'node22'
 const STDERR_TAIL = 4000
 
 // A function whose work grows with an argument (a range over a 2^70 bound) never answers; a hang reports nothing, so
-// the batch is killed and the run fails instead. One process answers a whole batch, so the limit is generous.
-const DEFAULT_TIMEOUT_MS = 300_000
+// the process is killed and the run fails instead. The limit is on the wait for each reply, not on the whole batch,
+// which can hold hundreds of thousands of calls; the first reply also waits for startup, which may build drt-eval.
+const FIRST_REPLY_MS = 600_000
+const NEXT_REPLY_MS = 120_000
 
 export function requestLine(call: Call): string {
   return JSON.stringify({ function: call.function, args: call.args.map((arg) => toJson(arg)) })
@@ -48,17 +50,24 @@ export function exchange(options: Exchange): Promise<readonly Outcome[]> {
     const child = spawn(options.command, options.args, { cwd: options.cwd, stdio: ['pipe', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
-    const limit = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
-    const timer = setTimeout(() => {
-      const answered = stdout.split('\n').length - 1
-      const pending = options.calls[answered]
-      child.kill('SIGKILL')
-      const at = pending === undefined ? '' : `; the pending call was ${requestLine(pending)}`
-      fail(new Error(`${options.label} timed out after ${limit} ms with ${answered} of ${options.calls.length} calls answered${at}`))
-    }, limit)
+    let timer: NodeJS.Timeout | undefined
+    const wait = (limit: number) => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        const answered = stdout.split('\n').length - 1
+        const pending = options.calls[answered]
+        child.kill('SIGKILL')
+        const at = pending === undefined ? '' : `; the pending call was ${requestLine(pending)}`
+        fail(new Error(`${options.label} gave no reply for ${limit} ms after ${answered} of ${options.calls.length} calls${at}`))
+      }, limit)
+    }
+    wait(options.timeoutMs ?? FIRST_REPLY_MS)
     child.on('close', () => clearTimeout(timer))
     // Decoded as streams, so a UTF-8 character split across two chunks stays whole.
-    child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      stdout += chunk
+      if (chunk.includes('\n')) wait(options.timeoutMs ?? NEXT_REPLY_MS)
+    })
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk))
     child.on('error', fail)
     // A write error means the process stopped reading; its exit code and stderr, reported on close, say why.

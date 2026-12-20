@@ -54,7 +54,19 @@ describe('exchange', () => {
       { function: 'b', args: [1n] },
     ]
     await expect(exchange({ label: 'stuck', command: process.execPath, args: ['-e', answersOnce], calls, timeoutMs: 300 })).rejects.toThrow(
-      'stuck timed out after 300 ms with 1 of 2 calls answered; the pending call was {"function":"b","args":[{"$bigint":"1"}]}',
+      'stuck gave no reply for 300 ms after 1 of 2 calls; the pending call was {"function":"b","args":[{"$bigint":"1"}]}',
     )
+  })
+
+  test('the limit is on each reply, so a batch that keeps answering may run longer than it', async () => {
+    const steady = String.raw`let n = 0
+process.stdin.on('data', (d) => { n += String(d).split('\n').filter(Boolean).length })
+process.stdin.on('end', () => {
+  let i = 0
+  const t = setInterval(() => { process.stdout.write('{"ok":null}\n'); if (++i === n) clearInterval(t) }, 150)
+})`
+    const calls = [1, 2, 3, 4].map(() => ({ function: 'f', args: [] }))
+    const outcomes = await exchange({ label: 'steady', command: process.execPath, args: ['-e', steady], calls, timeoutMs: 300 })
+    expect(outcomes).toHaveLength(4)
   })
 })
