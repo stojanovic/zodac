@@ -1,6 +1,8 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { FunctionRef } from '@zodac/codec'
+import type { AstFunction } from '@zodac/frontend'
 import { describe, expect, test } from 'vitest'
 import { loadRegressions, saveRegressions } from '../src/regressions.ts'
 
@@ -64,6 +66,32 @@ describe('saveRegressions', () => {
       { function: 'f', args: [2n] },
       { function: 'g', args: [1n] },
     ])
+  })
+
+  test('keeps the applications of a call whose result is a function, and tells calls apart by them', () => {
+    const path = file()
+    saveRegressions(path, [
+      { function: 'adder', args: [1n], then: [[2n]] },
+      { function: 'adder', args: [1n], then: [[3n], [4n]] },
+      { function: 'adder', args: [1n], then: [[2n]] },
+    ])
+    expect(loadRegressions(path)).toEqual([
+      { function: 'adder', args: [1n], then: [[2n]] },
+      { function: 'adder', args: [1n], then: [[3n], [4n]] },
+    ])
+  })
+
+  test('saves the pool functions a case passes, by their definitions, so a replay does not depend on pool order', () => {
+    const path = file()
+    const double: AstFunction = {
+      name: 'pool__1',
+      params: [{ name: 'x0', type: { kind: 'int' } }],
+      result: { kind: 'int' },
+      body: { kind: 'bin', op: 'mul', left: { kind: 'var', name: 'x0' }, right: { kind: 'int', value: '2' } },
+    }
+    const unused: AstFunction = { ...double, name: 'pool__0', body: { kind: 'int', value: '0' } }
+    saveRegressions(path, [{ function: 'apply', args: [new FunctionRef('pool__1'), 5n] }], [unused, double])
+    expect(loadRegressions(path)).toEqual([{ function: 'apply', args: [new FunctionRef('pool__1'), 5n], functions: [double] }])
   })
 
   test('writes an empty case list for no calls', () => {

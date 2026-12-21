@@ -36,7 +36,12 @@
     { "input": "\"\\u0009\\u0008\\u000C\"", "canonical": "\"\\t\\b\\f\"" },
     { "input": "\"\\u0001\\n\\r\"", "canonical": "\"\\u0001\\n\\r\"" },
     { "input": "\"\\\\u0009\"", "canonical": "\"\\\\u0009\"" },
-    { "input": "\"a\\\\\\tb\"", "canonical": "\"a\\\\\\tb\"" }
+    { "input": "\"a\\\\\\tb\"", "canonical": "\"a\\\\\\tb\"" },
+    { "input": "{\"$fn\":\"double\"}", "canonical": "{\"$fn\":\"double\"}" },
+    { "input": " { \"$fn\" : \"double\" } ", "canonical": "{\"$fn\":\"double\"}" },
+    { "input": "[{\"$fn\":\"f\"},{\"$bigint\":\"1\"}]", "canonical": "[{\"$fn\":\"f\"},{\"$bigint\":\"1\"}]" },
+    { "input": "{\"g\":{\"$fn\":\"g\"},\"a\":null}", "canonical": "{\"a\":null,\"g\":{\"$fn\":\"g\"}}" },
+    { "input": "{\"$fn\":\"$bigint\"}", "canonical": "{\"$fn\":\"$bigint\"}" }
   ],
   "invalid": [
     { "input": "15000", "why": "a JSON number: integers must be tagged" },
@@ -62,6 +67,16 @@
     { "input": "{\"a\":{\"$bigint\":\"1\"},\"a\":{\"$bigint\":\"2\"}}", "why": "a duplicate key" },
     { "input": "{\"$bigint\":\"1\",\"$bigint\":\"2\"}", "why": "a duplicate tag key" },
     { "input": "{\"x\":[{\"a\":{\"b\":null},\"a\":null}]}", "why": "a nested duplicate key after a nested object" },
-    { "input": "{\"a\":null,\"\\u0061\":null}", "why": "a duplicate key spelled with an escape" }
+    { "input": "{\"a\":null,\"\\u0061\":null}", "why": "a duplicate key spelled with an escape" },
+    { "input": "{\"$fn\":1}", "why": "a function name that is a number" },
+    { "input": "{\"$fn\":null}", "why": "a function name that is null" },
+    { "input": "{\"$fn\":[\"f\"]}", "why": "a function name that is an array" },
+    { "input": "{\"$fn\":{\"$bigint\":\"1\"}}", "why": "a function name that is a tagged integer" },
+    { "input": "{\"$fn\":\"\"}", "why": "an empty function name" },
+    { "input": "{\"$fn\":\"f\",\"x\":null}", "why": "a function tag with another key" },
+    { "input": "{\"$fn\":\"f\",\"$bigint\":\"1\"}", "why": "a function tag with an integer tag" },
+    { "input": "{\"$fn\":\"f\",\"$fn\":\"g\"}", "why": "a duplicate function tag" },
+    { "input": "{\"$fn\":\"\\ud800\"}", "why": "a lone surrogate in a function name" },
+    { "input": "{\"x\":[{\"$fn\":true}]}", "why": "a nested function name that is a boolean" }
   ]
 }

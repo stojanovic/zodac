@@ -21,9 +21,12 @@ def keep__ast : FunDecl where
   params := ["b"]
   body := .field (.var "b") "value"
 
-def table__keep : Calls := extend noCalls keep__ast
+def table : Table := [keep__ast]
 
-theorem keep__correct (b : Box) : table__keep "keep" [encode b] = .ok (encode (keep b)) := by
-  translation_equiv [table__keep, keep__ast, keep, getField, Box.encode__any]
+theorem keep__limit (b : Box) : limit table "keep" [encode b] = .ok (encode (keep b)) := by
+  translation_call keep__ast [keep__ast, keep, getField, Box.encode__any]
+
+theorem keep__correct (b : Box) : Returns table "keep" [encode b] (encode (keep b)) :=
+  limit_ok.mp (keep__limit b)
 
 end CheckFixtures.WrongEncoder

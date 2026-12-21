@@ -1,9 +1,9 @@
 import type { AstType, AstTypeDecl, BinOp } from '../ast.ts'
 import { ts } from '../checker.ts'
 import { bind, type Context, declareLocal, reject, type Site } from '../context.ts'
-import type { Diagnostic, DiagnosticCode } from '../diagnostics.ts'
+import type { DiagnosticCode } from '../diagnostics.ts'
+import { compileDeclared } from '../statements.ts'
 import { isInt, type Typed } from '../typed.ts'
-import { compileType } from '../types.ts'
 import { compileTest } from './conditional.ts'
 
 // The `let` variables a statement list has declared, in declaration order, with their declared types.
@@ -15,26 +15,19 @@ type Accumulator = { readonly name: string; readonly type: AstType; readonly fie
 
 type RecordType = { readonly kind: 'record'; readonly name: string }
 
-// With several accumulators the fold's state is `state`, of the generated `record`; with one, it is that accumulator.
-type Loop =
-  | { readonly accumulators: readonly Accumulator[]; readonly record: undefined }
-  | { readonly accumulators: readonly Accumulator[]; readonly record: RecordType; readonly state: string }
+// With several accumulators the fold's state is `state`, of the generated `record`, and `joins` names the record each if
+// with statements after it joins its branches into; with one, the state is that accumulator.
+type Loop = { readonly accumulators: readonly Accumulator[]; readonly record: undefined } | RecordLoop
 
-// `current` holds each accumulator's expression at this point of the body.
-// Where compiling continues after a branch's own statements: the statements after the if, in the site from before
-// it, so names a branch declares are out of scope again, as in TypeScript.
-type Resume = { readonly statements: readonly ts.Statement[]; readonly site: Site }
-
-type Body = {
-  readonly site: Site
-  readonly statements: readonly ts.Statement[]
-  readonly current: Reads
-  readonly resumes: readonly Resume[]
-  readonly branches: number
+type RecordLoop = {
+  readonly accumulators: readonly Accumulator[]
+  readonly record: RecordType
+  readonly state: string
+  readonly joins: ReadonlyMap<ts.IfStatement, string>
 }
 
-// Each if writes the statements after it into both branches, so the body doubles per if along a path.
-const MAX_BRANCHES = 8
+// `current` holds each accumulator's expression at this point of the body.
+type Body = { readonly site: Site; readonly statements: readonly ts.Statement[]; readonly current: Reads }
 
 type Reads = ReadonlyMap<string, Typed>
 
@@ -81,13 +74,13 @@ export function compileLoop({ site, statement, lets }: LoopStatement, rest: (sit
   if (accumulators.length < declared.length) return skip(undefined, statement)
   const position = loopPosition(statement)
   if (position === undefined) return skip('S112', statement)
-  const loop = loopOf(ctx, { accumulators, ...position })
+  const loop = loopOf(ctx, { accumulators, ...position, body: statement.statement })
   const withAccumulators = accumulators.reduce((inner, acc) => bind(inner, acc.name, acc.type), outer)
   const itemNamed = declareLocal(withAccumulators, item)
   const element = array?.type.kind === 'array' ? array.type.element : undefined
   const bodySite = bind(withAccumulators, item.text, element)
   const before = ctx.diagnostics.length
-  const body = compileBody(loop, { site: bodySite, statements: statementsOf(statement.statement), current: startReads(loop), resumes: [], branches: 0 })
+  const body = compileBody(loop, { site: bodySite, statements: statementsOf(statement.statement), current: startReads(loop) })
   // A loop that assigns nothing has no value to fold.
   if (loop.accumulators.length === 0 && ctx.diagnostics.length === before) reject(ctx, 'S112', statement)
   // The rest keeps the function's expected result, which the loop body does not see.
@@ -117,15 +110,20 @@ export function loopAssigned(statements: readonly ts.Statement[]): ReadonlySet<s
   return names
 }
 
-function loopOf(
-  ctx: Context,
-  { accumulators, fn, n }: { readonly accumulators: readonly Omit<Accumulator, 'field'>[]; readonly fn: string; readonly n: number },
-): Loop {
+type LoopShape = {
+  readonly accumulators: readonly Omit<Accumulator, 'field'>[]
+  readonly fn: string
+  readonly n: number
+  readonly body: ts.Statement
+}
+
+function loopOf(ctx: Context, { accumulators, fn, n, body }: LoopShape): Loop {
   const fields = accumulators.map((acc) => ({ ...acc, field: `${acc.name}__loop${n}` }))
   if (fields.length < 2) return { accumulators: fields, record: undefined }
   const name = `${fn}__loop${n}`
   ctx.types.set(name, { kind: 'record', name, fields: fields.map((acc) => ({ name: acc.field, type: acc.type })) })
-  return { accumulators: fields, record: { kind: 'record', name }, state: `loop${n}__state` }
+  const joins = new Map(joinedIfs(body).map((statement, i) => [statement, `loop${n}__join${i + 1}`]))
+  return { accumulators: fields, record: { kind: 'record', name }, state: `loop${n}__state`, joins }
 }
 
 function foldInto(loop: Loop, parts: { readonly array: Typed; readonly item: string; readonly body: Typed; readonly after: Typed }): Typed | undefined {
@@ -139,18 +137,25 @@ function foldInto(loop: Loop, parts: { readonly array: Typed; readonly item: str
   const { accumulators, record: type, state } = loop
   const init: Typed = { kind: 'record', type, fields: accumulators.map((acc) => ({ name: acc.field, value: variable(acc) })) }
   const fold: Typed = { kind: 'fold', type, array, init, acc: state, item, body }
-  const reads = startReads(loop)
-  const unpacked = accumulators.reduceRight<Typed>(
-    (inner, acc) => ({ kind: 'let', type: acc.type, name: acc.name, value: reads.get(acc.name) ?? variable(acc), body: inner }),
-    after,
-  )
-  return { kind: 'let', type, name: state, value: fold, body: unpacked }
+  return { kind: 'let', type, name: state, value: fold, body: unpack(loop, state, after) }
 }
 
 function startReads(loop: Loop): Reads {
-  if (loop.record === undefined) return new Map(loop.accumulators.map((acc) => [acc.name, variable(acc)]))
-  const state: Typed = { kind: 'var', type: loop.record, name: loop.state }
-  return new Map(loop.accumulators.map((acc) => [acc.name, { kind: 'field', type: acc.type, record: state, name: acc.field }]))
+  return loop.record === undefined ? new Map(loop.accumulators.map((acc) => [acc.name, variable(acc)])) : fieldReads(loop, loop.state)
+}
+
+function fieldReads(loop: RecordLoop, from: string): Reads {
+  const record: Typed = { kind: 'var', type: loop.record, name: from }
+  return new Map(loop.accumulators.map((acc) => [acc.name, { kind: 'field', type: acc.type, record, name: acc.field }]))
+}
+
+// Binds each accumulator, in order, to its field of the loop record held in `from`.
+function unpack(loop: RecordLoop, from: string, body: Typed): Typed {
+  const reads = fieldReads(loop, from)
+  return loop.accumulators.reduceRight<Typed>(
+    (inner, acc) => ({ kind: 'let', type: acc.type, name: acc.name, value: reads.get(acc.name) ?? variable(acc), body: inner }),
+    body,
+  )
 }
 
 function variable(acc: Omit<Accumulator, 'field'>): Typed {
@@ -166,10 +171,7 @@ function finalValue(loop: Loop, current: Reads): Typed | undefined {
 
 function compileBody(loop: Loop, body: Body): Typed | undefined {
   const [first, ...others] = body.statements
-  if (first === undefined) {
-    const [next, ...outer] = body.resumes
-    return next === undefined ? finalValue(loop, body.current) : compileBody(loop, { ...body, ...next, resumes: outer })
-  }
+  if (first === undefined) return finalValue(loop, body.current)
   const after = { ...body, statements: others }
   if (ts.isExpressionStatement(first) && isAssignment(first.expression)) return compileAssignment(loop, first.expression, after)
   if (ts.isVariableStatement(first)) return compileLocal(loop, first, after)
@@ -186,7 +188,7 @@ function skipBody(loop: Loop, after: Body): undefined {
 }
 
 function atEnd(body: Body): boolean {
-  return body.statements.length === 0 && body.resumes.every((resume) => resume.statements.length === 0)
+  return body.statements.length === 0
 }
 
 function compileAssignment(loop: Loop, node: ts.AssignmentExpression<ts.AssignmentOperatorToken>, after: Body): Typed | undefined {
@@ -214,59 +216,51 @@ function arithmetic({ op, left, right }: { readonly op: BinOp; readonly left: Ty
   return isInt(left.type) && isInt(right.type) ? { kind: 'bin', type: { kind: 'int' }, op, left, right } : undefined
 }
 
+// Inside a loop body only const declares; a let there is S102.
 function compileLocal(loop: Loop, statement: ts.VariableStatement, after: Body): Typed | undefined {
-  const { ctx, scope, narrowings } = after.site
-  const scoped = statement.declarationList.flags & ts.NodeFlags.BlockScoped
-  const isConst = scoped === ts.NodeFlags.Const
-  if (!isConst) reject(ctx, scoped === ts.NodeFlags.Let || scoped === ts.NodeFlags.None ? 'S102' : 'S112', statement)
-  const [declaration, ...extra] = statement.declarationList.declarations
-  if (declaration === undefined || extra.length > 0 || !ts.isIdentifier(declaration.name) || declaration.initializer === undefined) {
-    reject(ctx, 'S112', statement)
-    return skipBody(loop, after)
-  }
-  const name = declaration.name.text
-  const named = declareLocal(after.site, declaration.name)
-  const annotated = declaration.type === undefined ? undefined : compileType(ctx, declaration.type)
-  const compiled = ctx.compile.expr({ ctx, scope, narrowings, expected: annotated }, declaration.initializer)
-  const value = rewrite(after.current, compiled)
-  const type = declaration.type === undefined ? compiled?.type : annotated
-  const body = compileBody(loop, { ...after, site: bind(after.site, name, type) })
-  if (!isConst || !named || type === undefined || value === undefined || body === undefined) return undefined
+  const declared = compileDeclared(after.site, statement, () => false)
+  if (declared === undefined) return skipBody(loop, after)
+  const { name, type } = declared
+  const value = rewrite(after.current, declared.value)
+  const body = compileBody(loop, { ...after, site: declared.site })
+  if (!declared.accepted || type === undefined || value === undefined || body === undefined) return undefined
   return { kind: 'let', type, name, value, body }
 }
 
-// The statements after the if are written into both branches, so each path ends in its own final value.
+// Each branch compiles only its own statements and ends in the accumulators' values after it. With nothing after the if, the if
+// is the final value; otherwise compileJoin writes the statements after it once.
 // A branch narrowing an accumulator read from the loop record would read the record's un-narrowed field, so that test is rejected;
 // a ?: in an expression narrows a fresh binding instead (see rebind).
 function compileBranch(loop: Loop, statement: ts.IfStatement, after: Body): Typed | undefined {
-  if (after.branches >= MAX_BRANCHES) {
-    reject(after.site.ctx, 'S128', statement)
-    return undefined
-  }
   const elseStatement = statement.elseStatement
   const held = [...heldReads(after.current).keys()]
   let narrowsHeld = false
   const enter = (site: Site, own: readonly ts.Statement[]): Typed | undefined => {
     narrowsHeld ||= held.some((name) => site.scope.get(name) !== after.site.scope.get(name) || site.narrowings.get(name) !== after.site.narrowings.get(name))
-    const before = site.ctx.diagnostics.length
-    const resume = { statements: after.statements, site: after.site }
-    const body = compileBody(loop, { ...after, site, statements: own, resumes: [resume, ...after.resumes], branches: after.branches + 1 })
-    dropRepeats(site.ctx.diagnostics, before)
-    return body
+    return compileBody(loop, { site, statements: own, current: after.current })
   }
   const compiled = compileTest(after.site, statement.expression, {
     then: (site) => enter(site, statementsOf(statement.thenStatement)),
     else: (site) => enter(site, elseStatement === undefined ? [] : statementsOf(elseStatement)),
   })
-  if (narrowsHeld) return reject(after.site.ctx, 'S112', statement.expression)
-  return rewrite(after.current, compiled)
+  if (narrowsHeld) reject(after.site.ctx, 'S112', statement.expression)
+  const value = narrowsHeld ? undefined : rewrite(after.current, compiled)
+  if (atEnd(after)) return value
+  return value === undefined ? skipBody(loop, after) : compileJoin(loop, { statement, value }, after)
 }
 
-// The statements after an if compile once per branch, so the second branch reports the tail's diagnostics again.
-function dropRepeats(diagnostics: Diagnostic[], from: number): void {
-  const seen = new Set(diagnostics.slice(0, from).map((d) => JSON.stringify(d)))
-  const fresh = diagnostics.slice(from).filter((d) => !seen.has(JSON.stringify(d)))
-  diagnostics.splice(from, diagnostics.length - from, ...fresh)
+// The statements after an if read each accumulator from a let of the joined branches, in the site from before the if, so names
+// a branch declares and narrowings it makes end with it, as in TypeScript.
+function compileJoin(loop: Loop, joined: { readonly statement: ts.IfStatement; readonly value: Typed }, after: Body): Typed | undefined {
+  const site = loop.accumulators.reduce((inner, acc) => bind(inner, acc.name, acc.type), after.site)
+  const current: Reads = new Map(loop.accumulators.map((acc) => [acc.name, variable(acc)]))
+  const rest = compileBody(loop, { site, statements: after.statements, current })
+  const [single] = loop.accumulators
+  if (rest === undefined || single === undefined) return undefined
+  if (loop.record === undefined) return { kind: 'let', type: single.type, name: single.name, value: joined.value, body: rest }
+  const name = loop.joins.get(joined.statement)
+  if (name === undefined) return reject(after.site.ctx, 'S112', joined.statement)
+  return { kind: 'let', type: loop.record, name, value: joined.value, body: unpack(loop, name, rest) }
 }
 
 function heldReads(current: Reads): Reads {
@@ -364,6 +358,26 @@ function substitute(node: Typed, reads: Reads): Typed {
     case 'size':
     case 'entries':
       return { ...node, map: go(node.map) }
+    case 'closure': {
+      // Captures are names, not expressions, so a captured accumulator is bound to its current value around the closure.
+      const held = node.captures.find((name) => reads.has(name))
+      return held === undefined ? node : rebind(node, held, reads)
+    }
+    case 'apply':
+      return { ...node, fn: go(node.fn), args: node.args.map(go) }
+    case 'bind':
+      return { ...node, value: go(node.value), body: under([node.name], node.body) }
+    case 'array':
+      return { ...node, items: node.items.map(go) }
+    case 'update':
+      // The updated record must stay a variable, so a held accumulator is bound to its current value around the update.
+      if (reads.has(node.record.name)) return rebind(node, node.record.name, reads)
+      return { ...node, fields: node.fields.map((field) => ({ name: field.name, value: go(field.value) })) }
+    case 'uncons':
+      return { ...node, array: go(node.array) }
+    case 'every':
+    case 'some':
+      return { ...node, array: go(node.array), body: under([node.item], node.body) }
   }
 }
 
@@ -389,6 +403,21 @@ function assignedNames(statement: ts.Statement): ReadonlySet<string> {
 
 function statementsOf(statement: ts.Statement): readonly ts.Statement[] {
   return ts.isBlock(statement) ? statement.statements : [statement]
+}
+
+// The ifs of a loop body that statements follow in their own statement list, in source order: the ones compileJoin joins.
+function joinedIfs(body: ts.Statement): readonly ts.IfStatement[] {
+  const found: ts.IfStatement[] = []
+  const visit = (statements: readonly ts.Statement[]): void => {
+    statements.forEach((statement, i) => {
+      if (!ts.isIfStatement(statement)) return
+      if (i < statements.length - 1) found.push(statement)
+      visit(statementsOf(statement.thenStatement))
+      if (statement.elseStatement !== undefined) visit(statementsOf(statement.elseStatement))
+    })
+  }
+  visit(statementsOf(body))
+  return found
 }
 
 function loopItem(statement: ts.ForOfStatement): ts.Identifier | undefined {

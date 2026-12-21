@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import semanticsJson from './semantics-names.json' with { type: 'json' }
 
 export const DIAGNOSTICS = {
   S100: {
@@ -32,8 +32,10 @@ export const DIAGNOSTICS = {
     rewrite: 'Use === or !== on bigint, boolean, tag or null values.',
   },
   S108: {
-    reason: 'Calls reach only earlier functions in the same file, and never recursively.',
-    rewrite: 'Declare the function above its first use, or inline it.',
+    construct: 'a call to a function not declared above in the same file or imported, or a method call other than reduce, map, filter, concat, every or some',
+    reason:
+      'Calls reach earlier functions of the file, functions imported from other theorem files, the function itself through structural recursion, and function values.',
+    rewrite: 'Declare the function above its first use or import it, and call a function value through a parameter, const or field of function type.',
   },
   S109: {
     reason: 'The only assignment is to a let accumulator, inside the for...of loop that updates it.',
@@ -49,16 +51,18 @@ export const DIAGNOSTICS = {
   },
   S112: {
     reason:
-      'The subset has bigint and boolean values, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, const, if, ?:, switch, calls to earlier functions, reduce, map, filter, concat, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size and entries from @zodac/stdlib.',
+      'The subset has bigint and boolean values, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min and max from @zodac/stdlib.',
     rewrite: 'Rewrite it with the constructs listed in the reason.',
   },
   S113: {
-    reason: 'Theorem files import only @zodac/stdlib.',
-    rewrite: 'Copy the needed function into this file, or import it from @zodac/stdlib.',
+    construct: 'an import other than named imports from @zodac/stdlib or from a relative theorem file, a default or namespace import, or a re-export',
+    reason: "Theorem files import only @zodac/stdlib and other theorem files (.theorem.ts, .zodac.ts or .lean.ts), by name, with the file's real extension.",
+    rewrite: "Write import { name } from './other.lean.ts' or from '@zodac/stdlib'.",
   },
   S114: {
-    reason: 'A record value names every field of its declared type, once.',
-    rewrite: 'Write every field of the declared record type, without spread, methods or computed keys.',
+    construct: 'an object literal that does not list exactly the fields of a declared record type, other than one leading spread of a value of that type',
+    reason: 'A record value names every field of its declared type once, or spreads one value of that type first and overrides some of its fields.',
+    rewrite: 'Write every field of the declared record type, or { ...value, field: newValue } with value of the same type.',
   },
   S115: {
     reason: "A string is allowed only as a union's tag value.",
@@ -104,10 +108,42 @@ export const DIAGNOSTICS = {
     rewrite: 'Use length(xs) or elementAt(xs, i) from @zodac/stdlib.',
   },
   S128: {
-    reason: 'A loop body may pass at most 8 if statements along any path: each if copies the rest of the body into both branches.',
-    rewrite: 'Split the loop body: move part of it into a function and call it from the loop.',
+    construct: "retired in phase 4: a loop body's ifs share the rest of the body",
+    reason: 'A loop body may hold any number of if statements.',
+    rewrite: 'No rewrite needed.',
   },
-} as const satisfies Record<string, { readonly reason: string; readonly rewrite: string }>
+  S129: {
+    construct: 'an import cycle between theorem files',
+    reason: 'Each theorem file becomes a Lean module, and Lean modules cannot import each other in a cycle.',
+    rewrite: 'Move the shared declarations into a third file that both import.',
+  },
+  S134: {
+    construct: 'imports of two theorem files neither of which imports the other',
+    reason: "A module's Lean call table extends its last import's table, so every other imported file must be one the last import also imports.",
+    rewrite: 'Import the files in a chain: make the last imported file import the others, or move what this file uses into one of them.',
+  },
+  S130: {
+    construct: 'two theorem files with the same name apart from their suffix in one directory',
+    reason: '.theorem.ts, .zodac.ts and .lean.ts mark the same kind of file, and both files would become the same Lean module.',
+    rewrite: 'Rename one of the files.',
+  },
+  S131: {
+    construct: 'recursion that is not structural, mutual recursion, or a record type that contains itself',
+    reason:
+      "A recursive call must pass a smaller value: a field of a variant of the parameter's recursive union, the tail from uncons(param), or param - 1n below a guard if (param <= c) with c >= 0, so Lean accepts that it ends.",
+    rewrite: "Recurse on a union variant's field, on uncons(xs).tail, or on n - 1n after if (n <= 0n) return ..., or use a for...of loop or a fold.",
+  },
+  S132: {
+    construct: 'a function value that reads a let variable',
+    reason: 'JavaScript captures the variable, which later assignments change, while the Lean translation captures its value.',
+    rewrite: 'Copy the variable into a const first and use the const in the function.',
+  },
+  S133: {
+    construct: 'a type parameter with a constraint or default, or a generic function used as a value',
+    reason: 'Type parameters are unbounded and become Lean type variables, and a function value has one concrete type.',
+    rewrite: 'Remove the extends or default, and wrap a generic function in an arrow with concrete types before passing it.',
+  },
+} as const satisfies Record<string, { readonly construct?: string; readonly reason: string; readonly rewrite: string }>
 
 export type DiagnosticCode = keyof typeof DIAGNOSTICS
 
@@ -143,13 +179,13 @@ export const LEAN_KEYWORDS: ReadonlySet<string> = new Set(
 export const STDLIB_NAMES: ReadonlySet<string> = new Set(
   (
     'Brand Checked Result ok err NonZero nonZero divide remainder DivisionByZero ' +
-    'length elementAt slice range sortBy equals Entry OrderedMap emptyMap get set remove size entries'
+    'length elementAt slice range sortBy equals Entry OrderedMap emptyMap get set remove size entries uncons min max Uncons'
   ).split(' '),
 )
 
 // Every name `open Semantics` makes visible in the generated Lean, generated from the built environment.
 function semanticsNames(): readonly string[] {
-  const names: unknown = JSON.parse(readFileSync(new URL('./semantics-names.json', import.meta.url), 'utf8'))
+  const names: unknown = semanticsJson
   if (!Array.isArray(names) || names.length === 0 || !names.every((name) => typeof name === 'string')) {
     throw new Error('semantics-names.json must be a non-empty array of names')
   }

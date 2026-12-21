@@ -1,3 +1,5 @@
+import Lean
+import Semantics
 import Translate.Render
 import Ast.Json
 
@@ -43,6 +45,18 @@ def throwAll (errors : List String) : IO Unit :=
   throwAll (mismatch "Golden/Ledger.lean" defs (renderDefs m "Golden.Ledger") ++
     mismatch "Golden/Ledger/Equiv.lean" equiv (renderEquiv m "Golden.Ledger"))
 
+-- Four modules importing each other: the version 5 golden.
+#eval show IO Unit from do
+  let errors ← ["Money", "Rules", "Wallet", "Cycles"].mapM fun name => do
+    let path := s!"Golden/CreditWallet/{name}"
+    let moduleName := s!"Golden.CreditWallet.{name}"
+    let m ← Ast.Module.load s!"{path}.ast.json"
+    let defs ← IO.FS.readFile s!"{path}.lean"
+    let equiv ← IO.FS.readFile s!"{path}/Equiv.lean"
+    pure (mismatch s!"{path}.lean" defs (renderDefs m moduleName) ++
+      mismatch s!"{path}/Equiv.lean" equiv (renderEquiv m moduleName))
+  throwAll errors.flatten
+
 def v (x : String) : Expr := .var x
 
 def ints (names : List String) : List Ast.Param := names.map (⟨·, .int⟩)
@@ -82,28 +96,33 @@ def h : Ast.Function := intFn "h" ["a"] (.bin .mul (v "a") (.int 2))
     "  { x := (if a < b then a else b), y := a + b }",
     "  body := .record [(\"x\", .ite (.bin .lt (.var \"a\") (.var \"b\")) (.var \"a\") (.var \"b\")), (\"y\", .bin .add (.var \"a\") (.var \"b\"))]"]
 
--- A call argument that is a call is parenthesized; callees are listed once, in order of first call.
+-- A call argument that is a call is parenthesized; callees are listed once, in order of first call, by their
+-- `__limit` theorems. One table holds every function in source order, last in the definitions file.
 #eval throwAll <|
   let body := .bin .add (.call "g" [v "a", v "a"]) (.call "h" [.call "g" [v "a", .int 1]])
   let m := moduleOf [] [g, h, intFn "f" ["a"] body]
-  missing (renderDefs m "T") [
+  let defs := renderDefs m "T"
+  missing defs [
     "  (g a a) + (h (g a 1))",
     "  body := .bin .add (.call \"g\" [.var \"a\", .var \"a\"]) (.call \"h\" [.call \"g\" [.var \"a\", .int 1]])",
-    "def table__g : Calls := extend noCalls g__ast",
-    "def table__h : Calls := extend table__g h__ast",
-    "def table__f : Calls := extend table__h f__ast"] ++
+    "/-- Every function of this module. -/",
+    "def table : Table := [g__ast, h__ast, f__ast]"] ++
+  (if defs.endsWith "def table : Table := [g__ast, h__ast, f__ast]\n\nend T\n" then [] else [s!"table not last in:\n{defs}"]) ++
   missing (renderEquiv m "T") [
-    "  translation_equiv [table__g, g__ast, g]",
-    -- f's call to g passes h's call table, so the proof needs h's skip lemma, emitted after h's theorem.
-    "  translation_equiv [table__f, f__ast, f, g__correct, h__correct, table__h__skip]",
-    "theorem table__h__skip (fn : String) (args : List Value) (other : (fn == \"h\") = false) :",
-    "    table__h fn args = table__g fn args := by",
-    "  simp [table__h, extend, h__ast, other]"]
+    "theorem g__limit (a : Int) (b : Int) :",
+    "    limit table \"g\" [encode a, encode b] = .ok (encode (g a b)) := by",
+    "  translation_call g__ast [g__ast, g]",
+    "theorem g__correct (a : Int) (b : Int) :",
+    "    Returns table \"g\" [encode a, encode b] (encode (g a b)) :=",
+    "  limit_ok.mp (g__limit a b)",
+    "  translation_call f__ast [f__ast, f, g__limit, h__limit]"]
 
--- A function whose callees are all adjacent gets no skip lemma, which keeps the golden files unchanged.
+-- No chain of call tables is left: no `extend`, no `noCalls`, no skip lemma, even when a call passes a function.
 #eval throwAll <|
-  let m := moduleOf [] [g, intFn "f" ["a"] (.call "g" [v "a", v "a"])]
-  if (renderEquiv m "T").contains "_skip" then [s!"unexpected skip lemma in:\n{renderEquiv m "T"}"] else []
+  let m := moduleOf [] [g, h, intFn "f" ["a"] (.call "g" [v "a", v "a"])]
+  let out := renderDefs m "T" ++ renderEquiv m "T"
+  ["extend", "noCalls", "_skip", "table__"].filterMap fun word =>
+    if out.contains word then some s!"unexpected {word} in:\n{out}" else none
 
 -- A negative literal renders `(-k)` inline and `.int (-k)` in the AST term.
 #eval throwAll <|
@@ -119,9 +138,12 @@ def h : Ast.Function := intFn "h" ["a"] (.bin .mul (v "a") (.int 2))
   let m := moduleOf [] [intFn "f" [] (.int 7)]
   missing (renderDefs m "T") ["@[translation_def] def f : Int :=", "  7", "  params := []"] ++
   missing (renderEquiv m "T") [
+    "theorem f__limit :",
+    "    limit table \"f\" [] = .ok (encode f) := by",
+    "  translation_call f__ast [f__ast, f]",
     "theorem f__correct :",
-    "    table__f \"f\" [] = .ok (encode f) := by",
-    "  translation_equiv [table__f, f__ast, f]"]
+    "    Returns table \"f\" [] (encode f) :=",
+    "  limit_ok.mp f__limit"]
 
 -- An array of arrays parenthesizes its element type, at any depth.
 #eval throwAll <|
@@ -223,12 +245,12 @@ private def rOf (e : Expr) : Expr := .record "R" [("x", e)]
   let defs := renderDefs (moduleOf [recordR] [g, h]) "T"
   let lines := defs.splitOn "\n"
   let untagged := lines.filter fun l => l.startsWith "def " &&
-    !(l.endsWith "_ast : FunDecl where" || l.startsWith "def table_")
+    !(l.endsWith "_ast : FunDecl where" || l.startsWith "def table : Table")
   missing defs [
     "@[translation_def] def g (a : Int) (b : Int) : Int :=",
     "@[translation_def] def h (a : Int) : Int :=",
     "def g__ast : FunDecl where",
-    "def table__g : Calls := extend noCalls g__ast",
+    "def table : Table := [g__ast, h__ast]",
     "instance : Encode R := ⟨fun r => .record [(\"x\", encode r.x)]⟩"] ++
   (if (lines.filter (·.startsWith "@[translation_def]")).length == 2 && untagged.isEmpty then []
     else [s!"attribute misplaced in:\n{defs}"])
@@ -247,7 +269,7 @@ private def rOf (e : Expr) : Expr := .record "R" [("x", e)]
 -- An empty module still renders a well-formed file with one blank line between blocks.
 #eval throwAll <|
   mismatch "empty defs"
-    "-- Generated from E.ast.json by `lake exe translate`. Do not edit.\nimport Semantics\n\nnamespace E\n\nopen Semantics\n\nend E\n"
+    "-- Generated from E.ast.json by `lake exe translate`. Do not edit.\nimport Semantics\n\nnamespace E\n\nopen Semantics\n\n/-- Every function of this module. -/\ndef table : Table := []\n\nend E\n"
     (renderDefs (moduleOf [] []) "E")
 
 private def flag : Ast.TypeDecl := .union "Flag" "on"
@@ -265,7 +287,7 @@ private def ref : Ast.TypeDecl := .brand "Ref" .int none
 private def nullableInt : Ast.Ty := .nullable .int
 
 -- A nullable, result or array inside another type is parenthesized. Union, nullable and result parameters are
--- case-split before `translation_equiv`, in parameter order; an array parameter is not.
+-- case-split before `translation_call`, in parameter order; an array parameter is not.
 #eval throwAll <|
   let f : Ast.Function := {
     name := "f"
@@ -279,7 +301,7 @@ private def nullableInt : Ast.Ty := .nullable .int
       "(c : Except DivisionByZero (List Int)) (d : Bool) (e : NonZero) : Option (Except Bool Int) :=",
     "  none",
     "  body := .null"] ++
-  missing (renderEquiv m "T") ["  cases b <;> cases c <;> translation_equiv [table__f, f__ast, f]"]
+  missing (renderEquiv m "T") ["  cases b <;> cases c <;> translation_call f__ast [f__ast, f]"]
 
 -- A boolean tag renders `true__` / `false__`; a variant with no other field has no binders and no parentheses.
 -- A match arm reads the narrowed field through its binder, and the AST term is the erased `if` chain.
@@ -314,8 +336,8 @@ private def nullableInt : Ast.Ty := .nullable .int
     "  body := .ite (.bin .gt (.var \"a\") (.int 0)) (.record [(\"on\", .bool true), (\"level\", .var \"a\")]) " ++
       "(.record [(\"on\", .bool false)])"] ++
   missing (renderEquiv m "T") [
-    "  cases f <;> translation_equiv [table__levelOf, levelOf__ast, levelOf]",
-    "  translation_equiv [table__mk, mk__ast, mk]"]
+    "  cases f <;> translation_call levelOf__ast [levelOf__ast, levelOf]",
+    "  translation_call mk__ast [mk__ast, mk]"]
 
 -- A match arm binds a field by its own name, `on_f` when that name is already in scope, and `_` when the arm does
 -- not read it. Arms follow the union's order, the default fills a variant without an arm, and a `let` body starts
@@ -444,7 +466,7 @@ private def box : Ast.TypeDecl := .record "Box" [⟨"o", nullableInt⟩]
     "  body := .record [(\"ok\", .bool true), (\"value\", .var \"a\")]",
     "  .error true",
     "  let z : Int := (match x with | none => 0 | some x => x)"] ++
-  missing (renderEquiv m "T") ["  cases r <;> translation_equiv [table__mr, mr__ast, mr]"]
+  missing (renderEquiv m "T") ["  cases r <;> translation_call mr__ast [mr__ast, mr]"]
 
 -- Booleans: `&&`, `||` and `!` with their operands wrapped as for `bin`, except a `!` operand of `&&` or `||`.
 -- An arithmetic chain leans left, so a left operand at the same precedence needs no parentheses.
@@ -480,7 +502,9 @@ private def box : Ast.TypeDecl := .record "Box" [⟨"o", nullableInt⟩]
     ("match on an undeclared union", moduleOf [] [intFn "f" ["a"] (.match_ "a" "Nope" "kind" [] (some (.int 0)))]),
     ("union tag that is not a literal", moduleOf [.union "U" "kind" [[⟨"kind", .int⟩]]] []),
     ("entry field other than key or value",
-      moduleOf [] [{ name := "f", params := [⟨"e", .entry .int⟩], result := .int, body := .field (v "e") "other" }])]
+      moduleOf [] [{ name := "f", params := [⟨"e", .entry .int⟩], result := .int, body := .field (v "e") "other" }]),
+    ("function type with no parameters",
+      moduleOf [] [{ name := "f", params := [⟨"g", .function [] .int⟩], result := .int, body := .int 0 }])]
   cases.filterMap fun (label, m) =>
     if (renderDefs m "T").contains unrenderable then none else some s!"{label}: rendered without {repr unrenderable}"
 
@@ -542,9 +566,8 @@ private def ints2 : List Ast.Param := [⟨"xs", .array .int⟩, ⟨"ys", .array 
     "  Decidable.decide ((!p) = (p && q))",
     "  body := .equals (.nullable .scalar) (.var \"a\") (.var \"o\")"] ++
   missing (renderEquiv m "T") [
-    "  translation_equiv [table__picks, picks__ast, picks, g__correct, table__lists__skip, table__ones__skip]",
-    "  translation_equiv [table__same, same__ast, same, g__correct, table__lists__skip, table__ones__skip, " ++
-      "table__picks__skip, table__at__skip, table__sorted__skip]"]
+    "  translation_call picks__ast [picks__ast, picks, g__limit]",
+    "  translation_call same__ast [same__ast, same, g__limit]"]
 
 -- Map forms: `emptyMap` is ascribed where Lean has no expected type, `get`, `set` and `remove` take call arguments,
 -- `size` reads the map's length, `entries` is the map itself, and an entry's `key` and `value` are `.1` and `.2`. A
@@ -573,9 +596,9 @@ private def ints2 : List Ast.Param := [⟨"xs", .array .int⟩, ⟨"ys", .array 
     "  body := .bin .eq (.length (.mapSet (.var \"m\") (.int 1) (.int 2))) (.int 0)",
     "  let a : IntMap Int := IntMap.empty"] ++
   missing (renderEquiv m "T") [
-    "  translation_equiv [table__tally, tally__ast, tally, Semantics.encode_emptyMap (V := Int)]",
-    "  translation_equiv [table__biggest, biggest__ast, biggest]",
-    "  translation_equiv [table__two, two__ast, two, Semantics.encode_emptyMap (V := Int), " ++
+    "  translation_call tally__ast [tally__ast, tally, Semantics.encode_emptyMap (V := Int)]",
+    "  translation_call biggest__ast [biggest__ast, biggest]",
+    "  translation_call two__ast [two__ast, two, Semantics.encode_emptyMap (V := Int), " ++
       "Semantics.encode_emptyMap (V := Bool)]"]
 
 private def item : Ast.TypeDecl := .record "Item" [⟨"flag", .union "Flag"⟩, ⟨"n", .int⟩]
@@ -621,7 +644,7 @@ private def item : Ast.TypeDecl := .record "Item" [⟨"flag", .union "Flag"⟩, 
     else [s!"Item's instances missing or out of order in:\n{defs}"]) ++
   (if defs.contains "EncodeNotNull Opt" || defs.contains "EqualsEncode Opt" || defs.contains "EqualsEncode loopy"
     then [s!"instance for a type that is neither nullable nor compared in:\n{defs}"] else []) ++
-  missing (renderEquiv m "T") ["  translation_equiv [table__loopy, loopy__ast, loopy, ← loopy__loop1.encode__mk]"]
+  missing (renderEquiv m "T") ["  translation_call loopy__ast [loopy__ast, loopy, ← loopy__loop1.encode__mk]"]
 
 -- A match arm binds a field read inside a collection form's body or argument; an item named like the subject hides it.
 #eval throwAll <|
@@ -637,5 +660,203 @@ private def item : Ast.TypeDecl := .record "Item" [⟨"flag", .union "Flag"⟩, 
     "  | .dot x => sortBy xs (fun y => y + x)"] ++
   missing (renderDefs (moduleOf [shape] [byShape (.filter (v "xs") "s" (.field (v "s") "r"))]) "T") [
     "  | .circle _ => xs.filter (fun s => s.r)"]
+
+-- Every form of the semantics' AST has its term, written as the constructor it is.
+#eval throwAll <|
+  let e : Semantics.Expr := .apply (.closure "lam" ["a", "b"])
+    [.every (.var "xs") "x" (.var "x"), .any (.array [.int 1, .var "y"]) "y" (.uncons (.var "y")),
+      .bin .min (.int 1) (.bin .max (.int 2) (.int 3))]
+  mismatch "term" (".apply (.closure \"lam\" [\"a\", \"b\"]) [.every (.var \"xs\") \"x\" (.var \"x\"), " ++
+    ".any (.array [.int 1, .var \"y\"]) \"y\" (.uncons (.var \"y\")), .bin .min (.int 1) (.bin .max (.int 2) (.int 3))]") (term e)
+
+-- `min` and `max` are applications, their operands wrapped as call arguments, and wrapped themselves as operands.
+#eval throwAll <|
+  let m := moduleOf [] [intFn "f" ["a", "b"] (.bin .add (.bin .min (v "a") (.bin .sub (v "b") (.int 1))) (.bin .max (v "a") (.int 0)))]
+  missing (renderDefs m "T") [
+    "  (min a (b - 1)) + (max a 0)",
+    "  body := .bin .add (.bin .min (.var \"a\") (.bin .sub (.var \"b\") (.int 1))) (.bin .max (.var \"a\") (.int 0))"]
+
+-- A function type is an arrow, with a function-typed parameter of it in parentheses. A type parameter binds
+-- `{T : Type}`; `uncons` and a generic application parenthesize as any application does.
+#eval throwAll <|
+  let t : Ast.Ty := .typeVar "T"
+  let f : Ast.Function := {
+    name := "f", typeParams := ["T"]
+    params := [⟨"g", .function [.function [t] .int, t] .bool⟩, ⟨"hs", .array (.function [.int] .int)⟩,
+      ⟨"u", .nullable (.uncons t)⟩, ⟨"p", .app (.record "Pair") [.int, .array t]⟩]
+    result := .int, body := .int 0 }
+  missing (renderDefs (moduleOf [] [f]) "T") [
+    "@[translation_def] def f {T : Type} (g : (T → Int) → T → Bool) (hs : List (Int → Int)) (u : Option (Uncons T)) " ++
+      "(p : Pair Int (List T)) : Int :="]
+
+-- A function-typed parameter is applied as a Lean function, and states its theorem over every extending table with
+-- a hypothesis whose bound name avoids the parameters. A lifted lambda renders inline as `fun` where it is passed,
+-- states `__correct` like any table function, and the caller's proof passes it to the callee's `__within`.
+#eval throwAll <|
+  let apply1 : Ast.Function := {
+    name := "apply1", params := [⟨"x", .int⟩, ⟨"g", .function [.int] .int⟩], result := .int, body := .apply (v "g") [v "x"] }
+  let lam : Ast.Function := {
+    name := "user__lambda1", params := ints ["k", "y"], result := .int, body := .bin .add (v "y") (v "k")
+    lifted := some ⟨"user", ["k"]⟩ }
+  let user : Ast.Function := intFn "user" ["k"] (.call "apply1" [v "k", .closure "user__lambda1" ["k"]])
+  let m := moduleOf [] [apply1, lam, user]
+  let equiv := renderEquiv m "T"
+  missing (renderDefs m "T") ["  g x", "  y + k", "  apply1 k (fun y => y + k)"] ++
+  missing equiv [
+    "theorem apply1__within (t : Table) (ht : table.Extends t) (x : Int) (gv : Value)",
+    "    (g : Int → Int) (hg : ∀ x__0 : Int, applyValue (limit t) gv [encode x__0] = .ok (encode (g x__0))) :",
+    "    limit t \"apply1\" [encode x, gv] = .ok (encode (apply1 x g)) := by",
+    "  apply limit_call apply1__ast (ht _ _ rfl) rfl",
+    "  apply1__within table (fun _ _ h => h) x gv g hg",
+    "    (hg : ∀ x__0 : Int, Applies table gv [encode x__0] (encode (g x__0))) :",
+    "  limit_ok.mp (apply1__limit x gv g fun x__0 => limit_apply.mpr (hg x__0))",
+    "  translation_call user__ast [user__ast, user, user__lambda1__limit]",
+    "    calls [apply1__within table (fun _ _ h => h) _ _ (fun y => y + k)]"] ++
+  (if equiv.contains "theorem user__lambda1__correct" then [] else [s!"a lifted lambda states no __correct in:\n{equiv}"])
+
+-- `every` and `some` are `all` and `any`, a callback that only applies a function value is passed as it is, and an
+-- update keeps the fields it does not name. An array literal joins its items with `concat` in the AST term.
+#eval throwAll <|
+  let r : Ast.TypeDecl := .record "R" [⟨"n", .int⟩, ⟨"xs", .array .int⟩]
+  let keep : Ast.Function := {
+    name := "keep", params := [⟨"xs", .array .int⟩, ⟨"p", .function [.int] .bool⟩], result := .bool
+    body := .or (.any (v "xs") "x" (.apply (v "p") [v "x"])) (.every (v "xs") "x" (.bin .gt (v "x") (.int 0))) }
+  let push : Ast.Function := {
+    name := "push", params := [⟨"r", .record "R"⟩, ⟨"x", .int⟩], result := .record "R"
+    body := .update "r" "R" ["n", "xs"] [("xs", .concat (.field (v "r") "xs") (.array [v "x", .int 1]))] }
+  missing (renderDefs (moduleOf [r] [keep, push]) "T") [
+    "  (xs.any p) || (xs.all (fun x => x > 0))",
+    "  { r with xs := r.xs ++ [x, 1] }",
+    "  body := .record [(\"n\", .field (.var \"r\") \"n\"), (\"xs\", .concat (.field (.var \"r\") \"xs\") " ++
+      "(.concat (.array [.var \"x\"]) (.array [.int 1])))]"]
+
+-- An `uncons` recursion is a list `match` on the array, `_` for a part it does not read; its proof inducts on the
+-- array, generalizing each parameter a self call changes.
+#eval throwAll <|
+  let len : Ast.Function := {
+    name := "len", params := [⟨"n", .int⟩, ⟨"xs", .array .int⟩, ⟨"k", .int⟩], result := .int
+    recursion := some ⟨.uncons, "xs"⟩
+    body := .let_ "next" (.nullable (.uncons .int)) (.uncons (v "xs"))
+      (.ifNull (v "next") (v "n") (.call "len" [.bin .add (v "n") (v "k"), .field (v "next") "tail", v "k"])) }
+  let m := moduleOf [] [len]
+  missing (renderDefs m "T") ["  match xs with", "  | [] => n", "  | _ :: tail => len (n + k) tail k"] ++
+  missing (renderEquiv m "T") ["  induction xs generalizing n <;> translation_call len__ast [len__ast, len]"]
+
+open Lean Elab Command in
+/-- Elaborates a rendered file's declarations here, from its `namespace` line on, and fails on any error. -/
+def elabRendered (label text : String) : CommandElabM Unit := do
+  let source := "\n".intercalate ((text.splitOn "\n").dropWhile (!·.startsWith "namespace "))
+  let input := Parser.mkInputContext source label
+  let mut state : Parser.ModuleParserState := {}
+  let mut messages : MessageLog := {}
+  repeat
+    let (stx, next, parsed) := Parser.parseCommand input { env := ← getEnv, options := ← getOptions } state messages
+    state := next
+    messages := parsed
+    if Parser.isTerminalCommand stx then break
+    withReader (fun ctx => { ctx with fileName := label, fileMap := input.fileMap }) (elabCommand stx)
+  for msg in messages.toList do logMessage msg
+  if messages.hasErrors || (← get).messages.hasErrors then throwError "{label} does not elaborate"
+
+open Lean Elab Command in
+/-- Fails unless `name` is a theorem whose proof uses no axiom beyond Lean's three standard ones: a proof that does
+not close is elaborated with `sorryAx`. -/
+def axiomFree (name : Name) : CommandElabM Unit := do
+  unless (← getEnv).contains name do throwError "{name} is not declared"
+  let axioms ← collectAxioms name
+  let unapproved := axioms.filter (![``propext, ``Classical.choice, ``Quot.sound].contains ·)
+  unless unapproved.isEmpty do throwError "{name} rests on {unapproved}"
+
+private def scored : Ast.TypeDecl := .record "P" [⟨"id", .int⟩, ⟨"score", .int⟩]
+
+private def ps : Ast.Param := ⟨"ps", .array (.record "P")⟩
+
+/-- `let p = elementAt(ps, i)` followed by a branch on `p`: a value the callback computes and then splits on. -/
+private def atIndex (onNull onScore : Expr) : Expr :=
+  .let_ "p" (.nullable (.record "P")) (.elementAt (v "ps") (v "i")) (.ifNull (v "p") onNull onScore)
+
+private def score : Expr := .field (v "p") "score"
+
+/-- Callbacks that branch on a value they compute, inside an operand, after another combinator, under `size`, and as
+the whole result. Only the first three need `steps` hints. -/
+private def stepsModule : Ast.Module :=
+  let ids : Ast.Param := ⟨"ids", .array .int⟩
+  moduleOf [scored] [
+    { name := "firstScores", params := [ps, ⟨"n", .int⟩], result := .int
+      body := .bin .add (.foldl (.range (.int 0) (v "n")) (.int 0) "s" "i" (atIndex (v "s") (.bin .add (v "s") score)))
+        (.int 1) },
+    { name := "positives", params := [ps, ids], result := .int
+      body := .bin .add (.length (.map (v "ps") "q" (.field (v "q") "score")))
+        (.length (.filter (v "ids") "i" (atIndex (.bool false) (.bin .gt score (.int 0))))) },
+    { name := "tallied", params := [ids], result := .int
+      body := .size (.foldl (v "ids") (.emptyMap .int) "m" "i"
+        (.let_ "c" nullableInt (.mapGet (v "m") (v "i"))
+          (.mapSet (v "m") (v "i") (.ifNull (v "c") (.int 1) (.bin .add (v "c") (.int 1)))))) },
+    { name := "pick", params := [ps, ids], result := .array .int
+      body := .filter (v "ids") "i" (atIndex (.bool false) (.bin .gt score (.int 0))) }]
+
+-- A callback that branches on whether a value it computes is null gets its Lean step as a hint, one per combinator
+-- outside any callback in the order `rw` reaches them, with its binders and body typed. A `map` takes none (it is
+-- rewritten after the hints), and the whole result needs none.
+#eval throwAll <|
+  let equiv := renderEquiv stepsModule "Steps"
+  missing equiv [
+    "  translation_call firstScores__ast [firstScores__ast, firstScores]",
+    "    steps [(fun (s : Int) (i : Int) => (((let p : Option P := elementAt ps i; " ++
+      "(match p with | none => s | some p => s + p.score)) : Int) : Int))]",
+    "  translation_call positives__ast [positives__ast, positives]",
+    "    steps [(fun (i : Int) => ((let p : Option P := elementAt ps i; " ++
+      "(match p with | none => false | some p => p.score > 0)) : Bool))]",
+    "  translation_call tallied__ast [tallied__ast, tallied, Semantics.encode_emptyMap (V := Int)]",
+    "    steps [(fun (m : IntMap Int) (i : Int) => ((let c : Option Int := IntMap.get m i; " ++
+      "IntMap.set m i (match c with | none => 1 | some c => c + 1)) : IntMap Int))]",
+    "  translation_call pick__ast [pick__ast, pick]"] ++
+  (if (equiv.splitOn "steps [").length == 4 then [] else [s!"a steps hint where none is needed in:\n{equiv}"])
+
+-- The hints prove: the rendered files elaborate here, and each statement rests on no `sorry`.
+#eval show Lean.Elab.Command.CommandElabM Unit from do
+  elabRendered "Steps.lean" (renderDefs stepsModule "Steps")
+  elabRendered "Steps/Equiv.lean" (renderEquiv stepsModule "Steps")
+  for f in ["firstScores", "positives", "tallied", "pick"] do
+    axiomFree (.str `Translate.Tests.Steps s!"{f}__correct")
+
+-- No hint where one could not name the step in the theorem or could reach the wrong combinator: a callback that
+-- reads a name the body binds or a parameter the proof case-splits, a branching `filter` beside a `map` over the
+-- same element type, which `map`'s lemma, tried first, would take, and a fold over a map's value. None for a `??` on
+-- a computed value, which a hint does not prove.
+#eval throwAll <|
+  let ids : Ast.Param := ⟨"ids", .array .int⟩
+  let scores (onScore : Expr) : Expr :=
+    .bin .add (.foldl (.range (.int 0) (v "n")) (.int 0) "s" "i" (atIndex (v "s") onScore)) (.int 1)
+  let m := moduleOf [scored] [
+    { name := "boundRead", params := [ps, ⟨"n", .int⟩], result := .int
+      body := .let_ "k" .int (.bin .add (v "n") (.int 1)) (scores (.bin .add (v "s") (v "k"))) },
+    { name := "splitRead", params := [ps, ⟨"n", .int⟩, ⟨"o", nullableInt⟩], result := .int
+      body := scores (.bin .add (v "s") (.coalesce (v "o") (.int 0))) },
+    { name := "filterThenMap", params := [ps, ids], result := .int
+      body := .bin .add (.length (.filter (v "ids") "i" (atIndex (.bool false) (.bin .gt score (.int 0)))))
+        (.length (.map (v "ids") "i" (.bin .mul (v "i") (.int 2)))) },
+    { name := "foldOfMap", params := [ps, ids], result := .int
+      body := .bin .add (.foldl (.map (v "ids") "j" (.bin .mul (v "j") (.int 2))) (.int 0) "s" "i"
+        (atIndex (v "s") (.bin .add (v "s") score))) (.int 1) },
+    { name := "coalesced", params := [ids], result := .int
+      body := .size (.foldl (v "ids") (.emptyMap .int) "m" "i"
+        (.mapSet (v "m") (v "i") (.bin .add (.coalesce (.mapGet (v "m") (v "i")) (.int 0)) (.int 1)))) }]
+  let equiv := renderEquiv m "T"
+  missing equiv [
+    "  translation_call boundRead__ast [boundRead__ast, boundRead]",
+    "  cases o <;> translation_call splitRead__ast [splitRead__ast, splitRead]",
+    "  translation_call filterThenMap__ast [filterThenMap__ast, filterThenMap]",
+    "  translation_call foldOfMap__ast [foldOfMap__ast, foldOfMap]",
+    "  translation_call coalesced__ast [coalesced__ast, coalesced, Semantics.encode_emptyMap (V := Int)]"] ++
+  (if equiv.contains "steps [" then [s!"unexpected steps hint in:\n{equiv}"] else [])
+
+-- Every import gets its `table__extends__` lemma, called or not, so a module importing this one can reach an earlier
+-- import through this module's lemma: here B imports A for nothing it calls.
+#eval throwAll <|
+  let a : Ast.Import := { source := "a.lean.ts", module := "R.A", types := [], functions := [{ name := "double", params := ints ["x"], result := .int }] }
+  let b : Ast.Module := { moduleOf [] [intFn "cents" ["x"] (v "x")] with imports := [a] }
+  missing (renderEquiv b "R.B") [
+    "theorem table__extends__A : R.A.table.Extends table := Table.extends_append _ _"]
 
 end Translate.Tests

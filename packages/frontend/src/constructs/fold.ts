@@ -1,57 +1,84 @@
 import { ts } from '../checker.ts'
 import { bind, declareLocal, reject, type Site } from '../context.ts'
-import type { Typed } from '../typed.ts'
+import { sameType, type Type, type Typed } from '../typed.ts'
 import { compileType } from '../types.ts'
 
-type FoldCallback = { readonly acc: ts.Identifier; readonly item: ts.Identifier; readonly body: ts.ConciseBody }
+// An inline arrow whose parameters are plain names, as many as the call table asks for, or any other expression passed as the
+// callback: a function value.
+export type Callback = { readonly params: readonly ts.Identifier[]; readonly body: ts.ConciseBody } | { readonly value: ts.Expression }
 
-export type ItemCallback = { readonly item: ts.Identifier; readonly body: ts.ConciseBody }
+// The arguments compileCall has checked against the call table. `receiver` is a method's array, undefined for a library
+// function or for a receiver that failed with its own report.
+export type CallArguments = { readonly receiver: Typed | undefined; readonly callbacks: readonly Callback[] }
 
-export function compileFold({ ctx, scope, narrowings }: Site, node: ts.CallExpression): Typed | undefined {
-  const [callbackNode, init, ...extra] = node.arguments
-  const callback = callbackNode === undefined ? undefined : foldCallback(callbackNode)
-  if (callback === undefined || init === undefined || extra.length > 0 || !ts.isPropertyAccessExpression(node.expression)) {
-    return reject(ctx, 'S108', node)
-  }
+// The parameters the combinator passes, each with the name its generated binder gets, and the result it needs, when known.
+type Passed = { readonly params: readonly { readonly role: 'acc' | 'item'; readonly type: Type }[]; readonly result: Type | undefined }
+
+export type Applied = { readonly names: readonly string[]; readonly body: Typed }
+
+export function compileFold(site: Site, node: ts.CallExpression, { receiver: array, callbacks }: CallArguments): Typed | undefined {
+  const { ctx, scope, narrowings } = site
+  const [callback] = callbacks
+  const init = node.arguments[1]
+  if (callback === undefined || init === undefined) return undefined
   const outer = { ctx, scope, narrowings }
-  const array = ctx.compile.expr(outer, node.expression.expression)
-  if (array !== undefined && array.type.kind !== 'array') return reject(ctx, 'S108', node)
   // As in TypeScript, the accumulator type is the written type argument, or else the type of the init on its own.
   const [typeArgument] = node.typeArguments ?? []
   const declared = typeArgument === undefined ? undefined : compileType(ctx, typeArgument)
   const initial = ctx.compile.expr({ ...outer, expected: declared }, init)
   const accType = typeArgument === undefined && initial !== undefined ? initial.type : declared
-  const accNamed = declareLocal(outer, callback.acc)
-  const withAcc = bind(outer, callback.acc.text, accType)
-  const itemNamed = declareLocal(withAcc, callback.item)
   const element = array?.type.kind === 'array' ? array.type.element : undefined
-  const bodySite = { ...bind(withAcc, callback.item.text, element), expected: accType }
+  if ('value' in callback) {
+    const params: Passed['params'] | undefined =
+      accType === undefined || element === undefined
+        ? undefined
+        : [
+            { role: 'acc', type: accType },
+            { role: 'item', type: element },
+          ]
+    const applied = params === undefined ? undefined : applyCallback(site, callback.value, { params, result: accType })
+    const [acc, item] = applied?.names ?? []
+    if (array === undefined || initial === undefined || accType === undefined || applied === undefined || acc === undefined || item === undefined)
+      return undefined
+    return { kind: 'fold', type: accType, array, init: initial, acc, item, body: applied.body }
+  }
+  const [acc, item] = callback.params
+  if (acc === undefined || item === undefined) return undefined
+  const accNamed = declareLocal(outer, acc)
+  const withAcc = bind(outer, acc.text, accType)
+  const itemNamed = declareLocal(withAcc, item)
+  const bodySite = { ...bind(withAcc, item.text, element), expected: accType }
   const body = ts.isBlock(callback.body) ? ctx.compile.block(bodySite, callback.body) : ctx.compile.expr(bodySite, callback.body)
   if (array === undefined || initial === undefined || accType === undefined || !accNamed || !itemNamed || body === undefined) return undefined
-  return { kind: 'fold', type: accType, array, init: initial, acc: callback.acc.text, item: callback.item.text, body }
+  return { kind: 'fold', type: accType, array, init: initial, acc: acc.text, item: item.text, body }
 }
 
-function foldCallback(node: ts.Expression): FoldCallback | undefined {
-  const arrow = inlineArrow(node, 2)
-  const [acc, item] = arrow?.params ?? []
-  return arrow === undefined || acc === undefined || item === undefined ? undefined : { acc, item, body: arrow.body }
+// JavaScript evaluates a callback expression once, before iterating, so it is bound once to callback__<N> around the expression
+// the call sits in, and the body applies it to generated binders. N counts the function's callbacks; a node compiled twice keeps its N.
+export function applyCallback(site: Site, value: ts.Expression, passed: Passed): Applied | undefined {
+  const { ctx, scope, narrowings } = site
+  const known: Type | undefined =
+    passed.result === undefined ? undefined : { kind: 'function', params: passed.params.map((param) => param.type), result: passed.result }
+  const fn = ctx.compile.expr({ ctx, scope, narrowings, expected: known }, value)
+  if (fn === undefined) return undefined
+  if (fn.type.kind !== 'function' || fn.type.params.length !== passed.params.length) return reject(ctx, 'S108', value)
+  const { params, result } = fn.type
+  const owner = ctx.lifting.owners.at(-1)
+  const frame = ctx.lifting.frames.at(-1)
+  // The binding must land in the frame of the call itself, or its value could read a name the let does not see.
+  const placed = frame !== undefined && frame.scope === scope && frame.narrowings === narrowings
+  // Lean has no subtyping, so a function over a wider parameter type than the combinator passes would not apply.
+  if (owner === undefined || frame === undefined || !placed || !params.every((param, i) => sameTypeAt(param, passed, i))) return reject(ctx, 'S112', value)
+  const n = ctx.lifting.callbacks.get(value) ?? ++owner.callbacks
+  ctx.lifting.callbacks.set(value, n)
+  const callback = `callback__${n}`
+  frame.bindings.push({ name: callback, value: fn })
+  const names = passed.params.map((param) => `${param.role}__${n}`)
+  const args = passed.params.map((param, i): Typed => ({ kind: 'var', type: param.type, name: names[i] ?? '' }))
+  return { names, body: { kind: 'apply', type: result, fn: { kind: 'var', type: fn.type, name: callback }, args } }
 }
 
-export function itemCallback(node: ts.Expression | undefined): ItemCallback | undefined {
-  const arrow = node === undefined ? undefined : inlineArrow(node, 1)
-  const [item] = arrow?.params ?? []
-  return arrow === undefined || item === undefined ? undefined : { item, body: arrow.body }
-}
-
-// A type predicate would give the result a narrower TypeScript type than the element type the AST keeps.
-function inlineArrow(node: ts.Expression, count: number): { readonly params: readonly ts.Identifier[]; readonly body: ts.ConciseBody } | undefined {
-  if (!ts.isArrowFunction(node) || node.modifiers !== undefined || node.typeParameters !== undefined) return undefined
-  if (node.type !== undefined && ts.isTypePredicateNode(node.type)) return undefined
-  const params = node.parameters.map(plainName).filter((param) => param !== undefined)
-  return params.length === count && node.parameters.length === count ? { params, body: node.body } : undefined
-}
-
-function plainName(param: ts.ParameterDeclaration): ts.Identifier | undefined {
-  const plain = param.dotDotDotToken === undefined && param.questionToken === undefined && param.initializer === undefined
-  return plain && ts.isIdentifier(param.name) ? param.name : undefined
+function sameTypeAt(param: Type, passed: Passed, i: number): boolean {
+  const given = passed.params[i]
+  return given !== undefined && sameType(param, given.type)
 }

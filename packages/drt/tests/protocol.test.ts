@@ -1,3 +1,4 @@
+import { FunctionRef } from '@zodac/codec'
 import { describe, expect, test } from 'vitest'
 import { exchange, parseReply, requestLine } from '../src/protocol.ts'
 
@@ -13,6 +14,16 @@ describe('requestLine', () => {
 
   test('keeps an integer beyond 64 bits exact', () => {
     expect(requestLine({ function: 'f', args: [2n ** 70n] })).toBe(`{"function":"f","args":[{"$bigint":"${2n ** 70n}"}]}`)
+  })
+
+  test('writes a function value as its pool name', () => {
+    expect(requestLine({ function: 'f', args: [[new FunctionRef('pool__3')]] })).toBe('{"function":"f","args":[[{"$fn":"pool__3"}]]}')
+  })
+
+  test('writes the argument lists to apply a returned function to under then, after args', () => {
+    const line = requestLine({ function: 'adder', args: [1n], then: [[2n], [], [new FunctionRef('pool__0'), true]] })
+    expect(line).toBe('{"function":"adder","args":[{"$bigint":"1"}],"then":[[{"$bigint":"2"}],[],[{"$fn":"pool__0"},true]]}')
+    expect(requestLine({ function: 'adder', args: [], then: [] })).toBe('{"function":"adder","args":[],"then":[]}')
   })
 })
 

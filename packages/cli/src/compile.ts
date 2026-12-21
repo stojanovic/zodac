@@ -2,16 +2,19 @@ import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import type { Command } from './args.ts'
+import { type Config, checkImportOrder, compileOptions } from './config.ts'
 import { astPath, modulePath, runLake } from './lake.ts'
 
-export async function compile(command: Extract<Command, { command: 'compile' }>): Promise<number> {
+/** Without `project`, the single-file form: the source root is the working directory and nothing can be imported. */
+export async function compile(command: Extract<Command, { command: 'compile' }>, project?: Config): Promise<number> {
   // Loaded here, not at the top: the frontend pulls in the TypeScript compiler, which verify and help never need.
   const { compileFile, formatDiagnostic } = await import('@zodac/frontend')
-  const result = compileFile(command.file, { sourceRoot: process.cwd() })
+  const result = compileFile(command.file, compileOptions(project))
   if (!result.ok) {
     for (const d of result.diagnostics) process.stderr.write(formatDiagnostic(d) + '\n')
     return 1
   }
+  if (project !== undefined) checkImportOrder(project, command.module, result.module)
   const out = resolve(command.out)
   const astFile = join(out, astPath(command.module))
   await mkdir(dirname(astFile), { recursive: true })

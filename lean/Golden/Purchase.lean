@@ -68,13 +68,12 @@ def decideRequest__ast : FunDecl where
   params := ["limits", "totals", "request"]
   body := .let_ "committed" (.bin .add (.field (.var "totals") "approved") (.field (.var "totals") "escalated")) (.let_ "after" (.bin .add (.var "committed") (.field (.var "request") "amount")) (.ite (.bin .le (.var "after") (.field (.var "limits") "autoApprove")) (.record [("approved", .bin .add (.field (.var "totals") "approved") (.field (.var "request") "amount")), ("escalated", .field (.var "totals") "escalated"), ("rejected", .field (.var "totals") "rejected")]) (.ite (.bin .le (.var "after") (.field (.var "limits") "hard")) (.record [("approved", .field (.var "totals") "approved"), ("escalated", .bin .add (.field (.var "totals") "escalated") (.field (.var "request") "amount")), ("rejected", .field (.var "totals") "rejected")]) (.record [("approved", .field (.var "totals") "approved"), ("escalated", .field (.var "totals") "escalated"), ("rejected", .bin .add (.field (.var "totals") "rejected") (.field (.var "request") "amount"))]))))
 
-def table__decideRequest : Calls := extend noCalls decideRequest__ast
-
 def decideMonth__ast : FunDecl where
   name := "decideMonth"
   params := ["limits", "start", "requests"]
   body := .foldl (.var "requests") (.var "start") "totals" "request" (.call "decideRequest" [.var "limits", .var "totals", .var "request"])
 
-def table__decideMonth : Calls := extend table__decideRequest decideMonth__ast
+/-- Every function of this module. -/
+def table : Table := [decideRequest__ast, decideMonth__ast]
 
 end Golden.Purchase

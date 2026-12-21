@@ -1,7 +1,11 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { FunctionRef } from '@zodac/codec'
+import type { AstExpr, AstModule, AstType } from '@zodac/frontend'
 import { expect, test } from 'vitest'
+import { createPool, withPool } from '../src/pool.ts'
 import type { Call } from '../src/protocol.ts'
 import { runLean } from '../src/run-lean.ts'
 
@@ -44,6 +48,75 @@ test(
   'resolves with no outcomes for no calls',
   async () => {
     expect(await runLean({ leanProject, ast, calls: [] })).toEqual([])
+  },
+  TIMEOUT,
+)
+
+const int: AstType = { kind: 'int' }
+const intToInt: AstType = { kind: 'function', params: [int], result: int }
+const x: AstExpr = { kind: 'var', name: 'x' }
+const lib: AstModule = {
+  version: 5,
+  source: 'lib.theorem.ts',
+  types: [],
+  functions: [
+    { name: 'double', params: [{ name: 'x', type: int }], result: int, body: { kind: 'bin', op: 'mul', left: x, right: { kind: 'int', value: '2' } } },
+  ],
+}
+const main: AstModule = {
+  version: 5,
+  source: 'main.theorem.ts',
+  imports: [{ source: 'lib.theorem.ts', module: 'Fixture.Lib', types: [], functions: [{ name: 'double', params: [{ name: 'x', type: int }], result: int }] }],
+  types: [],
+  functions: [
+    { name: 'quad', params: [{ name: 'x', type: int }], result: int, body: { kind: 'call', fn: 'double', args: [{ kind: 'call', fn: 'double', args: [x] }] } },
+    {
+      name: 'adder__lambda1',
+      params: [
+        { name: 'k', type: int },
+        { name: 'x', type: int },
+      ],
+      result: int,
+      lifted: { parent: 'adder', captures: ['k'] },
+      body: { kind: 'bin', op: 'add', left: x, right: { kind: 'var', name: 'k' } },
+    },
+    { name: 'adder', params: [{ name: 'k', type: int }], result: intToInt, body: { kind: 'closure', fn: 'adder__lambda1', captures: ['k'] } },
+    {
+      name: 'applyTo',
+      params: [
+        { name: 'f', type: intToInt },
+        { name: 'x', type: int },
+      ],
+      result: int,
+      body: { kind: 'apply', fn: { kind: 'var', name: 'f' }, args: [x] },
+    },
+  ],
+}
+
+test(
+  'reads the imports before the module, runs the pool functions appended to it, and applies a returned function to each list of then',
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'zodac-run-lean-'))
+    const pool = createPool()
+    const [, plusOne, , double] = pool.candidates({ kind: 'function', params: [int], result: int }, new Map())
+    const write = (name: string, module: AstModule) => {
+      writeFileSync(join(dir, name), JSON.stringify(module))
+      return join(dir, name)
+    }
+    const imports = [write('Lib.ast.json', lib)]
+    const ast = write('Main.ast.json', withPool(main, pool.functions()))
+    const calls: readonly Call[] = [
+      { function: 'quad', args: [3n] },
+      { function: 'adder', args: [10n], then: [[1n], [-10n], [2n ** 70n]] },
+      { function: 'applyTo', args: [plusOne as FunctionRef, 41n] },
+      { function: 'applyTo', args: [double as FunctionRef, -4n] },
+    ]
+    expect(await runLean({ leanProject, ast, imports, calls })).toEqual([
+      { kind: 'ok', value: '{"$bigint":"12"}' },
+      { kind: 'ok', value: `[{"$bigint":"11"},{"$bigint":"0"},{"$bigint":"${2n ** 70n + 10n}"}]` },
+      { kind: 'ok', value: '{"$bigint":"42"}' },
+      { kind: 'ok', value: '{"$bigint":"-8"}' },
+    ])
   },
   TIMEOUT,
 )

@@ -1,0 +1,19 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { w } from './impl.ts'
+
+// golden.json holds plain JSON numbers; every number in the module is a bigint.
+const toBig = (v: unknown): unknown =>
+  typeof v === 'number' ? BigInt(v) : Array.isArray(v) ? v.map(toBig) : v !== null && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toBig(x)])) : v
+
+type Case = { name: string; input: Parameters<typeof w.closeCycle>[0]; spendAmount: bigint; expected: ReturnType<typeof w.closeCycle>; canSpend: boolean }
+const cases = (JSON.parse(readFileSync(new URL('./golden.json', import.meta.url), 'utf8')) as unknown[]).map((c) => toBig(c) as Case)
+
+for (const c of cases) {
+  test(`golden: ${c.name}`, () => {
+    assert.equal(w.isValid(c.input), true)
+    assert.deepEqual(w.closeCycle(c.input), c.expected)
+    assert.equal(w.canSpend(c.input, c.spendAmount), c.canSpend)
+  })
+}

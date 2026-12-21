@@ -16,9 +16,12 @@ def get__ast : FunDecl where
   params := ["p"]
   body := .var "p"
 
-def table__get : Calls := extend noCalls get__ast
+def table : Table := [get__ast]
 
-theorem get__correct (p : Pos) : table__get "get" [encode p] = .ok (encode (get p)) := by
-  translation_equiv [table__get, get__ast, get]
+theorem get__limit (p : Pos) : limit table "get" [encode p] = .ok (encode (get p)) := by
+  translation_call get__ast [get__ast, get]
+
+theorem get__correct (p : Pos) : Returns table "get" [encode p] (encode (get p)) :=
+  limit_ok.mp (get__limit p)
 
 end CheckFixtures.StrongerBrand

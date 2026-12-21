@@ -80,6 +80,21 @@ export function equals<T>(a: T, b: T): boolean {
   return a === b
 }
 
+export type Uncons<T> = { readonly head: T; readonly tail: readonly T[] }
+
+// The first element and the rest, or null for an empty array: recursion on `tail` is structural.
+export function uncons<T>(xs: readonly T[]): Uncons<T> | null {
+  return xs.length === 0 ? null : { head: xs[0] as T, tail: xs.slice(1) }
+}
+
+export function min(a: bigint, b: bigint): bigint {
+  return a < b ? a : b
+}
+
+export function max(a: bigint, b: bigint): bigint {
+  return a > b ? a : b
+}
+
 export type Entry<V> = { readonly key: bigint; readonly value: V }
 
 // Sorted by key, each key once. Only the functions below build one.

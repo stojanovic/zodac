@@ -1,6 +1,7 @@
 import type { AstExpr, AstField, AstFunction, AstModule, AstType, AstTypeDecl } from '@zodac/frontend'
 import { expect, test } from 'vitest'
-import { coverage, sampleProgramModule } from '../src/generate.ts'
+import { BODY_SIZE, coverage, sampleProgramModule } from '../src/generate.ts'
+import { poolServes } from '../src/pool.ts'
 
 const INT: AstType = { kind: 'int' }
 const BOOL: AstType = { kind: 'bool' }
@@ -51,9 +52,18 @@ const COVERAGE_KEYS = [
   'remove',
   'size',
   'entries',
+  'closure',
+  'apply',
+  'array',
+  'update',
+  'uncons',
+  'every',
+  'some',
   'bin:add',
   'bin:sub',
   'bin:mul',
+  'bin:min',
+  'bin:max',
   'bin:div',
   'bin:mod',
   'cmp:lt',
@@ -65,6 +75,7 @@ const COVERAGE_KEYS = [
   'field:nested',
   'fold:computed',
   'fold:field',
+  'concat:literal',
 ]
 
 type Scope = {
@@ -82,6 +93,9 @@ type Scope = {
 
 type Fold = Extract<AstExpr, { kind: 'fold' }>
 
+const signatureOf = (fn: AstFunction): AstType => ({ kind: 'function', params: fn.params.map((param) => param.type), result: fn.result })
+const firstOrder = (fn: AstFunction): boolean => !fn.params.some((param) => param.type.kind === 'function')
+
 function bind(scope: Scope, name: string, type: AstType): Scope {
   expect(scope.vars.has(name), `${name} is bound twice`).toBe(false)
   return { ...scope, vars: new Map([...scope.vars, [name, type]]) }
@@ -92,6 +106,7 @@ function holds(scope: Scope, type: AstType): boolean {
     case 'array':
     case 'orderedMap':
     case 'entry':
+    case 'uncons':
       return true
     case 'nullable':
       return holds(scope, type.inner)
@@ -280,6 +295,11 @@ function infer(expr: AstExpr, scope: Scope): AstType {
                   { name: 'key', type: INT },
                   { name: 'value', type: type.value },
                 ]
+              if (type.kind === 'uncons')
+                return [
+                  { name: 'head', type: type.element },
+                  { name: 'tail', type: array(type.element) },
+                ]
               return type.kind === 'record' ? (scope.types.get(type.name) as Extract<AstTypeDecl, { kind: 'record' }> | undefined)?.fields : undefined
             })(infer(expr.record, scope))
       const field = fields?.find((candidate) => candidate.name === expr.name)
@@ -295,6 +315,24 @@ function infer(expr: AstExpr, scope: Scope): AstType {
         check(arg, type, smallFor(scope, type))
       })
       return callee.result
+    }
+    case 'apply': {
+      if (expr.fn.kind !== 'var') throw new Error('apply of a non-variable')
+      const type = infer(expr.fn, scope)
+      if (type.kind !== 'function') throw new Error(`apply of ${expr.fn.name}, which is not a function`)
+      expect(expr.args).toHaveLength(type.params.length)
+      expr.args.forEach((arg, index) => {
+        const param = type.params[index] ?? INT
+        check(arg, param, smallFor(scope, param))
+      })
+      return type.result
+    }
+    case 'array': {
+      const [first] = expr.items
+      if (first === undefined) throw new Error('cannot infer the type of []')
+      const type = array(infer(first, scope))
+      check(expr, type, scope)
+      return type
     }
     case 'fold': {
       const acc = infer(expr.init, scope)
@@ -337,8 +375,13 @@ function infer(expr: AstExpr, scope: Scope): AstType {
       check(expr, INT, scope)
       return INT
     case 'equals':
+    case 'every':
+    case 'some':
       check(expr, BOOL, scope)
       return BOOL
+    case 'update':
+      check(expr, { kind: 'record', name: expr.type }, scope)
+      return { kind: 'record', name: expr.type }
     case 'record': {
       const decl = scope.types.get(expr.type)
       check(expr, { kind: decl?.kind === 'union' ? 'union' : 'record', name: expr.type }, scope)
@@ -368,7 +411,7 @@ function check(expr: AstExpr, expected: AstType, outer: Scope): void {
   const scope = outer.small && !holds(outer, expected) ? { ...outer, small: false } : outer
   const forks = branches(expr, scope)
   if (forks !== undefined) return forks.forEach((fork) => check(fork.expr, expected, fork.scope))
-  if (expr.kind === 'var' || expr.kind === 'field' || expr.kind === 'call') {
+  if (expr.kind === 'var' || expr.kind === 'field' || expr.kind === 'call' || expr.kind === 'apply') {
     const actual = infer(expr, scope)
     if (expected.kind === 'nullable' && JSON.stringify(actual) === JSON.stringify(expected.inner)) return
     return expect(actual).toEqual(expected)
@@ -445,6 +488,24 @@ function checkValue(expr: AstExpr, expected: AstType, scope: Scope): void {
       expect(expected).toEqual(OUTCOME)
       check(expr.left, INT, scope)
       return check(expr.right, INT, scope)
+    case 'closure': {
+      const callee = scope.earlier.get(expr.fn)
+      if (callee === undefined) throw new Error(`${expr.fn} is not an earlier function of the same program`)
+      expect(expr.captures).toEqual([])
+      expect(firstOrder(callee), `${expr.fn}, passed by name, takes a function`).toBe(true)
+      return expect(signatureOf(callee)).toEqual(expected)
+    }
+    case 'update': {
+      expect(expected).toEqual({ kind: 'record', name: expr.type })
+      expect(scope.vars.get(expr.record.name)).toEqual(expected)
+      const decl = scope.types.get(expr.type)
+      if (decl?.kind !== 'record') throw new Error(`update of ${expr.type}, which is not a record`)
+      const names = expr.fields.map((entry) => entry.name)
+      expect(names.length).toBeGreaterThanOrEqual(1)
+      // Declared order, each field once.
+      expect(names).toEqual(decl.fields.map((entry) => entry.name).filter((name) => names.includes(name)))
+      return expr.fields.forEach((entry) => check(entry.value, decl.fields.find((candidate) => candidate.name === entry.name)?.type ?? INT, scope))
+    }
     default:
       return checkCollection(expr, expected, scope)
   }
@@ -512,6 +573,19 @@ function checkCollection(expr: AstExpr, expected: AstType, scope: Scope): void {
     case 'entries':
       if (expected.kind !== 'array' || expected.element.kind !== 'entry') throw new Error(`entries where a ${expected.kind} is expected`)
       return check(expr.map, orderedMap(expected.element.value), scope)
+    case 'array':
+      if (expected.kind !== 'array') throw new Error(`an array literal where a ${expected.kind} is expected`)
+      expect(expr.items.length).toBeLessThanOrEqual(2)
+      return expr.items.forEach((item) => check(item, expected.element, scope))
+    case 'uncons':
+      if (expected.kind !== 'uncons') throw new Error(`uncons where a ${expected.kind} is expected`)
+      return check(expr.array, array(expected.element), { ...scope, small: true })
+    case 'every':
+    case 'some':
+      expect(expected).toEqual(BOOL)
+      return withArray(expr.array, { ...scope, small: true }, (element, source) =>
+        check(expr.body, BOOL, bind({ ...scope, accumulators: source.accumulators }, expr.item, element)),
+      )
     default:
       throw new Error(`${expr.kind} where a ${expected.kind} is expected`)
   }
@@ -582,6 +656,19 @@ function children(expr: AstExpr): readonly AstExpr[] {
       return [expr.error]
     case 'matchResult':
       return [expr.ok, expr.err]
+    case 'closure':
+      return []
+    case 'apply':
+      return [expr.fn, ...expr.args]
+    case 'array':
+      return expr.items
+    case 'update':
+      return [expr.record, ...expr.fields.map((field) => field.value)]
+    case 'uncons':
+      return [expr.array]
+    case 'every':
+    case 'some':
+      return [expr.array, expr.body]
   }
 }
 
@@ -590,6 +677,8 @@ const all = (expr: AstExpr): readonly AstExpr[] => [expr, ...children(expr).flat
 function depth(expr: AstExpr): number {
   return 1 + Math.max(0, ...children(expr).map(depth))
 }
+
+const size = (expr: AstExpr): number => all(expr).length
 
 function calls(expr: AstExpr): readonly string[] {
   return all(expr).flatMap((node) => (node.kind === 'call' ? [node.fn] : []))
@@ -677,13 +766,21 @@ function checkProgram(program: Program): readonly AstType[] {
   for (const fn of program.functions) {
     expect(fn.params.length).toBeGreaterThanOrEqual(1)
     expect(fn.params.length).toBeLessThanOrEqual(3)
-    expect([...allowed, ...allowed.map(array)]).toEqual(expect.arrayContaining(fn.params.map((param) => param.type)))
+    // At most one parameter, the last, takes a function: the signature of an earlier function that takes none.
+    const [values, functions] = [fn.params.filter((param) => param.type.kind !== 'function'), fn.params.filter((param) => param.type.kind === 'function')]
+    expect(functions.length).toBeLessThanOrEqual(1)
+    if (functions.length === 1) expect(fn.params.at(-1)).toBe(functions[0])
+    const signatures = [...earlier.values()].filter(firstOrder).map(signatureOf)
+    expect(signatures).toEqual(expect.arrayContaining(functions.map((param) => param.type)))
+    // Otherwise sampling a call of this function finds no pool value to pass and throws.
+    for (const { type } of functions) if (type.kind === 'function') expect(poolServes(type, types), `${fn.name} takes ${JSON.stringify(type)}`).toBe(true)
+    expect([...allowed, ...allowed.map(array)]).toEqual(expect.arrayContaining(values.map((param) => param.type)))
     // An array result only ever matches a parameter's type.
-    expect([...allowed, ...fn.params.map((param) => param.type)]).toContainEqual(fn.result)
+    expect([...allowed, ...values.map((param) => param.type)]).toContainEqual(fn.result)
     const empty: Scope = { types, earlier, vars: new Map(), narrowed: new Map(), accumulators, allowed, small: false }
     const scope = fn.params.reduce((outer, param) => bind(outer, param.name, param.type), empty)
     check(fn.body, fn.result, smallFor(scope, fn.result))
-    expect(depth(fn.body)).toBeLessThanOrEqual(4)
+    expect(size(fn.body), `${fn.name} has more than ${BODY_SIZE} nodes`).toBeLessThanOrEqual(BODY_SIZE)
     earlier.set(fn.name, fn)
   }
   return accumulators
@@ -699,15 +796,15 @@ test('50 programs from seed 1 come out the same on a second run', () => {
   expect(sampleProgramModule({ programs: 50, seed: 1 })).toEqual(sampleProgramModule({ programs: 50, seed: 1 }))
 })
 
-test('a module is version 4 from a generated source and holds every program', () => {
+test('a module is version 5 from a generated source and holds every program', () => {
   const module = sampleProgramModule({ programs: 25, seed: 3 })
-  expect(module.version).toBe(4)
+  expect(module.version).toBe(5)
   expect(module.source).toBe('generated')
   expect([...programs(module).keys()].sort()).toEqual(Array.from({ length: 25 }, (_, index) => `p${index}`).sort())
 })
 
 test('zero programs give an empty module and a bad count is rejected', () => {
-  expect(sampleProgramModule({ programs: 0, seed: 1 })).toEqual({ version: 4, source: 'generated', types: [], functions: [] })
+  expect(sampleProgramModule({ programs: 0, seed: 1 })).toEqual({ version: 5, source: 'generated', types: [], functions: [] })
   expect(() => sampleProgramModule({ programs: -1, seed: 1 })).toThrow(RangeError)
   expect(() => sampleProgramModule({ programs: 1.5, seed: 1 })).toThrow(RangeError)
 })
@@ -733,9 +830,63 @@ test('every call targets an earlier function of the same program', () => {
   })
 })
 
-test('every program has the declared shape and is well-typed with depth at most 4', () => {
+test('every closure names an earlier function of the same program that takes no function, so no run recurses', () => {
+  const module = sampleProgramModule({ programs: 200, seed: 5 })
+  const position = new Map(module.functions.map((fn, index) => [fn.name, index]))
+  const byName = new Map(module.functions.map((fn) => [fn.name, fn]))
+  let closures = 0
+  module.functions.forEach((fn, index) => {
+    for (const expr of all(fn.body)) {
+      if (expr.kind !== 'closure') continue
+      closures += 1
+      expect(programOf(expr.fn)).toBe(programOf(fn.name))
+      expect(position.get(expr.fn)).toBeLessThan(index)
+      expect(expr.captures).toEqual([])
+      const callee = byName.get(expr.fn)
+      if (callee === undefined) throw new Error(`no function ${expr.fn}`)
+      expect(firstOrder(callee)).toBe(true)
+    }
+  })
+  expect(closures).toBeGreaterThan(0)
+})
+
+test('every uncons is bound by a let whose body tests that name for null first', () => {
+  const exprs = expressions(sampleProgramModule({ programs: 200, seed: 1 }))
+  const splits = exprs.filter((expr) => expr.kind === 'let' && expr.value.kind === 'uncons')
+  expect(splits.length).toBe(exprs.filter((expr) => expr.kind === 'uncons').length)
+  expect(splits.length).toBeGreaterThan(0)
+  for (const expr of splits) {
+    if (expr.kind !== 'let') throw new Error('not a let')
+    expect(expr.type).toEqual({ kind: 'nullable', inner: { kind: 'uncons', element: expect.anything() } })
+    expect(expr.body.kind === 'ifNull' && expr.body.value).toEqual({ kind: 'var', name: expr.name })
+  }
+})
+
+test('200 programs pass a function by name to one that applies it, and use every literal, update, uncons and quantifier shape', () => {
+  const module = sampleProgramModule({ programs: 200, seed: 1 })
+  const exprs = expressions(module)
+  const has = (found: (expr: AstExpr) => boolean, what: string) => expect(exprs.some(found), what).toBe(true)
+  const byName = new Map(module.functions.map((fn) => [fn.name, fn]))
+  const applies = (name: string) => all(byName.get(name)?.body ?? { kind: 'null' }).some((expr) => expr.kind === 'apply')
+  has((expr) => expr.kind === 'call' && expr.args.some((arg) => arg.kind === 'closure') && applies(expr.fn), 'a closure passed to a function that applies it')
+  for (const count of [0, 1, 2]) has((expr) => expr.kind === 'array' && expr.items.length === count, `an array literal of ${count} items`)
+  has((expr) => expr.kind === 'concat' && expr.right.kind === 'array' && expr.left.kind !== 'array', 'a spread then items')
+  has((expr) => expr.kind === 'update' && expr.fields.length > 1, 'an update of more than one field')
+  has((expr) => expr.kind === 'field' && expr.name === 'head', 'a head read')
+  has((expr) => expr.kind === 'field' && expr.name === 'tail', 'a tail read')
+  for (const program of programs(module).values()) checkProgram(program)
+})
+
+test('every program has the declared shape and is well-typed, and every body has at most BODY_SIZE nodes', () => {
   const module = sampleProgramModule({ programs: 200, seed: 13 })
   for (const program of programs(module).values()) checkProgram(program)
+})
+
+test('the size budget, not a depth limit, bounds a body: bodies fill most of it and some nest deeper than 4', () => {
+  const bodies = sampleProgramModule({ programs: 200, seed: 13 }).functions.map((fn) => fn.body)
+  expect(BODY_SIZE).toBe(24)
+  expect(Math.max(...bodies.map(size))).toBeGreaterThanOrEqual(BODY_SIZE - 4)
+  expect(Math.max(...bodies.map(depth))).toBeGreaterThan(4)
 })
 
 test('200 programs cover every expression kind and operator', () => {
@@ -842,7 +993,7 @@ test('coverage counts a fold over a field read under fold:field and fold:compute
     body: { kind: 'var', name: 'acc' },
   })
   const module: AstModule = {
-    version: 4,
+    version: 5,
     source: 'generated',
     types: [{ kind: 'record', name: 'T', fields: [{ name: 'f0', type: ints }] }],
     functions: [
@@ -864,7 +1015,7 @@ test('coverage counts a fold over a field read under fold:field and fold:compute
 
 test('coverage counts each node once and each operator under its kind', () => {
   const module: AstModule = {
-    version: 4,
+    version: 5,
     source: 'generated',
     types: [],
     functions: [
@@ -917,7 +1068,7 @@ test('coverage reaches every child of the collection and map forms', () => {
   }
   const sorted: AstExpr = { kind: 'sortBy', array: { kind: 'range', start: x, end: x }, item: 'i', key: { kind: 'entries', map: m } }
   const counts = coverage({
-    version: 4,
+    version: 5,
     source: 'generated',
     types: [],
     functions: [
@@ -943,6 +1094,43 @@ test('coverage reaches every child of the collection and map forms', () => {
     range: 1,
     entries: 1,
     var: 12,
+  })
+})
+
+test('coverage reaches every child of the function-value, literal, update, uncons and quantifier forms, and counts a spread', () => {
+  const x: AstExpr = { kind: 'var', name: 'x' }
+  const body: AstExpr = {
+    kind: 'every',
+    array: { kind: 'concat', left: x, right: { kind: 'array', items: [{ kind: 'uncons', array: x }] } },
+    item: 'i',
+    body: {
+      kind: 'some',
+      array: { kind: 'array', items: [] },
+      item: 'j',
+      body: {
+        kind: 'apply',
+        fn: { kind: 'closure', fn: 'g', captures: [] },
+        args: [
+          { kind: 'update', record: { kind: 'var', name: 'r' }, type: 'T', fields: [{ name: 'f0', value: { kind: 'bin', op: 'min', left: x, right: x } }] },
+        ],
+      },
+    },
+  }
+  const counts = coverage({ version: 5, source: 'generated', types: [], functions: [{ name: 'f', params: [], result: BOOL, body }] })
+  expect(counts).toEqual({
+    ...Object.fromEntries(COVERAGE_KEYS.map((key) => [key, 0])),
+    every: 1,
+    concat: 1,
+    'concat:literal': 1,
+    array: 2,
+    uncons: 1,
+    some: 1,
+    apply: 1,
+    closure: 1,
+    update: 1,
+    bin: 1,
+    'bin:min': 1,
+    var: 5,
   })
 })
 
@@ -975,7 +1163,7 @@ test('coverage reaches every child of the union, nullable, result and division f
       },
     },
   }
-  const counts = coverage({ version: 4, source: 'generated', types: [], functions: [{ name: 'f', params: [], result: INT, body }] })
+  const counts = coverage({ version: 5, source: 'generated', types: [], functions: [{ name: 'f', params: [], result: INT, body }] })
   expect(counts).toEqual({
     ...Object.fromEntries(COVERAGE_KEYS.map((key) => [key, 0])),
     match: 1,

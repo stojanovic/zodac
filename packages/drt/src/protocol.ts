@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
 import { encode, fromJson, toJson, type Value } from '@zodac/codec'
 
-export type Call = { readonly function: string; readonly args: readonly Value[] }
+/** With `then`, the function's result is a function value, applied to each argument list in turn. */
+export type Call = { readonly function: string; readonly args: readonly Value[]; readonly then?: readonly (readonly Value[])[] }
 
 export type Outcome = { readonly kind: 'ok'; readonly value: string } | { readonly kind: 'error'; readonly message: string }
 
@@ -16,7 +17,9 @@ const FIRST_REPLY_MS = 600_000
 const NEXT_REPLY_MS = 120_000
 
 export function requestLine(call: Call): string {
-  return JSON.stringify({ function: call.function, args: call.args.map((arg) => toJson(arg)) })
+  const encoded = (values: readonly Value[]) => values.map((value) => toJson(value))
+  const request = { function: call.function, args: encoded(call.args) }
+  return JSON.stringify(call.then === undefined ? request : { ...request, then: call.then.map(encoded) })
 }
 
 export function parseReply(line: string): Outcome {

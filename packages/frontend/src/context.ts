@@ -1,11 +1,15 @@
-import type { AstType, AstTypeDecl } from './ast.ts'
+import type { AstImport, AstType, AstTypeDecl } from './ast.ts'
 import { type Checked, ts } from './checker.ts'
 import { type Diagnostic, type DiagnosticCode, diagnostic, RESERVED_NAMES } from './diagnostics.ts'
-import type { Type, Typed } from './typed.ts'
+import type { Type, Typed, TypedFunction } from './typed.ts'
 
 // The result is undefined when any part of the signature failed. Each parameter type that compiled is kept anyway,
 // so a literal argument still gets the type TypeScript gives it instead of a second report.
-type Signature = { readonly params: readonly (AstType | undefined)[]; readonly result: AstType | undefined }
+export type Signature = {
+  readonly typeParams?: readonly string[]
+  readonly params: readonly (AstType | undefined)[]
+  readonly result: AstType | undefined
+}
 
 // What a test proved about a variable: the variant a union holds, or which half of a result.
 export type Narrowing = { readonly variant: string | boolean } | { readonly ok: boolean }
@@ -31,10 +35,35 @@ export type Context = {
   readonly functions: Map<string, Signature>
   readonly stdlib: Set<string>
   readonly checkedBrands: Set<string>
+  readonly lifting: Lifting
   readonly compile: Compilers
 }
 
 type Scope = ReadonlyMap<string, AstType | undefined>
+
+// A source function or a lifted lambda being compiled, with the lambdas and callback bindings counted in it so far.
+export type Owner = { readonly name: string; readonly typeParams: readonly string[]; lambdas: number; callbacks: number }
+
+export type Hoisted = { readonly name: string; readonly value: Typed }
+
+// An expression compiled at one scope and set of narrowings, with the lets to wrap around it. A binding goes to the innermost
+// frame, which no binder or narrowing separates from where its value was compiled.
+export type Frame = { readonly scope: Scope; readonly narrowings: Narrowings; readonly bindings: Hoisted[] }
+
+// `owners` lists the functions being compiled, innermost last. `lifted` collects the lambdas lifted from the current source
+// function, each after the lambdas lifted from it. `closures` and `callbacks` remember a node compiled twice, so it is lifted
+// or numbered once.
+export type Lifting = {
+  readonly owners: Owner[]
+  readonly lifted: TypedFunction[]
+  readonly frames: Frame[]
+  readonly closures: Map<ts.Node, Typed | undefined>
+  readonly callbacks: Map<ts.Node, number>
+}
+
+export function emptyLifting(): Lifting {
+  return { owners: [], lifted: [], frames: [], closures: new Map(), callbacks: new Map() }
+}
 
 export const EMPTY_SCOPE: Scope = new Map()
 
@@ -94,6 +123,19 @@ function boundFields({ ctx, scope, narrowings }: Site): ReadonlySet<string> {
     for (const field of tagged?.fields ?? []) if (field.name !== decl.tag) names.add(field.name)
   }
   return names
+}
+
+// An imported name is a global like the file's own, so no local shadows it; an imported checked brand stays castable only in its own constructor.
+export function declareImport(ctx: Context, imported: AstImport): void {
+  for (const decl of imported.types) {
+    ctx.globals.add(decl.name)
+    ctx.types.set(decl.name, decl)
+    if (decl.kind === 'brand' && decl.check !== null) ctx.checkedBrands.add(decl.name)
+  }
+  for (const fn of imported.functions) {
+    ctx.globals.add(fn.name)
+    ctx.functions.set(fn.name, { typeParams: fn.typeParams ?? [], params: fn.params.map((param) => param.type), result: fn.result })
+  }
 }
 
 export function onlyExported(node: ts.HasModifiers): boolean {

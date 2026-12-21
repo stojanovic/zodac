@@ -2,10 +2,12 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { FunctionRef } from '@zodac/codec'
 import type { AstExpr, AstModule, AstType } from '@zodac/frontend'
 import { afterAll, expect, test } from 'vitest'
 import { sampleCalls } from '../src/arbitrary.ts'
 import { sampleProgramModule } from '../src/generate.ts'
+import { createPool, printPool } from '../src/pool.ts'
 import { printModule } from '../src/print-js.ts'
 
 const INT: AstType = { kind: 'int' }
@@ -18,7 +20,7 @@ const cmp = (op: 'lt' | 'le' | 'gt' | 'ge' | 'eq' | 'ne', left: AstExpr, right: 
 const ite = (cond: AstExpr, then: AstExpr, otherwise: AstExpr): AstExpr => ({ kind: 'if', cond, then, else: otherwise })
 
 const HAND_BUILT: AstModule = {
-  version: 4,
+  version: 5,
   source: 'hand-built',
   types: [
     {
@@ -115,7 +117,7 @@ const tagged = (tag: string, ...fields: { name: string; value: AstExpr }[]): Ast
 })
 
 const PHASE_TWO: AstModule = {
-  version: 4,
+  version: 5,
   source: 'hand-built',
   types: [
     {
@@ -272,7 +274,7 @@ const fn = (name: string, params: readonly [string, AstType][], typed: { readonl
 })
 
 const PHASE_THREE: AstModule = {
-  version: 4,
+  version: 5,
   source: 'hand-built',
   types: [
     {
@@ -375,26 +377,136 @@ const PHASE_THREE: AstModule = {
   ],
 }
 
-const EQUALS_JS =
-  "(function equals(a, b) { if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => equals(x, b[i])); if (typeof a === 'object' && a !== null) { if (typeof b !== 'object' || b === null || Array.isArray(b)) return false; const ka = Object.keys(a); return ka.length === Object.keys(b).length && ka.every((k) => Object.hasOwn(b, k) && equals(a[k], b[k])); } return a === b; })"
+const STDLIB = JSON.stringify(import.meta.resolve('@zodac/stdlib'))
 
 const PHASE_THREE_JS = [
+  `import { elementAt, equals, get, range, remove, set, slice, sortBy } from ${STDLIB};`,
   'export function doubled(xs) { return (xs).map((x) => (x * 2n)); }',
   'export function positives(xs) { return (xs).filter((x) => (x > 0n)); }',
   'export function joined(xs, ys) { return (xs).concat(ys); }',
   'export function count(xs) { return BigInt((xs).length); }',
-  'export function at(xs, i) { return ((xs, i) => (i < 0n || i >= BigInt(xs.length) ? null : xs[Number(i)]))(xs, i); }',
-  'export function part(xs, s, e) { return ((xs, s, e) => { const clamp = (i) => (i < 0n ? 0 : i > BigInt(xs.length) ? xs.length : Number(i)); return xs.slice(clamp(s), clamp(e)); })(xs, s, e); }',
-  'export function span(s, e) { return ((s, e) => Array.from({ length: s < e ? Number(e - s) : 0 }, (_, i) => s + BigInt(i)))(s, e); }',
-  'export function ordered(rs) { return (rs).map((r) => ({ k: (r).id, x: r })).sort((p, q) => (p.k < q.k ? -1 : p.k > q.k ? 1 : 0)).map((e) => e.x); }',
-  `export function same(a, b) { return ${EQUALS_JS}(a, b); }`,
-  `export function sameLists(a, b) { return ${EQUALS_JS}(a, b); }`,
+  'export function at(xs, i) { return elementAt(xs, i); }',
+  'export function part(xs, s, e) { return slice(xs, s, e); }',
+  'export function span(s, e) { return range(s, e); }',
+  'export function ordered(rs) { return sortBy(rs, (r) => (r).id); }',
+  'export function same(a, b) { return equals(a, b); }',
+  'export function sameLists(a, b) { return equals(a, b); }',
   'export function fresh() { return []; }',
-  'export function lookup(m, k) { return ((m, k) => ((e) => (e === undefined ? null : e.value))(m.find((x) => x.key === k)))(m, k); }',
-  'export function put(m, k, v) { return ((m, k, v) => ((i) => (i === -1 ? [...m, { key: k, value: v }] : [...m.slice(0, i), { key: k, value: v }, ...m.slice(m[i].key === k ? i + 1 : i)]))(m.findIndex((x) => k <= x.key)))(m, k, v); }',
-  'export function drop(m, k) { return ((m, k) => m.filter((x) => x.key !== k))(m, k); }',
+  'export function lookup(m, k) { return get(m, k); }',
+  'export function put(m, k, v) { return set(m, k, v); }',
+  'export function drop(m, k) { return remove(m, k); }',
   'export function entryCount(m) { return BigInt((m).length); }',
   'export function keys(m) { return (m).map((e) => (e).key); }',
+  '',
+].join('\n')
+
+const INT_TO_INT: AstType = { kind: 'function', params: [INT], result: INT }
+const bin = (op: 'add' | 'min' | 'max', left: AstExpr, right: AstExpr): AstExpr => ({ kind: 'bin', op, left, right })
+
+const PHASE_FOUR: AstModule = {
+  version: 5,
+  source: 'hand-built',
+  types: PHASE_THREE.types,
+  functions: [
+    fn('inc', [['x', INT]], { result: INT, body: bin('add', v('x'), int('1')) }),
+    fn(
+      'twice',
+      [
+        ['f', INT_TO_INT],
+        ['x', INT],
+      ],
+      { result: INT, body: { kind: 'apply', fn: v('f'), args: [{ kind: 'apply', fn: v('f'), args: [v('x')] }] } },
+    ),
+    fn('useTwice', [['x', INT]], { result: INT, body: { kind: 'call', fn: 'twice', args: [{ kind: 'closure', fn: 'inc', captures: [] }, v('x')] } }),
+    fn(
+      'plus',
+      [
+        ['k', INT],
+        ['x', INT],
+      ],
+      { result: INT, body: bin('add', v('k'), v('x')) },
+    ),
+    fn(
+      'plusK',
+      [
+        ['k', INT],
+        ['x', INT],
+      ],
+      { result: INT, body: { kind: 'apply', fn: { kind: 'closure', fn: 'plus', captures: ['k'] }, args: [v('x')] } },
+    ),
+    fn('none', [], { result: INTS, body: { kind: 'array', items: [] } }),
+    fn(
+      'both',
+      [
+        ['x', INT],
+        ['y', INT],
+      ],
+      { result: INTS, body: { kind: 'array', items: [v('x'), v('y')] } },
+    ),
+    fn(
+      'append',
+      [
+        ['xs', INTS],
+        ['x', INT],
+      ],
+      { result: INTS, body: { kind: 'concat', left: v('xs'), right: { kind: 'array', items: [v('x')] } } },
+    ),
+    fn('bump', [['p', ITEM]], {
+      result: ITEM,
+      body: { kind: 'update', record: { kind: 'var', name: 'p' }, type: 'Item', fields: [{ name: 'n', value: bin('add', field(v('p'), 'n'), int('1')) }] },
+    }),
+    fn('first', [['xs', INTS]], {
+      result: INT,
+      body: {
+        kind: 'let',
+        name: 'next',
+        type: { kind: 'nullable', inner: { kind: 'uncons', element: INT } },
+        value: { kind: 'uncons', array: v('xs') },
+        body: {
+          kind: 'ifNull',
+          value: v('next'),
+          then: int('-1'),
+          else: bin('add', field(v('next'), 'head'), { kind: 'length', array: field(v('next'), 'tail') }),
+        },
+      },
+    }),
+    fn('allPositive', [['xs', INTS]], { result: BOOL, body: { kind: 'every', array: v('xs'), item: 'x', body: cmp('gt', v('x'), int('0')) } }),
+    fn('anyPositive', [['xs', INTS]], { result: BOOL, body: { kind: 'some', array: v('xs'), item: 'x', body: cmp('gt', v('x'), int('0')) } }),
+    fn(
+      'low',
+      [
+        ['a', INT],
+        ['b', INT],
+      ],
+      { result: INT, body: bin('min', v('a'), v('b')) },
+    ),
+    fn(
+      'high',
+      [
+        ['a', INT],
+        ['b', INT],
+      ],
+      { result: INT, body: bin('max', v('a'), v('b')) },
+    ),
+  ],
+}
+
+const PHASE_FOUR_JS = [
+  `import { max, min, uncons } from ${STDLIB};`,
+  'export function inc(x) { return (x + 1n); }',
+  'export function twice(f, x) { return f(f(x)); }',
+  'export function useTwice(x) { return twice(inc, x); }',
+  'export function plus(k, x) { return (k + x); }',
+  'export function plusK(k, x) { return plus.bind(null, k)(x); }',
+  'export function none() { return []; }',
+  'export function both(x, y) { return [x, y]; }',
+  'export function append(xs, x) { return (xs).concat([x]); }',
+  'export function bump(p) { return ({ ...p, n: ((p).n + 1n) }); }',
+  'export function first(xs) { return ((next) => (next === null ? (-1n) : ((next).head + BigInt(((next).tail).length))))(uncons(xs)); }',
+  'export function allPositive(xs) { return (xs).every((x) => (x > 0n)); }',
+  'export function anyPositive(xs) { return (xs).some((x) => (x > 0n)); }',
+  'export function low(a, b) { return min(a, b); }',
+  'export function high(a, b) { return max(a, b); }',
   '',
 ].join('\n')
 
@@ -529,8 +641,45 @@ test('the printed collection forms compute what eval computes: clamped bounds, n
   expect(run('keys', m)).toEqual([1n, 3n])
 })
 
-test('a name that would shadow a global the printed forms call is rejected', () => {
-  for (const reserved of ['Array', 'BigInt', 'Number', 'Object', 'undefined']) {
+test('a hand-built module using every function-value, literal, update, uncons, quantifier and min/max form prints to the exact text', () => {
+  expect(printModule(PHASE_FOUR)).toBe(PHASE_FOUR_JS)
+})
+
+test('those printed forms compute what their erased eval expressions compute', async () => {
+  const exports = await load(printModule(PHASE_FOUR))
+  const run = (name: string, ...args: unknown[]) => callable(exports, name)(...args)
+  const big = 2n ** 70n
+  expect([run('useTwice', 3n), run('useTwice', -1n), run('useTwice', big)]).toEqual([5n, 1n, big + 2n])
+  expect(run('twice', (x: bigint) => x * 3n, 2n)).toBe(18n)
+  expect([run('plusK', 4n, -9n), run('plusK', big, big)]).toEqual([-5n, 2n * big])
+  expect(run('none')).toEqual([])
+  expect(run('both', 1n, -2n)).toEqual([1n, -2n])
+  const xs = [1n, 2n]
+  expect(run('append', xs, 3n)).toEqual([1n, 2n, 3n])
+  expect(run('append', [], 0n)).toEqual([0n])
+  expect(xs).toEqual([1n, 2n])
+  const item = { id: 1n, n: 2n }
+  const bumped = run('bump', item)
+  expect(bumped).toEqual({ id: 1n, n: 3n })
+  expect(Object.keys(bumped as object)).toEqual(['id', 'n'])
+  expect(item).toEqual({ id: 1n, n: 2n })
+  expect([run('first', []), run('first', [7n]), run('first', [-7n, 0n, 0n]), run('first', [big])]).toEqual([-1n, 7n, -5n, big])
+  expect([run('allPositive', []), run('allPositive', [1n, big]), run('allPositive', [1n, 0n])]).toEqual([true, true, false])
+  expect([run('anyPositive', []), run('anyPositive', [-1n, 0n]), run('anyPositive', [-1n, 1n])]).toEqual([false, false, true])
+  expect([run('low', 1n, 2n), run('low', -big, 0n), run('low', 3n, 3n)]).toEqual([1n, -big, 3n])
+  expect([run('high', 1n, 2n), run('high', -big, 0n), run('high', -3n, -3n)]).toEqual([2n, 0n, -3n])
+})
+
+test('the import line names exactly the standard-library functions a module calls', () => {
+  const module: AstModule = {
+    ...PHASE_THREE,
+    functions: PHASE_THREE.functions.filter((entry) => ['at', 'lookup', 'count', 'fresh'].includes(entry.name)),
+  }
+  expect(printModule(module).split('\n')[0]).toBe(`import { elementAt, get } from ${STDLIB};`)
+})
+
+test('a name that would shadow a global or an import the printed forms call is rejected', () => {
+  for (const reserved of ['BigInt', 'elementAt', 'equals', 'get', 'max', 'min', 'range', 'remove', 'set', 'slice', 'sortBy', 'uncons']) {
     expect(() => printModule({ ...PHASE_THREE, functions: [fn(reserved, [], { result: INT, body: int('0') })] }), reserved).toThrow()
     expect(() =>
       printModule({
@@ -542,12 +691,12 @@ test('a name that would shadow a global the printed forms call is rejected', () 
 })
 
 test('an empty module prints a single newline', () => {
-  expect(printModule({ version: 4, source: 'empty', types: [], functions: [] })).toBe('\n')
+  expect(printModule({ version: 5, source: 'empty', types: [], functions: [] })).toBe('\n')
 })
 
 test('malformed literals, names and kinds are rejected rather than printed', () => {
   const withBody = (body: AstExpr, name = 'f'): AstModule => ({
-    version: 4,
+    version: 5,
     source: 'bad',
     types: PHASE_TWO.types,
     functions: [{ name, params: [], result: INT, body }],
@@ -581,6 +730,13 @@ test('malformed literals, names and kinds are rejected rather than printed', () 
   expect(() => printModule(withBody(match({ arms: [{ tag: 'a b', body: int('1') }], default: int('0') })))).toThrow()
   expect(() => printModule(withBody(match({ arms: [{ tag: 1 as unknown as string, body: int('1') }], default: int('0') })))).toThrow()
   expect(() => printModule(withBody({ kind: 'matchResult', on: 'o()', ok: int('1'), err: int('0') }))).toThrow()
+  expect(() => printModule(withBody({ kind: 'closure', fn: 'f(); g', captures: [] }))).toThrow()
+  expect(() => printModule(withBody({ kind: 'closure', fn: 'f', captures: ['k); g('] }))).toThrow()
+  expect(() => printModule(withBody({ kind: 'closure', fn: 'min', captures: [] }))).toThrow()
+  expect(() =>
+    printModule(withBody({ kind: 'update', record: { kind: 'var', name: 'p' }, type: 'R', fields: [{ name: '__proto__', value: int('1') }] })),
+  ).toThrow()
+  expect(() => printModule(withBody({ kind: 'every', array: v('xs'), item: 'x) => 1; (y', body: bool(true) }))).toThrow()
 })
 
 test('a match with only a default prints the default', () => {
@@ -655,9 +811,14 @@ test('a printed sampled module exports every function, and each returns a value 
     }
   }
   expect(module.functions.some((candidate) => candidate.result.kind === 'orderedMap')).toBe(true)
-  for (const call of sampleCalls(module, { runs: 5, seed: 21 })) {
+  const pool = createPool()
+  const calls = sampleCalls(module, { runs: 5, seed: 21, pool })
+  const printed = (await load(printPool(pool.functions())))['pool'] as Record<string, unknown>
+  const revive = (arg: unknown): unknown => (arg instanceof FunctionRef ? callable(printed, arg.fn) : arg)
+  expect(calls.some((call) => call.args.some((arg) => arg instanceof FunctionRef))).toBe(true)
+  for (const call of calls) {
     const type = results.get(call.function)
     if (type === undefined) throw new Error(`no result type for ${call.function}`)
-    expectOfType(callable(exports, call.function)(...call.args), type)
+    expectOfType(callable(exports, call.function)(...call.args.map(revive)), type)
   }
 })

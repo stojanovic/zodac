@@ -17,7 +17,8 @@ set_option debug.skipKernelTC true in
       value := mkConst ``Golden.Purchase.decideMonth__correct })
 
 theorem decideMonth__correct (limits : Limits) (start : Totals) (requests : List Request) :
-    table__decideMonth "decideMonth" [encode limits, encode start, encode requests] = .ok (encode (decideMonth limits start requests)) := by
-  translation_equiv [table__decideMonth, decideMonth__ast, decideMonth, Golden.Purchase.decideRequest__correct]
+    Returns Golden.Purchase.table "decideMonth" [encode limits, encode start, encode requests]
+      (encode (decideMonth limits start requests)) :=
+  limit_ok.mp (decideMonth__limit limits start requests)
 
 end CheckFixtures.UncheckedProof

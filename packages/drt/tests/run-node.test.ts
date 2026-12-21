@@ -2,7 +2,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FunctionRef } from '@zodac/codec'
 import { describe, expect, test } from 'vitest'
+import { createPool, printPool } from '../src/pool.ts'
 import type { Call } from '../src/protocol.ts'
 import { runNode } from '../src/run-node.ts'
 
@@ -58,5 +60,76 @@ describe.each(['node', 'node22'] as const)('runNode with %s', (node) => {
   test('rejects when the module writes extra lines to stdout', async () => {
     const module = scratch('export function noisy() { console.log("{\\"ok\\":{\\"$bigint\\":\\"1\\"}}"); return 2n }\n')
     await expect(runNode({ node, module, calls: [{ function: 'noisy', args: [] }] })).rejects.toThrow()
+  })
+
+  describe('function values', () => {
+    const higher = scratch(
+      [
+        'export function applyTo(f, x) { return f(x) }',
+        'export function sumBy(items, f) { return items.reduce((acc, item) => acc + f(item), 0n) }',
+        'export function fromRecord(holder) { return holder.f(holder.x) }',
+        'export function adder(k) { return (x) => x + k }',
+        'export function same(f) { return f }',
+        'export function constant() { return 3n }',
+      ].join('\n'),
+    )
+    const pool = createPool()
+    pool.candidates({ kind: 'function', params: [{ kind: 'int' }], result: { kind: 'int' } }, new Map())
+    const printed = scratch(printPool(pool.functions()))
+    const [zero, plusOne, , double] = pool.functions().map((entry) => new FunctionRef(entry.name))
+    const run = (calls: readonly Call[]) => runNode({ node, module: higher, pool: printed, calls })
+
+    test('turns a FunctionRef argument, at the top or nested, into the printed pool function', async () => {
+      expect(
+        await run([
+          { function: 'applyTo', args: [plusOne as FunctionRef, 41n] },
+          { function: 'sumBy', args: [[1n, 2n, 3n], double as FunctionRef] },
+          { function: 'sumBy', args: [[1n, 2n], zero as FunctionRef] },
+          { function: 'fromRecord', args: [{ f: double as FunctionRef, x: -4n }] },
+          { function: 'same', args: [plusOne as FunctionRef] },
+        ]),
+      ).toEqual([
+        { kind: 'ok', value: '{"$bigint":"42"}' },
+        { kind: 'ok', value: '{"$bigint":"12"}' },
+        { kind: 'ok', value: '{"$bigint":"0"}' },
+        { kind: 'ok', value: '{"$bigint":"-8"}' },
+        { kind: 'ok', value: `{"$fn":"${(plusOne as FunctionRef).fn}"}` },
+      ])
+    })
+
+    test('applies a returned function to each argument list of then, from the top level, and gives the list', async () => {
+      expect(
+        await run([
+          { function: 'adder', args: [10n], then: [[1n], [-10n], [2n ** 70n]] },
+          { function: 'same', args: [double as FunctionRef], then: [[5n]] },
+          { function: 'adder', args: [1n], then: [] },
+        ]),
+      ).toEqual([
+        { kind: 'ok', value: `[{"$bigint":"11"},{"$bigint":"0"},{"$bigint":"${2n ** 70n + 10n}"}]` },
+        { kind: 'ok', value: '[{"$bigint":"10"}]' },
+        { kind: 'ok', value: '[]' },
+      ])
+    })
+
+    test('gives an error for an unknown pool name, a name outside the pool, and then on a result that is not a function', async () => {
+      const outcomes = await runNode({
+        node,
+        module: higher,
+        pool: printed,
+        calls: [
+          { function: 'applyTo', args: [new FunctionRef('pool__999'), 1n] },
+          { function: 'applyTo', args: [new FunctionRef('constant'), 1n] },
+          { function: 'constant', args: [], then: [[]] },
+        ],
+      })
+      expect(outcomes.map((outcome) => outcome.kind)).toEqual(['error', 'error', 'error'])
+      expect(outcomes[0]).toEqual({ kind: 'error', message: 'Error: unknown function value pool__999' })
+    })
+
+    test('gives an error for a FunctionRef when no pool module was given', async () => {
+      expect(await runNode({ node, module: higher, calls: [{ function: 'applyTo', args: [plusOne as FunctionRef, 1n] }] })).toEqual([
+        { kind: 'error', message: `Error: unknown function value ${(plusOne as FunctionRef).fn}` },
+      ])
+    })
   })
 })

@@ -59,10 +59,21 @@ function subToAdd(e: AstExpr): AstExpr {
     case 'concat':
     case 'equals':
       return { ...e, left: subToAdd(e.left), right: subToAdd(e.right) }
+    case 'closure':
+      return e
+    case 'apply':
+      return { ...e, fn: subToAdd(e.fn), args: e.args.map(subToAdd) }
+    case 'array':
+      return { ...e, items: e.items.map(subToAdd) }
+    case 'update':
+      return { ...e, fields: e.fields.map((f) => ({ ...f, value: subToAdd(f.value) })) }
     case 'map':
     case 'filter':
+    case 'every':
+    case 'some':
       return { ...e, array: subToAdd(e.array), body: subToAdd(e.body) }
     case 'length':
+    case 'uncons':
       return { ...e, array: subToAdd(e.array) }
     case 'elementAt':
       return { ...e, array: subToAdd(e.array), index: subToAdd(e.index) }

@@ -1,0 +1,1822 @@
+{
+  "version": 5,
+  "source": "examples/golden/src/credit-wallet/wallet.lean.ts",
+  "imports": [
+    {
+      "source": "examples/golden/src/credit-wallet/money.lean.ts",
+      "module": "Golden.CreditWallet.Money",
+      "types": [],
+      "functions": [
+        {
+          "name": "maxAmount",
+          "params": [],
+          "result": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "isAmount",
+          "params": [
+            {
+              "name": "x",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ],
+          "result": {
+            "kind": "bool"
+          }
+        },
+        {
+          "name": "sumBy",
+          "typeParams": [
+            "T"
+          ],
+          "params": [
+            {
+              "name": "xs",
+              "type": {
+                "kind": "array",
+                "element": {
+                  "kind": "typeVar",
+                  "name": "T"
+                }
+              }
+            },
+            {
+              "name": "f",
+              "type": {
+                "kind": "function",
+                "params": [
+                  {
+                    "kind": "typeVar",
+                    "name": "T"
+                  }
+                ],
+                "result": {
+                  "kind": "int"
+                }
+              }
+            }
+          ],
+          "result": {
+            "kind": "int"
+          }
+        }
+      ]
+    },
+    {
+      "source": "examples/golden/src/credit-wallet/rules.lean.ts",
+      "module": "Golden.CreditWallet.Rules",
+      "types": [
+        {
+          "kind": "record",
+          "name": "PlanRules",
+          "fields": [
+            {
+              "name": "cycleGrant",
+              "type": {
+                "kind": "int"
+              }
+            },
+            {
+              "name": "carryOverCap",
+              "type": {
+                "kind": "int"
+              }
+            },
+            {
+              "name": "carryOverLastDay",
+              "type": {
+                "kind": "nullable",
+                "inner": {
+                  "kind": "int"
+                }
+              }
+            },
+            {
+              "name": "overdraftAllowed",
+              "type": {
+                "kind": "bool"
+              }
+            },
+            {
+              "name": "overdraftLimit",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "union",
+          "name": "GrantRule",
+          "tag": "kind",
+          "variants": [
+            {
+              "fields": [
+                {
+                  "name": "kind",
+                  "type": {
+                    "kind": "literal",
+                    "value": "flat"
+                  }
+                },
+                {
+                  "name": "amount",
+                  "type": {
+                    "kind": "int"
+                  }
+                }
+              ]
+            },
+            {
+              "fields": [
+                {
+                  "name": "kind",
+                  "type": {
+                    "kind": "literal",
+                    "value": "plus"
+                  }
+                },
+                {
+                  "name": "bonus",
+                  "type": {
+                    "kind": "int"
+                  }
+                },
+                {
+                  "name": "inner",
+                  "type": {
+                    "kind": "union",
+                    "name": "GrantRule"
+                  }
+                }
+              ]
+            },
+            {
+              "fields": [
+                {
+                  "name": "kind",
+                  "type": {
+                    "kind": "literal",
+                    "value": "capped"
+                  }
+                },
+                {
+                  "name": "cap",
+                  "type": {
+                    "kind": "int"
+                  }
+                },
+                {
+                  "name": "inner",
+                  "type": {
+                    "kind": "union",
+                    "name": "GrantRule"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "ruleGrant",
+          "params": [
+            {
+              "name": "rule",
+              "type": {
+                "kind": "union",
+                "name": "GrantRule"
+              }
+            }
+          ],
+          "result": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "isValidRule",
+          "params": [
+            {
+              "name": "rule",
+              "type": {
+                "kind": "union",
+                "name": "GrantRule"
+              }
+            }
+          ],
+          "result": {
+            "kind": "bool"
+          }
+        },
+        {
+          "name": "withGrantRule",
+          "params": [
+            {
+              "name": "rules",
+              "type": {
+                "kind": "record",
+                "name": "PlanRules"
+              }
+            },
+            {
+              "name": "rule",
+              "type": {
+                "kind": "union",
+                "name": "GrantRule"
+              }
+            }
+          ],
+          "result": {
+            "kind": "record",
+            "name": "PlanRules"
+          }
+        },
+        {
+          "name": "spendFloor",
+          "params": [
+            {
+              "name": "r",
+              "type": {
+                "kind": "record",
+                "name": "PlanRules"
+              }
+            }
+          ],
+          "result": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "isValidLastDay",
+          "params": [
+            {
+              "name": "cycleLength",
+              "type": {
+                "kind": "int"
+              }
+            },
+            {
+              "name": "lastDay",
+              "type": {
+                "kind": "nullable",
+                "inner": {
+                  "kind": "int"
+                }
+              }
+            }
+          ],
+          "result": {
+            "kind": "bool"
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "record",
+      "name": "Spend",
+      "fields": [
+        {
+          "name": "day",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "CycleInput",
+      "fields": [
+        {
+          "name": "rules",
+          "type": {
+            "kind": "record",
+            "name": "PlanRules"
+          }
+        },
+        {
+          "name": "previousBalance",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "cycleLength",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "activeFrom",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "spends",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Spend"
+            }
+          }
+        },
+        {
+          "name": "today",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "CycleResult",
+      "fields": [
+        {
+          "name": "carried",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "grant",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "spent",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "expired",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "balance",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "maxCycleLength",
+      "params": [],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "int",
+        "value": "400"
+      }
+    },
+    {
+      "name": "maxSpends",
+      "params": [],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "int",
+        "value": "1000"
+      }
+    },
+    {
+      "name": "isValidSpend",
+      "params": [
+        {
+          "name": "cycleLength",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "s",
+          "type": {
+            "kind": "record",
+            "name": "Spend"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "and",
+        "left": {
+          "kind": "and",
+          "left": {
+            "kind": "call",
+            "fn": "isAmount",
+            "args": [
+              {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "s"
+                },
+                "name": "amount"
+              }
+            ]
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "le",
+            "left": {
+              "kind": "int",
+              "value": "0"
+            },
+            "right": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "s"
+              },
+              "name": "day"
+            }
+          }
+        },
+        "right": {
+          "kind": "cmp",
+          "op": "lt",
+          "left": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "s"
+            },
+            "name": "day"
+          },
+          "right": {
+            "kind": "var",
+            "name": "cycleLength"
+          }
+        }
+      }
+    },
+    {
+      "name": "isValid",
+      "params": [
+        {
+          "name": "i",
+          "type": {
+            "kind": "record",
+            "name": "CycleInput"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "and",
+        "left": {
+          "kind": "and",
+          "left": {
+            "kind": "and",
+            "left": {
+              "kind": "and",
+              "left": {
+                "kind": "and",
+                "left": {
+                  "kind": "and",
+                  "left": {
+                    "kind": "and",
+                    "left": {
+                      "kind": "and",
+                      "left": {
+                        "kind": "and",
+                        "left": {
+                          "kind": "and",
+                          "left": {
+                            "kind": "and",
+                            "left": {
+                              "kind": "and",
+                              "left": {
+                                "kind": "and",
+                                "left": {
+                                  "kind": "call",
+                                  "fn": "isAmount",
+                                  "args": [
+                                    {
+                                      "kind": "field",
+                                      "record": {
+                                        "kind": "field",
+                                        "record": {
+                                          "kind": "var",
+                                          "name": "i"
+                                        },
+                                        "name": "rules"
+                                      },
+                                      "name": "cycleGrant"
+                                    }
+                                  ]
+                                },
+                                "right": {
+                                  "kind": "call",
+                                  "fn": "isAmount",
+                                  "args": [
+                                    {
+                                      "kind": "field",
+                                      "record": {
+                                        "kind": "field",
+                                        "record": {
+                                          "kind": "var",
+                                          "name": "i"
+                                        },
+                                        "name": "rules"
+                                      },
+                                      "name": "carryOverCap"
+                                    }
+                                  ]
+                                }
+                              },
+                              "right": {
+                                "kind": "call",
+                                "fn": "isAmount",
+                                "args": [
+                                  {
+                                    "kind": "field",
+                                    "record": {
+                                      "kind": "field",
+                                      "record": {
+                                        "kind": "var",
+                                        "name": "i"
+                                      },
+                                      "name": "rules"
+                                    },
+                                    "name": "overdraftLimit"
+                                  }
+                                ]
+                              }
+                            },
+                            "right": {
+                              "kind": "cmp",
+                              "op": "le",
+                              "left": {
+                                "kind": "bin",
+                                "op": "sub",
+                                "left": {
+                                  "kind": "int",
+                                  "value": "0"
+                                },
+                                "right": {
+                                  "kind": "call",
+                                  "fn": "maxAmount",
+                                  "args": []
+                                }
+                              },
+                              "right": {
+                                "kind": "field",
+                                "record": {
+                                  "kind": "var",
+                                  "name": "i"
+                                },
+                                "name": "previousBalance"
+                              }
+                            }
+                          },
+                          "right": {
+                            "kind": "cmp",
+                            "op": "le",
+                            "left": {
+                              "kind": "field",
+                              "record": {
+                                "kind": "var",
+                                "name": "i"
+                              },
+                              "name": "previousBalance"
+                            },
+                            "right": {
+                              "kind": "call",
+                              "fn": "maxAmount",
+                              "args": []
+                            }
+                          }
+                        },
+                        "right": {
+                          "kind": "cmp",
+                          "op": "lt",
+                          "left": {
+                            "kind": "int",
+                            "value": "0"
+                          },
+                          "right": {
+                            "kind": "field",
+                            "record": {
+                              "kind": "var",
+                              "name": "i"
+                            },
+                            "name": "cycleLength"
+                          }
+                        }
+                      },
+                      "right": {
+                        "kind": "cmp",
+                        "op": "le",
+                        "left": {
+                          "kind": "field",
+                          "record": {
+                            "kind": "var",
+                            "name": "i"
+                          },
+                          "name": "cycleLength"
+                        },
+                        "right": {
+                          "kind": "call",
+                          "fn": "maxCycleLength",
+                          "args": []
+                        }
+                      }
+                    },
+                    "right": {
+                      "kind": "cmp",
+                      "op": "le",
+                      "left": {
+                        "kind": "int",
+                        "value": "0"
+                      },
+                      "right": {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "i"
+                        },
+                        "name": "activeFrom"
+                      }
+                    }
+                  },
+                  "right": {
+                    "kind": "cmp",
+                    "op": "lt",
+                    "left": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "i"
+                      },
+                      "name": "activeFrom"
+                    },
+                    "right": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "i"
+                      },
+                      "name": "cycleLength"
+                    }
+                  }
+                },
+                "right": {
+                  "kind": "cmp",
+                  "op": "le",
+                  "left": {
+                    "kind": "int",
+                    "value": "0"
+                  },
+                  "right": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "i"
+                    },
+                    "name": "today"
+                  }
+                }
+              },
+              "right": {
+                "kind": "cmp",
+                "op": "lt",
+                "left": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "i"
+                  },
+                  "name": "today"
+                },
+                "right": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "i"
+                  },
+                  "name": "cycleLength"
+                }
+              }
+            },
+            "right": {
+              "kind": "call",
+              "fn": "isValidLastDay",
+              "args": [
+                {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "i"
+                  },
+                  "name": "cycleLength"
+                },
+                {
+                  "kind": "field",
+                  "record": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "i"
+                    },
+                    "name": "rules"
+                  },
+                  "name": "carryOverLastDay"
+                }
+              ]
+            }
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "le",
+            "left": {
+              "kind": "length",
+              "array": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "i"
+                },
+                "name": "spends"
+              }
+            },
+            "right": {
+              "kind": "call",
+              "fn": "maxSpends",
+              "args": []
+            }
+          }
+        },
+        "right": {
+          "kind": "every",
+          "array": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "i"
+            },
+            "name": "spends"
+          },
+          "item": "s",
+          "body": {
+            "kind": "call",
+            "fn": "isValidSpend",
+            "args": [
+              {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "i"
+                },
+                "name": "cycleLength"
+              },
+              {
+                "kind": "var",
+                "name": "s"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "proratedGrant",
+      "params": [
+        {
+          "name": "grant",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "cycleLength",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "activeFrom",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "days",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "library",
+            "name": "NonZero"
+          }
+        },
+        "value": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "ne",
+            "left": {
+              "kind": "var",
+              "name": "cycleLength"
+            },
+            "right": {
+              "kind": "int",
+              "value": "0"
+            }
+          },
+          "then": {
+            "kind": "cast",
+            "brand": "NonZero",
+            "value": {
+              "kind": "var",
+              "name": "cycleLength"
+            }
+          },
+          "else": {
+            "kind": "null"
+          }
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "days"
+          },
+          "then": {
+            "kind": "int",
+            "value": "0"
+          },
+          "else": {
+            "kind": "bin",
+            "op": "div",
+            "left": {
+              "kind": "bin",
+              "op": "mul",
+              "left": {
+                "kind": "var",
+                "name": "grant"
+              },
+              "right": {
+                "kind": "bin",
+                "op": "sub",
+                "left": {
+                  "kind": "var",
+                  "name": "cycleLength"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "activeFrom"
+                }
+              }
+            },
+            "right": {
+              "kind": "var",
+              "name": "days"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "carriedOver",
+      "params": [
+        {
+          "name": "previousBalance",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "cap",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "le",
+          "left": {
+            "kind": "var",
+            "name": "previousBalance"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "var",
+          "name": "previousBalance"
+        },
+        "else": {
+          "kind": "bin",
+          "op": "min",
+          "left": {
+            "kind": "var",
+            "name": "previousBalance"
+          },
+          "right": {
+            "kind": "var",
+            "name": "cap"
+          }
+        }
+      }
+    },
+    {
+      "name": "spendAmount",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "record",
+            "name": "Spend"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "field",
+        "record": {
+          "kind": "var",
+          "name": "s"
+        },
+        "name": "amount"
+      }
+    },
+    {
+      "name": "sumAmounts",
+      "params": [
+        {
+          "name": "spends",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Spend"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "call",
+        "fn": "sumBy",
+        "args": [
+          {
+            "kind": "var",
+            "name": "spends"
+          },
+          {
+            "kind": "closure",
+            "fn": "spendAmount",
+            "captures": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "countsAgainstCarry",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "record",
+            "name": "Spend"
+          }
+        },
+        {
+          "name": "lastDay",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "cmp",
+        "op": "le",
+        "left": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "s"
+          },
+          "name": "day"
+        },
+        "right": {
+          "kind": "var",
+          "name": "lastDay"
+        }
+      }
+    },
+    {
+      "name": "onOrBefore__lambda1",
+      "params": [
+        {
+          "name": "lastDay",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "s",
+          "type": {
+            "kind": "record",
+            "name": "Spend"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "lifted": {
+        "parent": "onOrBefore",
+        "captures": [
+          "lastDay"
+        ]
+      },
+      "body": {
+        "kind": "call",
+        "fn": "countsAgainstCarry",
+        "args": [
+          {
+            "kind": "var",
+            "name": "s"
+          },
+          {
+            "kind": "var",
+            "name": "lastDay"
+          }
+        ]
+      }
+    },
+    {
+      "name": "onOrBefore",
+      "params": [
+        {
+          "name": "lastDay",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "function",
+        "params": [
+          {
+            "kind": "record",
+            "name": "Spend"
+          }
+        ],
+        "result": {
+          "kind": "bool"
+        }
+      },
+      "body": {
+        "kind": "closure",
+        "fn": "onOrBefore__lambda1",
+        "captures": [
+          "lastDay"
+        ]
+      }
+    },
+    {
+      "name": "spentThrough",
+      "params": [
+        {
+          "name": "spends",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Spend"
+            }
+          }
+        },
+        {
+          "name": "lastDay",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "callback__1",
+        "type": {
+          "kind": "function",
+          "params": [
+            {
+              "kind": "record",
+              "name": "Spend"
+            }
+          ],
+          "result": {
+            "kind": "bool"
+          }
+        },
+        "value": {
+          "kind": "call",
+          "fn": "onOrBefore",
+          "args": [
+            {
+              "kind": "var",
+              "name": "lastDay"
+            }
+          ]
+        },
+        "body": {
+          "kind": "call",
+          "fn": "sumAmounts",
+          "args": [
+            {
+              "kind": "filter",
+              "array": {
+                "kind": "var",
+                "name": "spends"
+              },
+              "item": "item__1",
+              "body": {
+                "kind": "apply",
+                "fn": {
+                  "kind": "var",
+                  "name": "callback__1"
+                },
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "item__1"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "unspentCarry",
+      "params": [
+        {
+          "name": "carry",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "spends",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Spend"
+            }
+          }
+        },
+        {
+          "name": "lastDay",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "uncons",
+        "param": "spends"
+      },
+      "body": {
+        "kind": "let",
+        "name": "next",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "uncons",
+            "element": {
+              "kind": "record",
+              "name": "Spend"
+            }
+          }
+        },
+        "value": {
+          "kind": "uncons",
+          "array": {
+            "kind": "var",
+            "name": "spends"
+          }
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "next"
+          },
+          "then": {
+            "kind": "var",
+            "name": "carry"
+          },
+          "else": {
+            "kind": "let",
+            "name": "left",
+            "type": {
+              "kind": "int"
+            },
+            "value": {
+              "kind": "if",
+              "cond": {
+                "kind": "call",
+                "fn": "countsAgainstCarry",
+                "args": [
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "next"
+                    },
+                    "name": "head"
+                  },
+                  {
+                    "kind": "var",
+                    "name": "lastDay"
+                  }
+                ]
+              },
+              "then": {
+                "kind": "bin",
+                "op": "max",
+                "left": {
+                  "kind": "int",
+                  "value": "0"
+                },
+                "right": {
+                  "kind": "bin",
+                  "op": "sub",
+                  "left": {
+                    "kind": "var",
+                    "name": "carry"
+                  },
+                  "right": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "next"
+                      },
+                      "name": "head"
+                    },
+                    "name": "amount"
+                  }
+                }
+              },
+              "else": {
+                "kind": "var",
+                "name": "carry"
+              }
+            },
+            "body": {
+              "kind": "call",
+              "fn": "unspentCarry",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "left"
+                },
+                {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "next"
+                  },
+                  "name": "tail"
+                },
+                {
+                  "kind": "var",
+                  "name": "lastDay"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "expiredAmount",
+      "params": [
+        {
+          "name": "i",
+          "type": {
+            "kind": "record",
+            "name": "CycleInput"
+          }
+        },
+        {
+          "name": "carried",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "lastDay",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "i"
+            },
+            "name": "rules"
+          },
+          "name": "carryOverLastDay"
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "lastDay"
+          },
+          "then": {
+            "kind": "int",
+            "value": "0"
+          },
+          "else": {
+            "kind": "if",
+            "cond": {
+              "kind": "cmp",
+              "op": "le",
+              "left": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "i"
+                },
+                "name": "today"
+              },
+              "right": {
+                "kind": "var",
+                "name": "lastDay"
+              }
+            },
+            "then": {
+              "kind": "int",
+              "value": "0"
+            },
+            "else": {
+              "kind": "if",
+              "cond": {
+                "kind": "cmp",
+                "op": "le",
+                "left": {
+                  "kind": "var",
+                  "name": "carried"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "0"
+                }
+              },
+              "then": {
+                "kind": "int",
+                "value": "0"
+              },
+              "else": {
+                "kind": "call",
+                "fn": "unspentCarry",
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "carried"
+                  },
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "i"
+                    },
+                    "name": "spends"
+                  },
+                  {
+                    "kind": "var",
+                    "name": "lastDay"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "closeCycle",
+      "params": [
+        {
+          "name": "i",
+          "type": {
+            "kind": "record",
+            "name": "CycleInput"
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "CycleResult"
+      },
+      "body": {
+        "kind": "let",
+        "name": "carried",
+        "type": {
+          "kind": "int"
+        },
+        "value": {
+          "kind": "call",
+          "fn": "carriedOver",
+          "args": [
+            {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "i"
+              },
+              "name": "previousBalance"
+            },
+            {
+              "kind": "field",
+              "record": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "i"
+                },
+                "name": "rules"
+              },
+              "name": "carryOverCap"
+            }
+          ]
+        },
+        "body": {
+          "kind": "let",
+          "name": "grant",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "call",
+            "fn": "proratedGrant",
+            "args": [
+              {
+                "kind": "field",
+                "record": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "i"
+                  },
+                  "name": "rules"
+                },
+                "name": "cycleGrant"
+              },
+              {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "i"
+                },
+                "name": "cycleLength"
+              },
+              {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "i"
+                },
+                "name": "activeFrom"
+              }
+            ]
+          },
+          "body": {
+            "kind": "let",
+            "name": "spent",
+            "type": {
+              "kind": "int"
+            },
+            "value": {
+              "kind": "call",
+              "fn": "sumAmounts",
+              "args": [
+                {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "i"
+                  },
+                  "name": "spends"
+                }
+              ]
+            },
+            "body": {
+              "kind": "let",
+              "name": "expired",
+              "type": {
+                "kind": "int"
+              },
+              "value": {
+                "kind": "call",
+                "fn": "expiredAmount",
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "i"
+                  },
+                  {
+                    "kind": "var",
+                    "name": "carried"
+                  }
+                ]
+              },
+              "body": {
+                "kind": "record",
+                "type": "CycleResult",
+                "fields": [
+                  {
+                    "name": "carried",
+                    "value": {
+                      "kind": "var",
+                      "name": "carried"
+                    }
+                  },
+                  {
+                    "name": "grant",
+                    "value": {
+                      "kind": "var",
+                      "name": "grant"
+                    }
+                  },
+                  {
+                    "name": "spent",
+                    "value": {
+                      "kind": "var",
+                      "name": "spent"
+                    }
+                  },
+                  {
+                    "name": "expired",
+                    "value": {
+                      "kind": "var",
+                      "name": "expired"
+                    }
+                  },
+                  {
+                    "name": "balance",
+                    "value": {
+                      "kind": "bin",
+                      "op": "sub",
+                      "left": {
+                        "kind": "bin",
+                        "op": "sub",
+                        "left": {
+                          "kind": "bin",
+                          "op": "add",
+                          "left": {
+                            "kind": "var",
+                            "name": "carried"
+                          },
+                          "right": {
+                            "kind": "var",
+                            "name": "grant"
+                          }
+                        },
+                        "right": {
+                          "kind": "var",
+                          "name": "spent"
+                        }
+                      },
+                      "right": {
+                        "kind": "var",
+                        "name": "expired"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "withSpend",
+      "params": [
+        {
+          "name": "i",
+          "type": {
+            "kind": "record",
+            "name": "CycleInput"
+          }
+        },
+        {
+          "name": "s",
+          "type": {
+            "kind": "record",
+            "name": "Spend"
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "CycleInput"
+      },
+      "body": {
+        "kind": "update",
+        "record": {
+          "kind": "var",
+          "name": "i"
+        },
+        "type": "CycleInput",
+        "fields": [
+          {
+            "name": "spends",
+            "value": {
+              "kind": "concat",
+              "left": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "i"
+                },
+                "name": "spends"
+              },
+              "right": {
+                "kind": "array",
+                "items": [
+                  {
+                    "kind": "var",
+                    "name": "s"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "canSpend",
+      "params": [
+        {
+          "name": "i",
+          "type": {
+            "kind": "record",
+            "name": "CycleInput"
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "and",
+        "left": {
+          "kind": "cmp",
+          "op": "lt",
+          "left": {
+            "kind": "int",
+            "value": "0"
+          },
+          "right": {
+            "kind": "var",
+            "name": "amount"
+          }
+        },
+        "right": {
+          "kind": "cmp",
+          "op": "ge",
+          "left": {
+            "kind": "field",
+            "record": {
+              "kind": "call",
+              "fn": "closeCycle",
+              "args": [
+                {
+                  "kind": "call",
+                  "fn": "withSpend",
+                  "args": [
+                    {
+                      "kind": "var",
+                      "name": "i"
+                    },
+                    {
+                      "kind": "record",
+                      "type": "Spend",
+                      "fields": [
+                        {
+                          "name": "day",
+                          "value": {
+                            "kind": "field",
+                            "record": {
+                              "kind": "var",
+                              "name": "i"
+                            },
+                            "name": "today"
+                          }
+                        },
+                        {
+                          "name": "amount",
+                          "value": {
+                            "kind": "var",
+                            "name": "amount"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "name": "balance"
+          },
+          "right": {
+            "kind": "call",
+            "fn": "spendFloor",
+            "args": [
+              {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "i"
+                },
+                "name": "rules"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

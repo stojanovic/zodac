@@ -1,4 +1,4 @@
-import { encode } from '@zodac/codec'
+import { decode, encode } from '@zodac/codec'
 import type { Call, Outcome } from './protocol.ts'
 
 export type Disagreement = {
@@ -8,10 +8,14 @@ export type Disagreement = {
   readonly outcomes: Readonly<Record<string, Outcome>>
 }
 
-// An error is never agreement: a subset function does not fail on a well-typed input.
-function agree(outcomes: readonly Outcome[]): boolean {
+// An error is never agreement: a subset function does not fail on a well-typed input. A call with `then` agrees only on
+// a list with one result per argument list, so sides that skipped the applications cannot agree on what was not run.
+function agree(call: Call, outcomes: readonly Outcome[]): boolean {
   const [first] = outcomes
-  return first?.kind === 'ok' && outcomes.every((outcome) => outcome.kind === 'ok' && outcome.value === first.value)
+  if (first?.kind !== 'ok' || !outcomes.every((outcome) => outcome.kind === 'ok' && outcome.value === first.value)) return false
+  if (call.then === undefined) return true
+  const applied = decode(first.value)
+  return Array.isArray(applied) && applied.length === call.then.length
 }
 
 export function compare(calls: readonly Call[], sides: Readonly<Record<string, readonly Outcome[]>>): readonly Disagreement[] {
@@ -22,7 +26,8 @@ export function compare(calls: readonly Call[], sides: Readonly<Record<string, r
   }
   return calls.flatMap((call, index) => {
     const at = entries.map(([name, outcomes]): [string, Outcome] => [name, outcomes[index] as Outcome])
-    if (agree(at.map(([, outcome]) => outcome))) return []
+    const outcomes = at.map(([, outcome]) => outcome)
+    if (agree(call, outcomes)) return []
     return [{ call, function: call.function, args: encode(call.args), outcomes: Object.fromEntries(at) }]
   })
 }

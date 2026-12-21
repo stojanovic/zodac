@@ -5,7 +5,8 @@
   "description": "Checks the TypeScript subset and emits the AST JSON the Lean side reads.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./ast": "./src/ast.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

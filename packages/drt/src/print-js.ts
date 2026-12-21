@@ -7,29 +7,37 @@ const CMP = { lt: '<', le: '<=', gt: '>', ge: '>=', eq: '===', ne: '!==' } as co
 // Each union's tag field name, by union name: `match` reads it.
 type Unions = ReadonlyMap<string, string>
 
+// The printed module is written outside this package, where the bare specifier would not resolve.
+const STDLIB = import.meta.resolve('@zodac/stdlib')
+
+const IMPORTABLE = ['elementAt', 'equals', 'get', 'max', 'min', 'range', 'remove', 'set', 'slice', 'sortBy', 'uncons'] as const
+type Importable = (typeof IMPORTABLE)[number]
+
 export function printModule(module: AstModule): string {
   const unions = new Map(module.types.flatMap((decl): [string, string][] => (decl.kind === 'union' ? [[decl.name, decl.tag]] : [])))
-  return `${module.functions.map((fn) => printFunction(fn, unions)).join('\n')}\n`
+  const used = new Set<Importable>()
+  const functions = module.functions.map((fn) => printFunction(fn, printer(unions, used))).join('\n')
+  const header = used.size === 0 ? '' : `import { ${[...used].sort().join(', ')} } from ${JSON.stringify(STDLIB)};\n`
+  return `${header}${functions}\n`
 }
 
-function printFunction(fn: AstFunction, unions: Unions): string {
-  return `export function ${name(fn.name)}(${fn.params.map((param) => name(param.name)).join(', ')}) { return ${printer(unions)(fn.body)}; }`
+function printFunction(fn: AstFunction, print: (expr: AstExpr) => string): string {
+  return `export function ${identifier(fn.name)}(${fn.params.map((param) => identifier(param.name)).join(', ')}) { return ${print(fn.body)}; }`
 }
 
-// The globals the printed standard-library forms call: a function, parameter or binder of that name would shadow it.
-const RESERVED = new Set(['Array', 'BigInt', 'Number', 'Object', 'undefined'])
-
-// The standard library's `equals`, as one expression: generated programs are written without imports.
-const EQUALS =
-  '(function equals(a, b) { if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => equals(x, b[i])); ' +
-  "if (typeof a === 'object' && a !== null) { if (typeof b !== 'object' || b === null || Array.isArray(b)) return false; " +
-  'const ka = Object.keys(a); return ka.length === Object.keys(b).length && ka.every((k) => Object.hasOwn(b, k) && equals(a[k], b[k])); } ' +
-  'return a === b; })'
+// The global the printed forms call: a function, parameter or binder of that name would shadow it.
+const RESERVED = new Set(['BigInt'])
 
 // Names are spliced into source text, so only the AST schema's name shape is printed.
 function name(text: string): string {
   if (!/^[A-Za-z][A-Za-z0-9]*$/.test(text) || RESERVED.has(text)) throw new Error(`not an identifier: ${JSON.stringify(text)}`)
   return text
+}
+
+// A function, parameter or binder named after an import would shadow it, or clash with it at module scope.
+function identifier(text: string): string {
+  if ((IMPORTABLE as readonly string[]).includes(text)) throw new Error(`${JSON.stringify(text)} would shadow the standard library's ${text}`)
+  return name(text)
 }
 
 function literal(value: string): string {
@@ -59,7 +67,11 @@ function tagField(unions: Unions, union: string): string {
 }
 
 // Each form prints as plain JavaScript with the meaning of its erased `eval` expression in docs/ast-schema.md.
-function printer(unions: Unions): (expr: AstExpr) => string {
+function printer(unions: Unions, used: Set<Importable>): (expr: AstExpr) => string {
+  const call = (fn: Importable, args: readonly string[]): string => {
+    used.add(fn)
+    return `${fn}(${args.join(', ')})`
+  }
   const print = (expr: AstExpr): string => {
     switch (expr.kind) {
       case 'int':
@@ -74,8 +86,9 @@ function printer(unions: Unions): (expr: AstExpr) => string {
       case 'null':
         return 'null'
       case 'var':
-        return name(expr.name)
+        return identifier(expr.name)
       case 'bin':
+        if (expr.op === 'min' || expr.op === 'max') return call(expr.op, [print(expr.left), print(expr.right)])
         return `(${print(expr.left)} ${operator(BIN, expr.op)} ${print(expr.right)})`
       case 'cmp':
         return `(${print(expr.left)} ${operator(CMP, expr.op)} ${print(expr.right)})`
@@ -88,17 +101,17 @@ function printer(unions: Unions): (expr: AstExpr) => string {
       case 'if':
         return `(${print(expr.cond)} ? ${print(expr.then)} : ${print(expr.else)})`
       case 'let':
-        return `((${name(expr.name)}) => ${print(expr.body)})(${print(expr.value)})`
+        return `((${identifier(expr.name)}) => ${print(expr.body)})(${print(expr.value)})`
       case 'record':
         return `({ ${expr.fields.map((entry) => `${name(entry.name)}: ${print(entry.value)}`).join(', ')} })`
       case 'field':
         return `(${print(expr.record)}).${name(expr.name)}`
       case 'call':
-        return `${name(expr.fn)}(${expr.args.map(print).join(', ')})`
+        return `${identifier(expr.fn)}(${expr.args.map(print).join(', ')})`
       case 'fold':
-        return `(${print(expr.array)}).reduce((${name(expr.acc)}, ${name(expr.item)}) => ${print(expr.body)}, ${print(expr.init)})`
+        return `(${print(expr.array)}).reduce((${identifier(expr.acc)}, ${identifier(expr.item)}) => ${print(expr.body)}, ${print(expr.init)})`
       case 'match': {
-        const subject = `${name(expr.on)}.${tagField(unions, expr.union)}`
+        const subject = `${identifier(expr.on)}.${tagField(unions, expr.union)}`
         // Without a default, the last arm is the untested fallback, as in the erasure.
         const tested = expr.default === null ? expr.arms.slice(0, -1) : expr.arms
         const fallback = expr.default ?? expr.arms.at(-1)?.body
@@ -121,41 +134,52 @@ function printer(unions: Unions): (expr: AstExpr) => string {
         return `(${right} === 0n ? { ok: false, error: { kind: 'divisionByZero' } } : { ok: true, value: (${left} ${symbol} ${right}) })`
       }
       case 'matchResult':
-        return `(${name(expr.on)}.ok ? ${print(expr.ok)} : ${print(expr.err)})`
+        return `(${identifier(expr.on)}.ok ? ${print(expr.ok)} : ${print(expr.err)})`
       case 'map':
-        return `(${print(expr.array)}).map((${name(expr.item)}) => ${print(expr.body)})`
+        return `(${print(expr.array)}).map((${identifier(expr.item)}) => ${print(expr.body)})`
       case 'filter':
-        return `(${print(expr.array)}).filter((${name(expr.item)}) => ${print(expr.body)})`
+        return `(${print(expr.array)}).filter((${identifier(expr.item)}) => ${print(expr.body)})`
       case 'concat':
         return `(${print(expr.left)}).concat(${print(expr.right)})`
       case 'length':
         return `BigInt((${print(expr.array)}).length)`
-      // The standard-library forms take their operands as arguments of an inline arrow, so each operand runs once,
-      // in order, in the caller's scope, and the arrow's own names never capture a name of the program.
       case 'elementAt':
-        return `((xs, i) => (i < 0n || i >= BigInt(xs.length) ? null : xs[Number(i)]))(${print(expr.array)}, ${print(expr.index)})`
+        return call('elementAt', [print(expr.array), print(expr.index)])
       case 'slice':
-        return `((xs, s, e) => { const clamp = (i) => (i < 0n ? 0 : i > BigInt(xs.length) ? xs.length : Number(i)); return xs.slice(clamp(s), clamp(e)); })(${print(expr.array)}, ${print(expr.start)}, ${print(expr.end)})`
+        return call('slice', [print(expr.array), print(expr.start), print(expr.end)])
       case 'range':
-        return `((s, e) => Array.from({ length: s < e ? Number(e - s) : 0 }, (_, i) => s + BigInt(i)))(${print(expr.start)}, ${print(expr.end)})`
-      case 'sortBy': {
-        const item = name(expr.item)
-        return `(${print(expr.array)}).map((${item}) => ({ k: ${print(expr.key)}, x: ${item} })).sort((p, q) => (p.k < q.k ? -1 : p.k > q.k ? 1 : 0)).map((e) => e.x)`
-      }
+        return call('range', [print(expr.start), print(expr.end)])
+      case 'sortBy':
+        return call('sortBy', [print(expr.array), `(${identifier(expr.item)}) => ${print(expr.key)}`])
       case 'equals':
-        return `${EQUALS}(${print(expr.left)}, ${print(expr.right)})`
+        return call('equals', [print(expr.left), print(expr.right)])
       case 'emptyMap':
         return '[]'
       case 'get':
-        return `((m, k) => ((e) => (e === undefined ? null : e.value))(m.find((x) => x.key === k)))(${print(expr.map)}, ${print(expr.key)})`
+        return call('get', [print(expr.map), print(expr.key)])
       case 'set':
-        return `((m, k, v) => ((i) => (i === -1 ? [...m, { key: k, value: v }] : [...m.slice(0, i), { key: k, value: v }, ...m.slice(m[i].key === k ? i + 1 : i)]))(m.findIndex((x) => k <= x.key)))(${print(expr.map)}, ${print(expr.key)}, ${print(expr.value)})`
+        return call('set', [print(expr.map), print(expr.key), print(expr.value)])
       case 'remove':
-        return `((m, k) => m.filter((x) => x.key !== k))(${print(expr.map)}, ${print(expr.key)})`
+        return call('remove', [print(expr.map), print(expr.key)])
       case 'size':
         return `BigInt((${print(expr.map)}).length)`
       case 'entries':
         return print(expr.map)
+      // A lifted lambda takes its captures first, so its value is the function with them bound.
+      case 'closure':
+        return expr.captures.length === 0 ? identifier(expr.fn) : `${identifier(expr.fn)}.bind(null, ${expr.captures.map(identifier).join(', ')})`
+      // Every printed form is a primary, member or call expression, or parenthesized, so it is callable as printed.
+      case 'apply':
+        return `${print(expr.fn)}(${expr.args.map(print).join(', ')})`
+      case 'array':
+        return `[${expr.items.map(print).join(', ')}]`
+      case 'update':
+        return `({ ...${print(expr.record)}, ${expr.fields.map((entry) => `${name(entry.name)}: ${print(entry.value)}`).join(', ')} })`
+      case 'uncons':
+        return call('uncons', [print(expr.array)])
+      case 'every':
+      case 'some':
+        return `(${print(expr.array)}).${expr.kind}((${identifier(expr.item)}) => ${print(expr.body)})`
       default:
         throw new Error(`unknown expression kind ${JSON.stringify((expr as { kind: unknown }).kind)}`)
     }

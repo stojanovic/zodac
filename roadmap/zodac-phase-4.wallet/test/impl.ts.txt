@@ -1,0 +1,11 @@
+// WALLET_DIR points at another copy of src/ (one of variants/) to show which test catches its bug.
+import { pathToFileURL } from 'node:url'
+import { resolve } from 'node:path'
+
+const dir = process.env.WALLET_DIR ?? new URL('../src', import.meta.url).pathname
+const load = async (file: string) => import(pathToFileURL(resolve(dir, file)).href)
+
+export const w: typeof import('../src/wallet.lean.ts') = await load('wallet.lean.ts')
+export const rules: typeof import('../src/rules.lean.ts') = await load('rules.lean.ts')
+export const money: typeof import('../src/money.lean.ts') = await load('money.lean.ts')
+export const cycles: typeof import('../src/cycles.lean.ts') = await load('cycles.lean.ts')

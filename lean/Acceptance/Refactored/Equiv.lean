@@ -5,16 +5,28 @@ namespace Acceptance.Refactored
 
 open Semantics
 
+theorem committedSpend__limit (totals : Totals) :
+    limit table "committedSpend" [encode totals] = .ok (encode (committedSpend totals)) := by
+  translation_call committedSpend__ast [committedSpend__ast, committedSpend]
+
 theorem committedSpend__correct (totals : Totals) :
-    table__committedSpend "committedSpend" [encode totals] = .ok (encode (committedSpend totals)) := by
-  translation_equiv [table__committedSpend, committedSpend__ast, committedSpend]
+    Returns table "committedSpend" [encode totals] (encode (committedSpend totals)) :=
+  limit_ok.mp (committedSpend__limit totals)
+
+theorem decideRequest__limit (limits : Limits) (totals : Totals) (request : Request) :
+    limit table "decideRequest" [encode limits, encode totals, encode request] = .ok (encode (decideRequest limits totals request)) := by
+  translation_call decideRequest__ast [decideRequest__ast, decideRequest, committedSpend__limit]
 
 theorem decideRequest__correct (limits : Limits) (totals : Totals) (request : Request) :
-    table__decideRequest "decideRequest" [encode limits, encode totals, encode request] = .ok (encode (decideRequest limits totals request)) := by
-  translation_equiv [table__decideRequest, decideRequest__ast, decideRequest, committedSpend__correct]
+    Returns table "decideRequest" [encode limits, encode totals, encode request] (encode (decideRequest limits totals request)) :=
+  limit_ok.mp (decideRequest__limit limits totals request)
+
+theorem decideMonth__limit (limits : Limits) (start : Totals) (requests : List Request) :
+    limit table "decideMonth" [encode limits, encode start, encode requests] = .ok (encode (decideMonth limits start requests)) := by
+  translation_call decideMonth__ast [decideMonth__ast, decideMonth, decideRequest__limit]
 
 theorem decideMonth__correct (limits : Limits) (start : Totals) (requests : List Request) :
-    table__decideMonth "decideMonth" [encode limits, encode start, encode requests] = .ok (encode (decideMonth limits start requests)) := by
-  translation_equiv [table__decideMonth, decideMonth__ast, decideMonth, decideRequest__correct]
+    Returns table "decideMonth" [encode limits, encode start, encode requests] (encode (decideMonth limits start requests)) :=
+  limit_ok.mp (decideMonth__limit limits start requests)
 
 end Acceptance.Refactored

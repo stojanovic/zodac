@@ -8,7 +8,7 @@ namespace CheckFixtures.Missing
 open Semantics Golden.Purchase
 
 theorem decideRequest__correct (limits : Limits) (totals : Totals) (request : Request) :
-    table__decideRequest "decideRequest" [encode limits, encode totals, encode request] = .ok (encode (decideRequest limits totals request)) := by
-  translation_equiv [table__decideRequest, decideRequest__ast, decideRequest]
+    Returns table "decideRequest" [encode limits, encode totals, encode request] (encode (decideRequest limits totals request)) :=
+  limit_ok.mp (decideRequest__limit limits totals request)
 
 end CheckFixtures.Missing

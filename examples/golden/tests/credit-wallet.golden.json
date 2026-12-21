@@ -1,0 +1,1241 @@
+[
+  {
+    "name": "full cycle, nothing spent, carry expires",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 8000,
+      "cycleLength": 30,
+      "activeFrom": 0,
+      "spends": [],
+      "today": 20
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": 5000,
+      "grant": 10000,
+      "spent": 0,
+      "expired": 5000,
+      "balance": 10000
+    },
+    "canSpend": true
+  },
+  {
+    "name": "partial cycle rounds down",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 8000,
+      "cycleLength": 30,
+      "activeFrom": 1,
+      "spends": [],
+      "today": 20
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": 5000,
+      "grant": 9666,
+      "spent": 0,
+      "expired": 5000,
+      "balance": 9666
+    },
+    "canSpend": true
+  },
+  {
+    "name": "tiny grant rounds to zero",
+    "input": {
+      "rules": {
+        "cycleGrant": 1,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 0,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 8000,
+      "cycleLength": 3,
+      "activeFrom": 1,
+      "spends": [],
+      "today": 2
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": 5000,
+      "grant": 0,
+      "spent": 0,
+      "expired": 5000,
+      "balance": 0
+    },
+    "canSpend": false
+  },
+  {
+    "name": "carry capped",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 9999,
+      "cycleLength": 30,
+      "activeFrom": 0,
+      "spends": [],
+      "today": 20
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": 5000,
+      "grant": 10000,
+      "spent": 0,
+      "expired": 5000,
+      "balance": 10000
+    },
+    "canSpend": true
+  },
+  {
+    "name": "carry under cap",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 3000,
+      "cycleLength": 30,
+      "activeFrom": 0,
+      "spends": [],
+      "today": 20
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": 3000,
+      "grant": 10000,
+      "spent": 0,
+      "expired": 3000,
+      "balance": 10000
+    },
+    "canSpend": true
+  },
+  {
+    "name": "debt carries in full",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": -7000,
+      "cycleLength": 30,
+      "activeFrom": 0,
+      "spends": [],
+      "today": 20
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": -7000,
+      "grant": 10000,
+      "spent": 0,
+      "expired": 0,
+      "balance": 3000
+    },
+    "canSpend": true
+  },
+  {
+    "name": "zero balance carries nothing",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 0,
+      "cycleLength": 30,
+      "activeFrom": 0,
+      "spends": [],
+      "today": 20
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": 0,
+      "grant": 10000,
+      "spent": 0,
+      "expired": 0,
+      "balance": 10000
+    },
+    "canSpend": true
+  },
+  {
+    "name": "spend before last day uses carry",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 8000,
+      "cycleLength": 30,
+      "activeFrom": 0,
+      "spends": [
+        {
+          "day": 2,
+          "amount": 1000
+        }
+      ],
+      "today": 20
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": 5000,
+      "grant": 10000,
+      "spent": 1000,
+      "expired": 4000,
+      "balance": 10000
+    },
+    "canSpend": true
+  },
+  {
+    "name": "spend on last day uses carry",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 8000,
+      "cycleLength": 30,
+      "activeFrom": 0,
+      "spends": [
+        {
+          "day": 9,
+          "amount": 5000
+        }
+      ],
+      "today": 20
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": 5000,
+      "grant": 10000,
+      "spent": 5000,
+      "expired": 0,
+      "balance": 10000
+    },
+    "canSpend": true
+  },
+  {
+    "name": "spend day after last day does not",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 8000,
+      "cycleLength": 30,
+      "activeFrom": 0,
+      "spends": [
+        {
+          "day": 10,
+          "amount": 5000
+        }
+      ],
+      "today": 20
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": 5000,
+      "grant": 10000,
+      "spent": 5000,
+      "expired": 5000,
+      "balance": 5000
+    },
+    "canSpend": true
+  },
+  {
+    "name": "today on last day: nothing expired yet",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 8000,
+      "cycleLength": 30,
+      "activeFrom": 0,
+      "spends": [],
+      "today": 9
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": 5000,
+      "grant": 10000,
+      "spent": 0,
+      "expired": 0,
+      "balance": 15000
+    },
+    "canSpend": true
+  },
+  {
+    "name": "today day after last day: carry expired",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 8000,
+      "cycleLength": 30,
+      "activeFrom": 0,
+      "spends": [],
+      "today": 10
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": 5000,
+      "grant": 10000,
+      "spent": 0,
+      "expired": 5000,
+      "balance": 10000
+    },
+    "canSpend": true
+  },
+  {
+    "name": "no last day: never expires",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": null,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 8000,
+      "cycleLength": 30,
+      "activeFrom": 0,
+      "spends": [],
+      "today": 20
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": 5000,
+      "grant": 10000,
+      "spent": 0,
+      "expired": 0,
+      "balance": 15000
+    },
+    "canSpend": true
+  },
+  {
+    "name": "spends exceed carry before last day",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 8000,
+      "cycleLength": 30,
+      "activeFrom": 0,
+      "spends": [
+        {
+          "day": 0,
+          "amount": 3000
+        },
+        {
+          "day": 5,
+          "amount": 4000
+        }
+      ],
+      "today": 20
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": 5000,
+      "grant": 10000,
+      "spent": 7000,
+      "expired": 0,
+      "balance": 8000
+    },
+    "canSpend": true
+  },
+  {
+    "name": "overdraft refused",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 0,
+      "cycleLength": 30,
+      "activeFrom": 0,
+      "spends": [
+        {
+          "day": 1,
+          "amount": 10000
+        }
+      ],
+      "today": 20
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": 0,
+      "grant": 10000,
+      "spent": 10000,
+      "expired": 0,
+      "balance": 0
+    },
+    "canSpend": false
+  },
+  {
+    "name": "overdraft within limit",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": true,
+        "overdraftLimit": 500
+      },
+      "previousBalance": 0,
+      "cycleLength": 30,
+      "activeFrom": 0,
+      "spends": [
+        {
+          "day": 1,
+          "amount": 10000
+        }
+      ],
+      "today": 20
+    },
+    "spendAmount": 500,
+    "expected": {
+      "carried": 0,
+      "grant": 10000,
+      "spent": 10000,
+      "expired": 0,
+      "balance": 0
+    },
+    "canSpend": true
+  },
+  {
+    "name": "overdraft over limit",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": true,
+        "overdraftLimit": 500
+      },
+      "previousBalance": 0,
+      "cycleLength": 30,
+      "activeFrom": 0,
+      "spends": [
+        {
+          "day": 1,
+          "amount": 10000
+        }
+      ],
+      "today": 20
+    },
+    "spendAmount": 501,
+    "expected": {
+      "carried": 0,
+      "grant": 10000,
+      "spent": 10000,
+      "expired": 0,
+      "balance": 0
+    },
+    "canSpend": false
+  },
+  {
+    "name": "zero spend refused",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 8000,
+      "cycleLength": 30,
+      "activeFrom": 0,
+      "spends": [],
+      "today": 20
+    },
+    "spendAmount": 0,
+    "expected": {
+      "carried": 5000,
+      "grant": 10000,
+      "spent": 0,
+      "expired": 5000,
+      "balance": 10000
+    },
+    "canSpend": false
+  },
+  {
+    "name": "one-day cycle",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 5000,
+        "carryOverLastDay": 0,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 8000,
+      "cycleLength": 1,
+      "activeFrom": 0,
+      "spends": [],
+      "today": 0
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": 5000,
+      "grant": 10000,
+      "spent": 0,
+      "expired": 0,
+      "balance": 15000
+    },
+    "canSpend": true
+  },
+  {
+    "name": "largest values",
+    "input": {
+      "rules": {
+        "cycleGrant": 1000000000,
+        "carryOverCap": 1000000000,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 1000000000,
+      "cycleLength": 400,
+      "activeFrom": 399,
+      "spends": [],
+      "today": 399
+    },
+    "spendAmount": 1,
+    "expected": {
+      "carried": 1000000000,
+      "grant": 2500000,
+      "spent": 0,
+      "expired": 1000000000,
+      "balance": 2500000
+    },
+    "canSpend": true
+  },
+  {
+    "name": "random 1",
+    "input": {
+      "rules": {
+        "cycleGrant": 3000,
+        "carryOverCap": 5500,
+        "carryOverLastDay": 12,
+        "overdraftAllowed": false,
+        "overdraftLimit": 2250
+      },
+      "previousBalance": 8500,
+      "cycleLength": 19,
+      "activeFrom": 0,
+      "spends": [
+        {
+          "day": 3,
+          "amount": 1000
+        },
+        {
+          "day": 18,
+          "amount": 250
+        },
+        {
+          "day": 7,
+          "amount": 0
+        },
+        {
+          "day": 1,
+          "amount": 3500
+        }
+      ],
+      "today": 17
+    },
+    "spendAmount": 4250,
+    "expected": {
+      "carried": 5500,
+      "grant": 3000,
+      "spent": 4750,
+      "expired": 1000,
+      "balance": 2750
+    },
+    "canSpend": false
+  },
+  {
+    "name": "random 2",
+    "input": {
+      "rules": {
+        "cycleGrant": 500,
+        "carryOverCap": 6250,
+        "carryOverLastDay": 4,
+        "overdraftAllowed": false,
+        "overdraftLimit": 0
+      },
+      "previousBalance": 6250,
+      "cycleLength": 23,
+      "activeFrom": 0,
+      "spends": [],
+      "today": 16
+    },
+    "spendAmount": 3750,
+    "expected": {
+      "carried": 6250,
+      "grant": 500,
+      "spent": 0,
+      "expired": 6250,
+      "balance": 500
+    },
+    "canSpend": false
+  },
+  {
+    "name": "random 3",
+    "input": {
+      "rules": {
+        "cycleGrant": 8250,
+        "carryOverCap": 8500,
+        "carryOverLastDay": 0,
+        "overdraftAllowed": true,
+        "overdraftLimit": 250
+      },
+      "previousBalance": 3250,
+      "cycleLength": 27,
+      "activeFrom": 0,
+      "spends": [
+        {
+          "day": 21,
+          "amount": 1500
+        }
+      ],
+      "today": 23
+    },
+    "spendAmount": 2750,
+    "expected": {
+      "carried": 3250,
+      "grant": 8250,
+      "spent": 1500,
+      "expired": 3250,
+      "balance": 6750
+    },
+    "canSpend": true
+  },
+  {
+    "name": "random 4",
+    "input": {
+      "rules": {
+        "cycleGrant": 4500,
+        "carryOverCap": 5750,
+        "carryOverLastDay": 2,
+        "overdraftAllowed": false,
+        "overdraftLimit": 1500
+      },
+      "previousBalance": -3000,
+      "cycleLength": 7,
+      "activeFrom": 4,
+      "spends": [
+        {
+          "day": 4,
+          "amount": 1000
+        }
+      ],
+      "today": 0
+    },
+    "spendAmount": 3000,
+    "expected": {
+      "carried": -3000,
+      "grant": 1928,
+      "spent": 1000,
+      "expired": 0,
+      "balance": -2072
+    },
+    "canSpend": false
+  },
+  {
+    "name": "random 5",
+    "input": {
+      "rules": {
+        "cycleGrant": 4500,
+        "carryOverCap": 3000,
+        "carryOverLastDay": 1,
+        "overdraftAllowed": false,
+        "overdraftLimit": 500
+      },
+      "previousBalance": -7750,
+      "cycleLength": 17,
+      "activeFrom": 10,
+      "spends": [
+        {
+          "day": 15,
+          "amount": 1250
+        },
+        {
+          "day": 8,
+          "amount": 2000
+        },
+        {
+          "day": 10,
+          "amount": 3500
+        }
+      ],
+      "today": 3
+    },
+    "spendAmount": 1000,
+    "expected": {
+      "carried": -7750,
+      "grant": 1852,
+      "spent": 6750,
+      "expired": 0,
+      "balance": -12648
+    },
+    "canSpend": false
+  },
+  {
+    "name": "random 6",
+    "input": {
+      "rules": {
+        "cycleGrant": 0,
+        "carryOverCap": 2750,
+        "carryOverLastDay": 15,
+        "overdraftAllowed": true,
+        "overdraftLimit": 1000
+      },
+      "previousBalance": 250,
+      "cycleLength": 20,
+      "activeFrom": 0,
+      "spends": [
+        {
+          "day": 16,
+          "amount": 1250
+        }
+      ],
+      "today": 11
+    },
+    "spendAmount": 250,
+    "expected": {
+      "carried": 250,
+      "grant": 0,
+      "spent": 1250,
+      "expired": 0,
+      "balance": -1000
+    },
+    "canSpend": false
+  },
+  {
+    "name": "random 7",
+    "input": {
+      "rules": {
+        "cycleGrant": 7000,
+        "carryOverCap": 4500,
+        "carryOverLastDay": null,
+        "overdraftAllowed": false,
+        "overdraftLimit": 750
+      },
+      "previousBalance": -5750,
+      "cycleLength": 28,
+      "activeFrom": 0,
+      "spends": [
+        {
+          "day": 10,
+          "amount": 0
+        },
+        {
+          "day": 11,
+          "amount": 500
+        },
+        {
+          "day": 27,
+          "amount": 1250
+        }
+      ],
+      "today": 16
+    },
+    "spendAmount": 3000,
+    "expected": {
+      "carried": -5750,
+      "grant": 7000,
+      "spent": 1750,
+      "expired": 0,
+      "balance": -500
+    },
+    "canSpend": false
+  },
+  {
+    "name": "random 8",
+    "input": {
+      "rules": {
+        "cycleGrant": 7250,
+        "carryOverCap": 9750,
+        "carryOverLastDay": 6,
+        "overdraftAllowed": true,
+        "overdraftLimit": 1000
+      },
+      "previousBalance": 5750,
+      "cycleLength": 28,
+      "activeFrom": 26,
+      "spends": [
+        {
+          "day": 14,
+          "amount": 4750
+        },
+        {
+          "day": 10,
+          "amount": 3000
+        },
+        {
+          "day": 24,
+          "amount": 2250
+        }
+      ],
+      "today": 9
+    },
+    "spendAmount": 3750,
+    "expected": {
+      "carried": 5750,
+      "grant": 517,
+      "spent": 10000,
+      "expired": 5750,
+      "balance": -9483
+    },
+    "canSpend": false
+  },
+  {
+    "name": "random 9",
+    "input": {
+      "rules": {
+        "cycleGrant": 8750,
+        "carryOverCap": 1750,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": true,
+        "overdraftLimit": 250
+      },
+      "previousBalance": 3250,
+      "cycleLength": 28,
+      "activeFrom": 6,
+      "spends": [
+        {
+          "day": 7,
+          "amount": 750
+        },
+        {
+          "day": 16,
+          "amount": 3250
+        }
+      ],
+      "today": 25
+    },
+    "spendAmount": 4750,
+    "expected": {
+      "carried": 1750,
+      "grant": 6875,
+      "spent": 4000,
+      "expired": 1000,
+      "balance": 3625
+    },
+    "canSpend": false
+  },
+  {
+    "name": "random 10",
+    "input": {
+      "rules": {
+        "cycleGrant": 6750,
+        "carryOverCap": 1000,
+        "carryOverLastDay": 2,
+        "overdraftAllowed": true,
+        "overdraftLimit": 1750
+      },
+      "previousBalance": -8000,
+      "cycleLength": 8,
+      "activeFrom": 2,
+      "spends": [
+        {
+          "day": 4,
+          "amount": 2250
+        }
+      ],
+      "today": 4
+    },
+    "spendAmount": 4750,
+    "expected": {
+      "carried": -8000,
+      "grant": 5062,
+      "spent": 2250,
+      "expired": 0,
+      "balance": -5188
+    },
+    "canSpend": false
+  },
+  {
+    "name": "random 11",
+    "input": {
+      "rules": {
+        "cycleGrant": 10000,
+        "carryOverCap": 750,
+        "carryOverLastDay": 9,
+        "overdraftAllowed": true,
+        "overdraftLimit": 1500
+      },
+      "previousBalance": 5500,
+      "cycleLength": 14,
+      "activeFrom": 0,
+      "spends": [
+        {
+          "day": 6,
+          "amount": 2250
+        },
+        {
+          "day": 11,
+          "amount": 3750
+        },
+        {
+          "day": 2,
+          "amount": 4500
+        },
+        {
+          "day": 4,
+          "amount": 500
+        }
+      ],
+      "today": 3
+    },
+    "spendAmount": 250,
+    "expected": {
+      "carried": 750,
+      "grant": 10000,
+      "spent": 11000,
+      "expired": 0,
+      "balance": -250
+    },
+    "canSpend": true
+  },
+  {
+    "name": "random 12",
+    "input": {
+      "rules": {
+        "cycleGrant": 7750,
+        "carryOverCap": 5750,
+        "carryOverLastDay": null,
+        "overdraftAllowed": true,
+        "overdraftLimit": 2000
+      },
+      "previousBalance": -1250,
+      "cycleLength": 24,
+      "activeFrom": 0,
+      "spends": [
+        {
+          "day": 3,
+          "amount": 3000
+        }
+      ],
+      "today": 13
+    },
+    "spendAmount": 1500,
+    "expected": {
+      "carried": -1250,
+      "grant": 7750,
+      "spent": 3000,
+      "expired": 0,
+      "balance": 3500
+    },
+    "canSpend": true
+  },
+  {
+    "name": "random 13",
+    "input": {
+      "rules": {
+        "cycleGrant": 1250,
+        "carryOverCap": 8750,
+        "carryOverLastDay": null,
+        "overdraftAllowed": false,
+        "overdraftLimit": 250
+      },
+      "previousBalance": -5000,
+      "cycleLength": 21,
+      "activeFrom": 0,
+      "spends": [
+        {
+          "day": 9,
+          "amount": 3500
+        },
+        {
+          "day": 0,
+          "amount": 250
+        },
+        {
+          "day": 0,
+          "amount": 500
+        }
+      ],
+      "today": 10
+    },
+    "spendAmount": 250,
+    "expected": {
+      "carried": -5000,
+      "grant": 1250,
+      "spent": 4250,
+      "expired": 0,
+      "balance": -8000
+    },
+    "canSpend": false
+  },
+  {
+    "name": "random 14",
+    "input": {
+      "rules": {
+        "cycleGrant": 3000,
+        "carryOverCap": 1500,
+        "carryOverLastDay": 10,
+        "overdraftAllowed": true,
+        "overdraftLimit": 1250
+      },
+      "previousBalance": 9750,
+      "cycleLength": 31,
+      "activeFrom": 18,
+      "spends": [],
+      "today": 8
+    },
+    "spendAmount": 4000,
+    "expected": {
+      "carried": 1500,
+      "grant": 1258,
+      "spent": 0,
+      "expired": 0,
+      "balance": 2758
+    },
+    "canSpend": true
+  },
+  {
+    "name": "random 15",
+    "input": {
+      "rules": {
+        "cycleGrant": 5000,
+        "carryOverCap": 750,
+        "carryOverLastDay": 17,
+        "overdraftAllowed": true,
+        "overdraftLimit": 250
+      },
+      "previousBalance": -3750,
+      "cycleLength": 24,
+      "activeFrom": 0,
+      "spends": [
+        {
+          "day": 15,
+          "amount": 2750
+        }
+      ],
+      "today": 20
+    },
+    "spendAmount": 2750,
+    "expected": {
+      "carried": -3750,
+      "grant": 5000,
+      "spent": 2750,
+      "expired": 0,
+      "balance": -1500
+    },
+    "canSpend": false
+  },
+  {
+    "name": "random 16",
+    "input": {
+      "rules": {
+        "cycleGrant": 5000,
+        "carryOverCap": 1250,
+        "carryOverLastDay": 13,
+        "overdraftAllowed": false,
+        "overdraftLimit": 2000
+      },
+      "previousBalance": 9750,
+      "cycleLength": 27,
+      "activeFrom": 18,
+      "spends": [
+        {
+          "day": 8,
+          "amount": 4750
+        },
+        {
+          "day": 13,
+          "amount": 4500
+        },
+        {
+          "day": 25,
+          "amount": 4750
+        },
+        {
+          "day": 23,
+          "amount": 2750
+        }
+      ],
+      "today": 1
+    },
+    "spendAmount": 3500,
+    "expected": {
+      "carried": 1250,
+      "grant": 1666,
+      "spent": 16750,
+      "expired": 0,
+      "balance": -13834
+    },
+    "canSpend": false
+  },
+  {
+    "name": "random 17",
+    "input": {
+      "rules": {
+        "cycleGrant": 6000,
+        "carryOverCap": 250,
+        "carryOverLastDay": 0,
+        "overdraftAllowed": false,
+        "overdraftLimit": 2250
+      },
+      "previousBalance": -9250,
+      "cycleLength": 3,
+      "activeFrom": 0,
+      "spends": [],
+      "today": 1
+    },
+    "spendAmount": 250,
+    "expected": {
+      "carried": -9250,
+      "grant": 6000,
+      "spent": 0,
+      "expired": 0,
+      "balance": -3250
+    },
+    "canSpend": false
+  },
+  {
+    "name": "random 18",
+    "input": {
+      "rules": {
+        "cycleGrant": 2000,
+        "carryOverCap": 4250,
+        "carryOverLastDay": 8,
+        "overdraftAllowed": false,
+        "overdraftLimit": 750
+      },
+      "previousBalance": 6500,
+      "cycleLength": 11,
+      "activeFrom": 5,
+      "spends": [],
+      "today": 6
+    },
+    "spendAmount": 2750,
+    "expected": {
+      "carried": 4250,
+      "grant": 1090,
+      "spent": 0,
+      "expired": 0,
+      "balance": 5340
+    },
+    "canSpend": true
+  },
+  {
+    "name": "random 19",
+    "input": {
+      "rules": {
+        "cycleGrant": 2750,
+        "carryOverCap": 0,
+        "carryOverLastDay": null,
+        "overdraftAllowed": true,
+        "overdraftLimit": 750
+      },
+      "previousBalance": 750,
+      "cycleLength": 3,
+      "activeFrom": 1,
+      "spends": [
+        {
+          "day": 2,
+          "amount": 4750
+        },
+        {
+          "day": 2,
+          "amount": 2750
+        }
+      ],
+      "today": 2
+    },
+    "spendAmount": 250,
+    "expected": {
+      "carried": 0,
+      "grant": 1833,
+      "spent": 7500,
+      "expired": 0,
+      "balance": -5667
+    },
+    "canSpend": false
+  },
+  {
+    "name": "random 20",
+    "input": {
+      "rules": {
+        "cycleGrant": 4750,
+        "carryOverCap": 9500,
+        "carryOverLastDay": 0,
+        "overdraftAllowed": true,
+        "overdraftLimit": 2000
+      },
+      "previousBalance": 5750,
+      "cycleLength": 5,
+      "activeFrom": 3,
+      "spends": [
+        {
+          "day": 0,
+          "amount": 1000
+        },
+        {
+          "day": 3,
+          "amount": 3500
+        }
+      ],
+      "today": 2
+    },
+    "spendAmount": 3000,
+    "expected": {
+      "carried": 5750,
+      "grant": 1900,
+      "spent": 4500,
+      "expired": 4750,
+      "balance": -1600
+    },
+    "canSpend": false
+  }
+]

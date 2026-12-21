@@ -2,20 +2,20 @@ import { ts } from './checker.ts'
 import { ARITHMETIC, compileArithmetic, compileNegation } from './constructs/arithmetic.ts'
 import { compileCast } from './constructs/brand.ts'
 import { compileCall } from './constructs/call.ts'
-import { compileElementAccess, compileRawLength } from './constructs/collections.ts'
+import { compileArrayLiteral, compileElementAccess, compileRawLength } from './constructs/collections.ts'
 import { COMPARISON_TOKENS, compileComparison } from './constructs/comparison.ts'
 import { compileConditional } from './constructs/conditional.ts'
 import { compileDivision } from './constructs/division.ts'
 import { compileField } from './constructs/field.ts'
 import { compileBoolean, compileLiteral, compileNull, isBooleanLiteral, isNullLiteral } from './constructs/literal.ts'
 import { compileLogical, compileNot } from './constructs/logical.ts'
-import { compileName } from './constructs/name.ts'
+import { compileLambda, compileName } from './constructs/name.ts'
 import { compileCoalesce } from './constructs/nullable.ts'
 import { compileEntryField } from './constructs/ordered-map.ts'
 import { compileRecord } from './constructs/record.ts'
 import { compileResultField } from './constructs/result.ts'
 import { compileVariantField } from './constructs/union.ts'
-import { receiverOf, reject, type Site } from './context.ts'
+import { type Frame, receiverOf, reject, type Site } from './context.ts'
 import type { DiagnosticCode } from './diagnostics.ts'
 import type { Typed } from './typed.ts'
 
@@ -45,10 +45,13 @@ const EXPRESSIONS: ReadonlyMap<ts.SyntaxKind, Handler> = new Map([
   [ts.SyntaxKind.PrefixUnaryExpression, handler(ts.isPrefixUnaryExpression, compilePrefix)],
   [ts.SyntaxKind.ConditionalExpression, handler(ts.isConditionalExpression, compileConditional)],
   [ts.SyntaxKind.ObjectLiteralExpression, handler(ts.isObjectLiteralExpression, compileRecord)],
+  [ts.SyntaxKind.ArrayLiteralExpression, handler(ts.isArrayLiteralExpression, compileArrayLiteral)],
   [ts.SyntaxKind.PropertyAccessExpression, handler(ts.isPropertyAccessExpression, compileMember)],
   [ts.SyntaxKind.CallExpression, handler(ts.isCallExpression, compileCall)],
   [ts.SyntaxKind.AsExpression, handler(ts.isAsExpression, compileCast)],
   [ts.SyntaxKind.ElementAccessExpression, handler(ts.isElementAccessExpression, compileElementAccess)],
+  [ts.SyntaxKind.ArrowFunction, handler(ts.isArrowFunction, compileLambda)],
+  [ts.SyntaxKind.FunctionExpression, handler(ts.isFunctionExpression, compileLambda)],
 ])
 
 const EXPRESSION_CODES: ReadonlyMap<ts.SyntaxKind, DiagnosticCode> = new Map([
@@ -68,7 +71,22 @@ const PREFIX_CODES: ReadonlyMap<ts.SyntaxKind, DiagnosticCode> = new Map([
   [ts.SyntaxKind.MinusMinusToken, 'S109'],
 ])
 
+// A nested expression at the same scope and narrowings joins the enclosing frame; any other opens its own, and the bindings
+// hoisted into it become lets around it. A binder or a narrowing always makes a new scope or narrowings map, so a binding never
+// leaves the scope its value was compiled in.
 export function compileExpr(site: Site, node: ts.Expression): Typed | undefined {
+  const { frames } = site.ctx.lifting
+  const top = frames.at(-1)
+  if (top !== undefined && top.scope === site.scope && top.narrowings === site.narrowings) return compileNode(site, node)
+  const frame: Frame = { scope: site.scope, narrowings: site.narrowings, bindings: [] }
+  frames.push(frame)
+  const typed = compileNode(site, node)
+  frames.pop()
+  if (typed === undefined) return undefined
+  return frame.bindings.reduceRight<Typed>((body, { name, value }) => ({ kind: 'bind', type: body.type, name, bound: value.type, value, body }), typed)
+}
+
+function compileNode(site: Site, node: ts.Expression): Typed | undefined {
   if (ts.isParenthesizedExpression(node)) return compileExpr(site, node.expression)
   const handle = EXPRESSIONS.get(node.kind)
   if (handle === undefined) return reject(site.ctx, EXPRESSION_CODES.get(node.kind) ?? 'S112', node)

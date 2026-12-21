@@ -42,34 +42,27 @@ def litCmp__ast : FunDecl where
   params := ["a"]
   body := .ite (.bin .lt (.bin .sub (.int 1) (.int 2)) (.int 0)) (.var "a") (.int 0)
 
-def table__litCmp : Calls := extend noCalls litCmp__ast
-
 def foldCmp__ast : FunDecl where
   name := "foldCmp"
   params := ["xs"]
   body := .ite (.bin .lt (.foldl (.var "xs") (.int 0) "acc" "i" (.bin .sub (.var "acc") (.int 1))) (.int 0)) (.int 1) (.int 0)
-
-def table__foldCmp : Calls := extend table__litCmp foldCmp__ast
 
 def recvIte__ast : FunDecl where
   name := "recvIte"
   params := ["c"]
   body := .field (.ite (.bin .lt (.var "c") (.int 0)) (.record [("x", .int 1)]) (.record [("x", .int 2)])) "x"
 
-def table__recvIte : Calls := extend table__foldCmp recvIte__ast
-
 def recvLet__ast : FunDecl where
   name := "recvLet"
   params := ["c"]
   body := .field (.let_ "y" (.var "c") (.record [("x", .var "y")])) "x"
-
-def table__recvLet : Calls := extend table__recvIte recvLet__ast
 
 def recvFold__ast : FunDecl where
   name := "recvFold"
   params := ["xs"]
   body := .field (.foldl (.var "xs") (.ite (.bin .lt (.int 0) (.int 1)) (.record [("x", .int 1)]) (.record [("x", .int 2)])) "a" "i" (.ite (.bin .lt (.field (.var "a") "x") (.var "i")) (.record [("x", .var "i")]) (.record [("x", .field (.var "a") "x")]))) "x"
 
-def table__recvFold : Calls := extend table__recvLet recvFold__ast
+/-- Every function of this module. -/
+def table : Table := [litCmp__ast, foldCmp__ast, recvIte__ast, recvLet__ast, recvFold__ast]
 
 end Acceptance.Shapes

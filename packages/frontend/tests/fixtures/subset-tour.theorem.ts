@@ -16,10 +16,10 @@ export function larger(a: bigint, b: bigint): bigint {
   return a >= b ? a : b
 }
 
-export function clamp(p: Point, limit: bigint): Point {
+export function clamp(p: Point, cap: bigint): Point {
   const x = larger(p.x, 0n)
-  if (x > limit) {
-    return { y: p.y, x: limit }
+  if (x > cap) {
+    return { y: p.y, x: cap }
   } else {
     return { x, y: p.y }
   }

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
-import { CodecError, decode, encode, fromJson, toJson, type Value } from '../src/index.ts'
+import { CodecError, FunctionRef, decode, encode, fromJson, toJson, type Value } from '../src/index.ts'
 
 interface Vectors {
   valid: { input: string; canonical: string }[]
@@ -71,6 +71,11 @@ describe('encode', () => {
     ['a boxed bigint', Object(1n)],
     ['an invalid key', { 'a b': 1n }],
     ['a dollar key', { $bigint: '1' }],
+    ['a plain object spelling the function tag', { $fn: 'f' }],
+    ['a function with an empty zodacName', Object.assign(() => 1n, { zodacName: '' })],
+    ['a function with a zodacName that is not a string', Object.assign(() => 1n, { zodacName: 1n })],
+    ['a function with a lone surrogate zodacName', Object.assign(() => 1n, { zodacName: 'f\uD800' })],
+    ['a FunctionRef with an empty name', new FunctionRef('')],
     ['a symbol key', { [Symbol('k')]: 1n }],
     ['an accessor', Object.defineProperty({}, 'x', { get: () => 1n, enumerable: true })],
     ['a sparse array', Object.assign(new Array<Value>(3), { 0: 1n, 2: 2n })],
@@ -96,6 +101,38 @@ describe('encode', () => {
 
   test('toJson builds the tagged form', () => {
     expect(toJson([-3n])).toStrictEqual([{ $bigint: '-3' }])
+  })
+
+  test('tags a function by its zodacName, not its JavaScript name', () => {
+    function double(x: bigint): bigint {
+      return x * 2n
+    }
+    expect(encode({ f: Object.assign(double, { zodacName: 'twice' }) })).toBe('{"f":{"$fn":"twice"}}')
+    expect(toJson([new FunctionRef('g')])).toStrictEqual([{ $fn: 'g' }])
+  })
+
+  test('names the path of a function without a zodacName', () => {
+    expect(messageOf(() => encode({ a: [0n, () => 1n] } as never))).toMatch(/^\$\.a\[1\]: .*zodacName/)
+  })
+
+  test('rejects a zodacName getter without running it', () => {
+    let ran = false
+    const getter = Object.defineProperty(() => 1n, 'zodacName', {
+      get: () => {
+        ran = true
+        return 'f'
+      },
+    })
+    expect(messageOf(() => encode(getter as never))).toMatch(/^\$: .*zodacName/)
+    expect(ran).toBe(false)
+  })
+
+  test('ignores a zodacName inherited from a prototype', () => {
+    const inherited = Object.setPrototypeOf(
+      () => 1n,
+      Object.assign(() => 0n, { zodacName: 'f' }),
+    ) as () => bigint
+    expect(() => encode(inherited as never)).toThrow(CodecError)
   })
 })
 
@@ -150,6 +187,24 @@ describe('decode', () => {
     expect(() => fromJson(1n)).toThrow(CodecError)
     expect(() => fromJson(new Date(0))).toThrow(CodecError)
   })
+
+  test('turns the function tag into a FunctionRef', () => {
+    expect(decode('{"g":{"$fn":"double"}}')).toStrictEqual({ g: new FunctionRef('double') })
+    expect(decode('{"$fn":"double"}')).toBeInstanceOf(FunctionRef)
+  })
+
+  test('fromJson rejects a function and a FunctionRef, which are not JSON', () => {
+    expect(() => fromJson(Object.assign(() => 1n, { zodacName: 'f' }))).toThrow(CodecError)
+    expect(() => fromJson(new FunctionRef('f'))).toThrow(CodecError)
+  })
+
+  test.each([
+    ['{"a":[{"$fn":1}]}', /^\$\.a\[0\]\.\$fn: a number, which is not a function name/],
+    ['{"$fn":""}', /^\$\.\$fn: "", which is not a function name/],
+    ['{"$fn":"f","x":null}', /^\$: .*"\$fn"/],
+  ])('names the path of a bad function tag in %s', (input, message) => {
+    expect(messageOf(() => decode(input))).toMatch(message)
+  })
 })
 
 test('hand-written values round-trip', () => {
@@ -176,6 +231,8 @@ test('hand-written values round-trip', () => {
     true,
     false,
     null,
+    new FunctionRef('double'),
+    { f: new FunctionRef('lifted'), n: [new FunctionRef('g'), 1n] },
   ]
   for (const value of values) {
     expect(decode(encode(value))).toStrictEqual(value)

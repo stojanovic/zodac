@@ -2,11 +2,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test } from 'vitest'
 import { DIAGNOSTICS, LEAN_KEYWORDS, RESERVED_NAMES, STDLIB_NAMES, diagnostic, formatDiagnostic } from '../src/diagnostics.ts'
+import semanticsNames from '../src/semantics-names.json' with { type: 'json' }
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..')
 
-test('the table has exactly the codes S100 to S128 except the retired S117, each with reason and rewrite', () => {
-  const expected = Array.from({ length: 29 }, (_, i) => `S${100 + i}`).filter((code) => code !== 'S117')
+test('the table has exactly the codes S100 to S134 except the retired S117, each with reason and rewrite', () => {
+  const expected = Array.from({ length: 35 }, (_, i) => `S${100 + i}`).filter((code) => code !== 'S117')
   expect(Object.keys(DIAGNOSTICS).sort()).toEqual(expected)
   for (const entry of Object.values(DIAGNOSTICS)) {
     expect(entry.reason.length).toBeGreaterThan(0)
@@ -45,7 +46,15 @@ test('the codes for unions, brands and switch carry their exact texts', () => {
 })
 
 test('the reworded codes carry their exact texts', () => {
-  expect({ S105: DIAGNOSTICS.S105, S107: DIAGNOSTICS.S107, S112: DIAGNOSTICS.S112, S113: DIAGNOSTICS.S113, S115: DIAGNOSTICS.S115 }).toStrictEqual({
+  expect({
+    S105: DIAGNOSTICS.S105,
+    S107: DIAGNOSTICS.S107,
+    S108: DIAGNOSTICS.S108,
+    S112: DIAGNOSTICS.S112,
+    S113: DIAGNOSTICS.S113,
+    S114: DIAGNOSTICS.S114,
+    S115: DIAGNOSTICS.S115,
+  }).toStrictEqual({
     S105: {
       reason: 'Only null is an absent value, and only through === null, !== null and ??.',
       rewrite: 'Type it T | null and test it with === null, or use ??; never undefined, ?. or an optional property.',
@@ -54,14 +63,26 @@ test('the reworded codes carry their exact texts', () => {
       reason: 'Loose equality coerces, and JavaScript compares records by reference.',
       rewrite: 'Use === or !== on bigint, boolean, tag or null values.',
     },
+    S108: {
+      construct: 'a call to a function not declared above in the same file or imported, or a method call other than reduce, map, filter, concat, every or some',
+      reason:
+        'Calls reach earlier functions of the file, functions imported from other theorem files, the function itself through structural recursion, and function values.',
+      rewrite: 'Declare the function above its first use or import it, and call a function value through a parameter, const or field of function type.',
+    },
     S112: {
       reason:
-        'The subset has bigint and boolean values, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, const, if, ?:, switch, calls to earlier functions, reduce, map, filter, concat, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size and entries from @zodac/stdlib.',
+        'The subset has bigint and boolean values, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min and max from @zodac/stdlib.',
       rewrite: 'Rewrite it with the constructs listed in the reason.',
     },
     S113: {
-      reason: 'Theorem files import only @zodac/stdlib.',
-      rewrite: 'Copy the needed function into this file, or import it from @zodac/stdlib.',
+      construct: 'an import other than named imports from @zodac/stdlib or from a relative theorem file, a default or namespace import, or a re-export',
+      reason: "Theorem files import only @zodac/stdlib and other theorem files (.theorem.ts, .zodac.ts or .lean.ts), by name, with the file's real extension.",
+      rewrite: "Write import { name } from './other.lean.ts' or from '@zodac/stdlib'.",
+    },
+    S114: {
+      construct: 'an object literal that does not list exactly the fields of a declared record type, other than one leading spread of a value of that type',
+      reason: 'A record value names every field of its declared type once, or spreads one value of that type first and overrides some of its fields.',
+      rewrite: 'Write every field of the declared record type, or { ...value, field: newValue } with value of the same type.',
     },
     S115: {
       reason: "A string is allowed only as a union's tag value.",
@@ -70,16 +91,58 @@ test('the reworded codes carry their exact texts', () => {
   })
 })
 
-test('failure and calls carry their exact reasons', () => {
-  expect([DIAGNOSTICS.S104.reason, DIAGNOSTICS.S108.reason]).toStrictEqual([
-    'Failure is not in the subset.',
-    'Calls reach only earlier functions in the same file, and never recursively.',
-  ])
+test('failure carries its exact reason', () => {
+  expect(DIAGNOSTICS.S104.reason).toBe('Failure is not in the subset.')
+})
+
+test('the codes for import cycles, suffix clashes, recursion, captured lets and bounded generics carry their exact texts', () => {
+  const { S129, S130, S131, S132, S133, S134 } = DIAGNOSTICS
+  expect({ S129, S130, S131, S132, S133, S134 }).toStrictEqual({
+    S134: {
+      construct: 'imports of two theorem files neither of which imports the other',
+      reason: "A module's Lean call table extends its last import's table, so every other imported file must be one the last import also imports.",
+      rewrite: 'Import the files in a chain: make the last imported file import the others, or move what this file uses into one of them.',
+    },
+    S129: {
+      construct: 'an import cycle between theorem files',
+      reason: 'Each theorem file becomes a Lean module, and Lean modules cannot import each other in a cycle.',
+      rewrite: 'Move the shared declarations into a third file that both import.',
+    },
+    S130: {
+      construct: 'two theorem files with the same name apart from their suffix in one directory',
+      reason: '.theorem.ts, .zodac.ts and .lean.ts mark the same kind of file, and both files would become the same Lean module.',
+      rewrite: 'Rename one of the files.',
+    },
+    S131: {
+      construct: 'recursion that is not structural, mutual recursion, or a record type that contains itself',
+      reason:
+        "A recursive call must pass a smaller value: a field of a variant of the parameter's recursive union, the tail from uncons(param), or param - 1n below a guard if (param <= c) with c >= 0, so Lean accepts that it ends.",
+      rewrite: "Recurse on a union variant's field, on uncons(xs).tail, or on n - 1n after if (n <= 0n) return ..., or use a for...of loop or a fold.",
+    },
+    S132: {
+      construct: 'a function value that reads a let variable',
+      reason: 'JavaScript captures the variable, which later assignments change, while the Lean translation captures its value.',
+      rewrite: 'Copy the variable into a const first and use the const in the function.',
+    },
+    S133: {
+      construct: 'a type parameter with a constraint or default, or a generic function used as a value',
+      reason: 'Type parameters are unbounded and become Lean type variables, and a function value has one concrete type.',
+      rewrite: 'Remove the extends or default, and wrap a generic function in an arrow with concrete types before passing it.',
+    },
+  })
+})
+
+test('the retired S128 keeps its code, with texts saying a loop body may hold any number of ifs', () => {
+  expect(DIAGNOSTICS.S128).toStrictEqual({
+    construct: "retired in phase 4: a loop body's ifs share the rest of the body",
+    reason: 'A loop body may hold any number of if statements.',
+    rewrite: 'No rewrite needed.',
+  })
 })
 
 test('the codes for loops, accumulators, names and raw array access carry their exact texts', () => {
-  const { S102, S103, S109, S116, S127, S128 } = DIAGNOSTICS
-  expect({ S102, S103, S109, S116, S127, S128 }).toStrictEqual({
+  const { S102, S103, S109, S116, S127 } = DIAGNOSTICS
+  expect({ S102, S103, S109, S116, S127 }).toStrictEqual({
     S102: {
       reason: 'A let is allowed only as an accumulator that a later for...of loop in the same function updates.',
       rewrite: 'Use const, or update the let only inside a for...of loop that follows it.',
@@ -101,10 +164,6 @@ test('the codes for loops, accumulators, names and raw array access carry their 
     S127: {
       reason: "An array's length and index are number in JavaScript, and xs[i] is undefined past the end.",
       rewrite: 'Use length(xs) or elementAt(xs, i) from @zodac/stdlib.',
-    },
-    S128: {
-      reason: 'A loop body may pass at most 8 if statements along any path: each if copies the rest of the body into both branches.',
-      rewrite: 'Split the loop body: move part of it into a function and call it from the loop.',
     },
   })
 })
@@ -143,6 +202,10 @@ test('RESERVED_NAMES holds the Lean and semantics names, not ordinary ones', () 
   for (const name of ['for', 'return', 'extends', 'casesOn', 'ctorIdx', 'none', 'some', 'Option', 'Except', 'List', 'Nat', 'true', ...semantics]) {
     expect(RESERVED_NAMES.has(name)).toBe(true)
   }
+  for (const name of ['uncons', 'min', 'max', 'Uncons']) {
+    expect(STDLIB_NAMES.has(name), name).toBe(true)
+    expect(RESERVED_NAMES.has(name), name).toBe(true)
+  }
   expect(RESERVED_NAMES.has('amount')).toBe(false)
   expect(RESERVED_NAMES.has('decide')).toBe(false)
   expect(RESERVED_NAMES.has('month_totals')).toBe(false)
@@ -163,6 +226,14 @@ test('every name open Semantics makes visible is reserved', () => {
   const names: unknown = JSON.parse(fs.readFileSync(path.join(repoRoot, 'packages/frontend/src/semantics-names.json'), 'utf8'))
   expect(Array.isArray(names) && names.length > 0 && names.every((name) => typeof name === 'string')).toBe(true)
   for (const name of names as readonly string[]) expect(RESERVED_NAMES.has(name), name).toBe(true)
+})
+
+test('RESERVED_NAMES holds the names the JSON module gives, as the file on disk lists them', () => {
+  const onDisk: unknown = JSON.parse(fs.readFileSync(path.join(repoRoot, 'packages/frontend/src/semantics-names.json'), 'utf8'))
+  expect(semanticsNames).toStrictEqual(onDisk)
+  const own = semanticsNames.filter((name) => !LEAN_KEYWORDS.has(name) && !STDLIB_NAMES.has(name))
+  expect(own.length).toBeGreaterThan(0)
+  for (const name of own) expect(RESERVED_NAMES.has(name), name).toBe(true)
 })
 
 test('no standard library export is a Lean keyword, and every Lean keyword is reserved', () => {

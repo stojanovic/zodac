@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { sampleCalls } from './arbitrary.ts'
 import type { Disagreement } from './compare.ts'
 import { coverage, sampleProgramModule } from './generate.ts'
+import { createPool, writePoolFiles } from './pool.ts'
 import { printModule } from './print-js.ts'
 import type { NodeName } from './protocol.ts'
 import { runSides } from './run-sides.ts'
@@ -29,14 +30,14 @@ export type SemanticsResult = {
 
 export async function runSemantics(options: SemanticsOptions): Promise<SemanticsResult> {
   const module = sampleProgramModule({ programs: options.programs, seed: options.seed })
-  const calls = sampleCalls(module, { runs: options.runs, seed: options.seed })
+  const pool = createPool()
+  const calls = sampleCalls(module, { runs: options.runs, seed: options.seed, pool })
   const dir = await mkdtemp(join(tmpdir(), 'zodac-semantics-'))
   try {
-    const ast = join(dir, 'programs.ast.json')
     const source = join(dir, 'programs.mjs')
-    await writeFile(ast, JSON.stringify(module))
     await writeFile(source, printModule(module))
-    const disagreements = await runSides({ leanProject: options.leanProject, ast, source, nodes: options.nodes, calls })
+    const files = writePoolFiles(dir, module, pool)
+    const disagreements = await runSides({ leanProject: options.leanProject, ast: files.ast, source, pool: files.pool, nodes: options.nodes, calls })
     return { seed: options.seed, programs: options.programs, cases: calls.length, coverage: coverage(module), disagreements }
   } finally {
     await rm(dir, { recursive: true, force: true })

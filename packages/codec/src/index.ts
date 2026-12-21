@@ -1,4 +1,15 @@
-export type Value = bigint | boolean | string | null | readonly Value[] | { readonly [field: string]: Value }
+/** A function value as decoding returns it: the name of the table function it stands for. */
+export class FunctionRef {
+  readonly fn: string
+  constructor(fn: string) {
+    this.fn = fn
+  }
+}
+
+/** A JavaScript function that crosses the codec by the table function name it carries. */
+export type NamedFunction = ((...args: never[]) => unknown) & { readonly zodacName: string }
+
+export type Value = bigint | boolean | string | null | FunctionRef | NamedFunction | readonly Value[] | { readonly [field: string]: Value }
 
 export class CodecError extends Error {
   override name = 'CodecError'
@@ -7,6 +18,7 @@ export class CodecError extends Error {
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/
 const INTEGER = /^-?(0|[1-9][0-9]*)$/
 const TAG = '$bigint'
+const FN_TAG = '$fn'
 const LONE_SURROGATE = /\p{Cs}/u
 const TOKEN = /"[^"\\]*(?:\\.[^"\\]*)*"|[{}[\],:]/g
 
@@ -56,9 +68,25 @@ function record<T>(entries: [string, unknown][], path: string, step: Step<T>): R
   )
 }
 
+function functionName(name: unknown, path: string): string {
+  if (typeof name !== 'string' || name === '' || LONE_SURROGATE.test(name)) {
+    fail(path, `${typeof name === 'string' ? JSON.stringify(name) : kind(name)}, which is not a function name`)
+  }
+  return name
+}
+
+// An own data property only, as in ownEntries: a getter could answer differently each time it runs.
+function zodacName(found: object, path: string): string {
+  const descriptor = Object.getOwnPropertyDescriptor(found, 'zodacName')
+  if (descriptor === undefined || !('value' in descriptor)) fail(path, 'a function without a zodacName data property')
+  return functionName(descriptor.value, `${path}.zodacName`)
+}
+
 function encodeAt(open: Set<object>): Step<unknown> {
   const step: Step<unknown> = (found, path) => {
     if (typeof found === 'bigint') return { [TAG]: found.toString() }
+    if (typeof found === 'function') return { [FN_TAG]: zodacName(found, path) }
+    if (found instanceof FunctionRef) return { [FN_TAG]: functionName(found.fn, `${path}.fn`) }
     if (isScalar(found, path)) return found
     if (typeof found !== 'object' || found === null) fail(path, kind(found))
     if (open.has(found)) fail(path, 'a cycle')
@@ -84,6 +112,9 @@ const decodeAt: Step<Value> = (found, path) => {
   const entries = ownEntries(found, path)
   const [only] = entries
   if (entries.length === 1 && only !== undefined && only[0] === TAG) return decodeBigint(only[1], path)
+  if (entries.length === 1 && only !== undefined && only[0] === FN_TAG) {
+    return new FunctionRef(functionName(only[1], `${path}.${FN_TAG}`))
+  }
   return record(entries, path, decodeAt)
 }
 

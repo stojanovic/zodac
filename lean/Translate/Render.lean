@@ -12,15 +12,15 @@ open Semantics (BinOp)
 generated module fails to build instead of stating something else. -/
 def unrenderable : String := "(no Lean form for this AST node)"
 
-/-- A type whose Lean form is an application or a product, so it needs parentheses as an argument. -/
+/-- A type whose Lean form is an application, a product or an arrow, so it needs parentheses as an argument. -/
 private def compound : Ast.Ty → Bool
-  | .array _ | .nullable _ | .result .. | .orderedMap _ | .entry _ => true
+  | .array _ | .nullable _ | .result .. | .orderedMap _ | .entry _ | .function .. | .uncons _ | .app .. => true
   | _ => false
 
-def renderTy : Ast.Ty → String
+partial def renderTy : Ast.Ty → String
   | .int => "Int"
   | .bool => "Bool"
-  | .record name | .union name | .brand name | .library name => name
+  | .record name | .union name | .brand name | .library name | .typeVar name => name
   | .array t => "List " ++ (if compound t then s!"({renderTy t})" else renderTy t)
   | .nullable t => "Option " ++ (if compound t then s!"({renderTy t})" else renderTy t)
   | .result v e =>
@@ -28,6 +28,12 @@ def renderTy : Ast.Ty → String
       (if compound v then s!"({renderTy v})" else renderTy v)
   | .orderedMap v => "IntMap " ++ (if compound v then s!"({renderTy v})" else renderTy v)
   | .entry v => "Int × " ++ (if compound v then s!"({renderTy v})" else renderTy v)
+  | .uncons t => "Uncons " ++ (if compound t then s!"({renderTy t})" else renderTy t)
+  | .app head args => renderTy head ++ String.join (args.map fun t => " " ++ (if compound t then s!"({renderTy t})" else renderTy t))
+  -- JavaScript calls a function of no parameters with none; Lean has no such function type.
+  | .function [] _ => unrenderable
+  | .function ps r =>
+    String.join (ps.map fun p => (if p matches .function .. then s!"({renderTy p})" else renderTy p) ++ " → ") ++ renderTy r
   | .literal _ => unrenderable
 
 /-- What a fold, `map`, `filter` or `sortBy` binds its item to: an array's element, or an ordered map's entry. -/
@@ -36,13 +42,16 @@ private def elementTy : Ast.Ty → Option Ast.Ty
   | .orderedMap v => some (.entry v)
   | _ => none
 
+/-- `min` and `max` are no infix operator in Lean: `render` writes them as applications. -/
 private def symbol : BinOp → String
   | .add => "+" | .sub => "-" | .mul => "*" | .div => "/" | .mod => "%"
   | .lt => "<" | .le => "≤" | .gt => ">" | .ge => "≥" | .eq => "=" | .ne => "≠"
+  | .min | .max => unrenderable
 
 private def opName : BinOp → String
   | .add => ".add" | .sub => ".sub" | .mul => ".mul" | .div => ".div" | .mod => ".mod"
   | .lt => ".lt" | .le => ".le" | .gt => ".gt" | .ge => ".ge" | .eq => ".eq" | .ne => ".ne"
+  | .min => ".min" | .max => ".max"
 
 private def intLit (n : Int) : String :=
   if n < 0 then s!"(-{n.natAbs})" else toString n
@@ -56,13 +65,20 @@ structure Scope where
   params : List (String × List Ast.Ty) := []
   /-- `((x, f), (b, t))`: inside an arm on `x`, `x.f` is the binder `b` of type `t`. -/
   narrowed : List ((String × String) × (String × Ast.Ty)) := []
+  /-- The module's lifted lambdas, which a `closure` renders inline as `fun`. -/
+  lambdas : List Ast.Function := []
+  /-- `(x, text)`: a `let` of a function value is not rendered, and each read of `x` renders `text`. -/
+  inlined : List (String × String) := []
 
 /-- A new binding of `x` hides the fields an enclosing arm bound on an `x` from further out. -/
 private def Scope.bind (s : Scope) (x : String) (type : Option Ast.Ty) : Scope :=
-  let s := { s with narrowed := s.narrowed.filter (·.1.1 != x) }
+  let s := { s with narrowed := s.narrowed.filter (·.1.1 != x), inlined := s.inlined.filter (·.1 != x) }
   match type with
   | some t => { s with vars := (x, t) :: s.vars }
   | none => s
+
+private def Scope.inlineAs (s : Scope) (x text : String) : Scope :=
+  { s with inlined := (x, text) :: s.inlined }
 
 private def Scope.decl (s : Scope) (name : String) : Option Ast.TypeDecl :=
   s.types.find? (·.name == name)
@@ -70,6 +86,12 @@ private def Scope.decl (s : Scope) (name : String) : Option Ast.TypeDecl :=
 private def Scope.isUnion (s : Scope) (name : String) : Bool :=
   match s.decl name with
   | some (.union ..) => true
+  | _ => false
+
+/-- A union whose variants hold the union itself. -/
+private def Scope.recursive (s : Scope) (name : String) : Bool :=
+  match s.decl name with
+  | some (.union _ _ variants) => Ast.recursiveUnion name variants
   | _ => false
 
 private def Scope.fieldTy (s : Scope) (record name : String) : Option Ast.Ty :=
@@ -129,11 +151,17 @@ private def narrowedRead (s : Scope) (r : Ast.Expr) (name : String) : Option (St
 /-- Whether `e` reads field `f` of the variable `x` it starts with, not counting a read of an `x` bound inside `e`. -/
 private partial def reads (x f : String) : Ast.Expr → Bool
   | .field (.var y) g => y == x && g == f
-  | .field r _ | .not r | .cast _ r | .ok r | .err r | .length r | .size r | .entries r => reads x f r
+  | .field r _ | .not r | .cast _ r | .ok r | .err r | .length r | .size r | .entries r | .uncons r => reads x f r
   | .bin _ a b | .and a b | .or a b | .coalesce a b | .divide _ a b | .concat a b | .elementAt a b | .range a b
   | .equals _ _ a b | .mapGet a b | .mapRemove a b => reads x f a || reads x f b
   | .ite c t e | .slice c t e | .mapSet c t e => reads x f c || reads x f t || reads x f e
-  | .map xs item body | .filter xs item body | .sortBy xs item body => reads x f xs || (item != x && reads x f body)
+  | .map xs item body | .filter xs item body | .sortBy xs item body | .every xs item body | .any xs item body =>
+    reads x f xs || (item != x && reads x f body)
+  | .apply fn args => reads x f fn || args.any (reads x f)
+  | .array items => items.any (reads x f)
+  -- An update reads every declared field it does not override from its record.
+  | .update r _ declared fs => (r == x && declared.contains f && !fs.any (·.1 == f)) || fs.any (reads x f ·.2)
+  | .closure .. => false
   | .let_ y _ v body => reads x f v || (y != x && reads x f body)
   | .record _ fs => fs.any (reads x f ·.2)
   | .call _ args => args.any (reads x f)
@@ -182,11 +210,43 @@ private def Scope.arms (s : Scope) : Ast.Expr → Option (String × List Arm)
     | _ => none
   | _ => none
 
-/-- The type of an expression, from the AST's declared types. `none` for `null`, `ok`, `err`, a tag string, and an
-AST that does not type-check. -/
+/-- `let next = uncons(xs)` followed by `ifNull next e c`: a `match` on the list `xs` itself, `[]` for `e` and
+`head :: tail` for `c`, where `next.head` and `next.tail` read the binders. Structural recursion on `xs` needs
+the list pattern: Lean does not see that `uncons`'s tail is smaller. -/
+private def Scope.unconsArms? (s : Scope) : Ast.Expr → Option (Ast.Expr × List Arm)
+  | .let_ x (.nullable (.uncons t)) (.uncons xs) (.ifNull (.var y) e c) =>
+    if x != y then none
+    else
+      let part (sc : Scope) (f : String) (type : Ast.Ty) : String × Scope :=
+        if reads x f c then
+          let b := s.binderFor x f
+          (b, sc.narrow x (f, b, type))
+        else ("_", sc)
+      let (head, sc) := part s "head" t
+      let (tail, sc) := part sc "tail" (.array t)
+      some (xs, [⟨"[]", s, e⟩, ⟨s!"{head} :: {tail}", sc, c⟩])
+  | _ => none
+
+/-- `f`, when a combinator's callback only applies the function value `f` to its own binders in order: the
+callback the frontend binds once (`callback__<N>`), passed as it is. -/
+private def eta? (binders : List String) : Ast.Expr → Option Ast.Expr
+  | .apply f args =>
+    let own (a : Ast.Expr) (b : String) : Bool := match a with
+      | .var y => y == b
+      | _ => false
+    let free := match f with
+      | .var y => !binders.contains y
+      | .closure _ caps => !caps.any binders.contains
+      | _ => false
+    if free && args.length == binders.length && (args.zip binders).all fun (a, b) => own a b then some f else none
+  | _ => none
+
+/-- The type of an expression, from the AST's declared types. `none` for `null`, `ok`, `err`, a tag string, an empty
+array literal, and an AST that does not type-check. -/
 partial def typeOf (s : Scope) : Ast.Expr → Option Ast.Ty
-  | .int _ | .bin .add .. | .bin .sub .. | .bin .mul .. | .bin .div .. | .bin .mod .. | .length _ | .size _ => some .int
-  | .bool _ | .bin .. | .and .. | .or .. | .not _ | .equals .. => some .bool
+  | .int _ | .bin .add .. | .bin .sub .. | .bin .mul .. | .bin .div .. | .bin .mod .. | .bin .min .. | .bin .max ..
+  | .length _ | .size _ => some .int
+  | .bool _ | .bin .. | .and .. | .or .. | .not _ | .equals .. | .every .. | .any .. => some .bool
   | .var x => s.vars.lookup x
   | .ite _ t .null => (typeOf s t).map nullOf
   | .ite _ .null e => (typeOf s e).map nullOf
@@ -202,6 +262,8 @@ partial def typeOf (s : Scope) : Ast.Expr → Option Ast.Ty
       | some (.record t), _ => s.fieldTy t name
       | some (.entry _), "key" => some .int
       | some (.entry v), "value" => some v
+      | some (.uncons t), "head" => some t
+      | some (.uncons t), "tail" => some (.array t)
       | _, _ => none
   | .call f _ => s.results.lookup f
   | .foldl _ init _ _ _ => typeOf s init
@@ -213,7 +275,16 @@ partial def typeOf (s : Scope) : Ast.Expr → Option Ast.Ty
   | e@(.match_ ..) | e@(.ifNull ..) | e@(.matchResult ..) => match s.arms e with
     | some (_, a :: _) => typeOf a.scope a.body
     | _ => none
-  | .str _ | .null | .ok _ | .err _ => none
+  | .update _ type _ _ => some (.record type)
+  | .apply fn _ => match typeOf s fn with
+    | some (.function _ r) => some r
+    | _ => none
+  | .closure g caps => match s.results.lookup g, s.params.lookup g with
+    | some r, some ps => some (.function (ps.drop caps.length) r)
+    | _, _ => none
+  | .uncons xs => ((typeOf s xs).bind elementTy).map fun t => .nullable (.uncons t)
+  | .array (a :: _) => (typeOf s a).map .array
+  | .str _ | .null | .ok _ | .err _ | .array [] => none
   | .map xs item body => (typeOf (s.bind item ((typeOf s xs).bind elementTy)) body).map .array
   | .filter xs .. | .concat xs _ | .slice xs .. | .sortBy xs .. | .mapSet xs .. | .mapRemove xs _ => typeOf s xs
   | .elementAt xs _ => ((typeOf s xs).bind elementTy).map nullOf
@@ -234,7 +305,7 @@ private def Scope.itemScope (s : Scope) (xs : Ast.Expr) (item : String) : Scope 
 boolean fixes it, and arithmetic, an `if` or a `let` inherits it from any part that does. A numeral, `none`, a record
 literal and a dot constructor (`.v`, `.ok`, `some ⟨⟩`) do not: a numeral defaults to `Nat` and the rest need a type. -/
 def anchored : Ast.Expr → Bool
-  | .var _ | .field .. | .call .. | .bool _ | .and .. | .or .. | .not _ => true
+  | .var _ | .field .. | .call .. | .apply .. | .bool _ | .and .. | .or .. | .not _ | .every .. | .any .. => true
   | .length _ | .size _ | .range .. | .equals .. => true
   | .bin _ a b | .concat a b => anchored a || anchored b
   | .ite _ t e => anchored t || anchored e
@@ -263,9 +334,12 @@ private def wrap (s : Scope) (e : Ast.Expr) (text : String) : String :=
   match e with
   | .bin .. | .call .. | .foldl .. | .and .. | .or .. | .not _ | .coalesce .. | .ok _ | .err _ => s!"({text})"
   | .map .. | .filter .. | .concat .. | .elementAt .. | .slice .. | .range .. | .sortBy .. | .equals .. | .mapGet ..
-  | .mapSet .. | .mapRemove .. => s!"({text})"
+  | .mapSet .. | .mapRemove .. | .apply .. | .every .. | .any .. | .uncons _ => s!"({text})"
   | .record u (_ :: _ :: _) => if s.isUnion u then s!"({text})" else text
   | .cast _ v | .entries v => wrap s v text
+  -- A named function is bare; a lifted lambda renders as `fun`, and captures make an application.
+  | .closure g caps => if caps.isEmpty && !s.lambdas.any (·.name == g) then text else s!"({text})"
+  | .let_ _ (.function ..) _ body => wrap s body text
   | _ => text
 
 /-- The receiver of `.val`, `.tdiv`, `.tmod`, `.getD` or `.length`: bare when it is a variable or a field. -/
@@ -324,6 +398,24 @@ private def Place.deeper (p : Place) : Place := { p with indent := p.indent + 2 
 
 private def pad (indent : Nat) : String := "".pushn ' ' indent
 
+/-- A combinator's step: the function value its callback only applies, or a `fun` over its binders and body, with
+the type each binder and the body have. -/
+inductive Step where
+  | value (text : String)
+  | lambda (binders : List (String × Option Ast.Ty)) (body : String × Option Ast.Ty)
+  deriving Inhabited
+
+/-- `(fun a b => body)`, or with `typed` `(fun (a : A) (b : B) => (body : R))`, which elaborates where nothing gives
+Lean those types: `none` when one is unknown. -/
+def Step.text (typed : Bool) : Step → Option String
+  | .value text => some text
+  | .lambda binders (body, result) =>
+    if typed then do
+      let names ← binders.mapM fun (n, t) => t.map fun t => s!"({n} : {renderTy t})"
+      let r ← result
+      pure s!"(fun {" ".intercalate names} => ({body} : {renderTy r}))"
+    else some s!"(fun {" ".intercalate (binders.map (·.1))} => {body})"
+
 mutual
 /-- An expression where Lean expects `want`: a checked value reads `.val` where an `Int` is expected, and a `T`
 becomes `some` where a `T | null` is. -/
@@ -356,7 +448,9 @@ partial def render (s : Scope) (want : Option Ast.Ty) : Ast.Expr → String
   | .int n => intLit n
   | .bool b => toString b
   | .null => "none"
-  | .var x => x
+  | .var x => (s.inlined.lookup x).getD x
+  | .bin .min a b => s!"min {operand s a} {operand s b}"
+  | .bin .max a b => s!"max {operand s a} {operand s b}"
   | .bin .div a b => s!"{dividend s a}.tdiv {operand s b}"
   | .bin .mod a b => s!"{dividend s a}.tmod {operand s b}"
   | .bin op a b =>
@@ -370,8 +464,11 @@ partial def render (s : Scope) (want : Option Ast.Ty) : Ast.Expr → String
   | e@(.ite c t f) => match s.ctor? e with
     | some (c, p) => s!"(if {s.proofName} : {inline s none c} then some ⟨{inline s (some .int) p}, {s.proofName}⟩ else none)"
     | none => s!"(if {inline s none c} then {inline s want t} else {inline s want f})"
-  | .let_ x type v body =>
-    s!"(let {x} : {renderTy type} := {inline s (some type) v}; {inline (s.bind x (some type)) want body})"
+  | e@(.let_ x type v body) => match s.unconsArms? e, type with
+    | some (xs, arms), _ =>
+      s!"(match {inline s none xs} with" ++ String.join (arms.map fun a => s!" | {a.pattern} => {inline a.scope want a.body}") ++ ")"
+    | none, .function .. => inline ((s.bind x (some type)).inlineAs x (argument s none v)) want body
+    | none, _ => s!"(let {x} : {renderTy type} := {inline s (some type) v}; {inline (s.bind x (some type)) want body})"
   | .record u fs =>
     if s.isUnion u then variant s u fs
     else "{ " ++ ", ".intercalate (fs.map fun (n, e) => s!"{n} := {inline s (s.fieldTy u n) e}") ++ " }"
@@ -387,17 +484,13 @@ partial def render (s : Scope) (want : Option Ast.Ty) : Ast.Expr → String
   | .call f args =>
     let wants := ((s.params.lookup f).getD []).map some ++ List.replicate args.length none
     f ++ String.join ((args.zip wants).map fun (a, w) => " " ++ argument s w a)
-  | .foldl xs init acc item body =>
-    let inner := (s.bind acc (typeOf s init)).bind item ((typeOf s xs).bind elementTy)
-    s!"{wrap s xs (inline s none xs)}.foldl (fun {acc} {item} => {ascribe inner body (inline inner none body)}) " ++
-      ascribe s init (wrap s init (inline s none init))
-  | .map xs item body =>
-    let inner := s.itemScope xs item
-    s!"{wrap s xs (inline s none xs)}.map (fun {item} => {ascribe inner body (inline inner none body)})"
-  | .filter xs item body =>
-    s!"{wrap s xs (inline s none xs)}.filter (fun {item} => {inline (s.itemScope xs item) none body})"
-  | .sortBy xs item key =>
-    s!"sortBy {argument s none xs} (fun {item} => {inline (s.itemScope xs item) (some .int) key})"
+  | e@(.foldl xs init ..) =>
+    s!"{wrap s xs (inline s none xs)}.foldl {stepText s e} " ++ ascribe s init (wrap s init (inline s none init))
+  | e@(.map xs ..) => s!"{wrap s xs (inline s none xs)}.map {stepText s e}"
+  | e@(.filter xs ..) => s!"{wrap s xs (inline s none xs)}.filter {stepText s e}"
+  | e@(.every xs ..) => s!"{wrap s xs (inline s none xs)}.all {stepText s e}"
+  | e@(.any xs ..) => s!"{wrap s xs (inline s none xs)}.any {stepText s e}"
+  | e@(.sortBy xs ..) => s!"sortBy {argument s none xs} {stepText s e}"
   | .concat a b => s!"{argument s none a} ++ {argument s none b}"
   | .length xs | .size xs => s!"({receiver s xs (inline s none xs)}.length : Int)"
   | .elementAt xs i => s!"elementAt {argument s none xs} {argument s (some .int) i}"
@@ -431,11 +524,60 @@ partial def render (s : Scope) (want : Option Ast.Ty) : Ast.Expr → String
   | .err e => ".error " ++ argument s (match want with | some (.result _ t) => some t | _ => none) e
   | .divide op a b =>
     s!"(if {render s none (.bin .eq b (.int 0))} then .error .divisionByZero else .ok ({render s none (.bin op a b)}))"
+  | .update r type _ fs =>
+    if fs.isEmpty then r
+    else "{ " ++ r ++ " with " ++ ", ".intercalate (fs.map fun (n, e) => s!"{n} := {inline s (s.fieldTy type n) e}") ++ " }"
+  | .array items =>
+    let element := match want with
+      | some (.array t) => some t
+      | _ => none
+    "[" ++ ", ".intercalate (items.map (inline s element)) ++ "]"
+  | .closure g caps => match s.lambdas.find? (·.name == g) with
+    | some lam =>
+      let inner : Scope := { s with vars := (lam.params.map fun p => (p.name, p.type)).reverse, narrowed := [], inlined := [] }
+      s!"fun {" ".intercalate ((lam.params.drop caps.length).map (·.name))} => {inline inner (some lam.result) lam.body}"
+    | none => g ++ String.join (caps.map (" " ++ ·))
+  | .apply fn args =>
+    let wants := match typeOf s fn with
+      | some (.function ps _) => ps.map some
+      | _ => []
+    wrap s fn (inline s none fn) ++
+      String.join ((args.zip (wants ++ List.replicate args.length none)).map fun (a, w) => " " ++ argument s w a)
+  | .uncons xs => s!"uncons {argument s none xs}"
   | .str _ => unrenderable
   | e => match s.arms e with
     | some (x, arms) =>
       s!"(match {x} with" ++ String.join (arms.map fun a => s!" | {a.pattern} => {inline a.scope want a.body}") ++ ")"
     | none => unrenderable
+
+/-- The step of a fold, `map`, `filter`, `every`, `some` or `sortBy`, as the definition renders it. A fold's and a
+`map`'s body is an ascription position; a `sortBy` key is expected as `Int`. -/
+partial def step (s : Scope) : Ast.Expr → Option Step
+  | .foldl xs init acc item body =>
+    let types := [(acc, typeOf s init), (item, (typeOf s xs).bind elementTy)]
+    let inner := (s.bind acc (typeOf s init)).bind item ((typeOf s xs).bind elementTy)
+    some (match eta? [acc, item] body with
+      | some f => .value (argument s none f)
+      | none => .lambda types (ascribe inner body (inline inner none body), typeOf s init))
+  | .map xs item body =>
+    let inner := s.itemScope xs item
+    some (match eta? [item] body with
+      | some f => .value (argument s none f)
+      | none => .lambda [(item, (typeOf s xs).bind elementTy)] (ascribe inner body (inline inner none body), typeOf inner body))
+  | .filter xs item body | .every xs item body | .any xs item body => some (itemStep s xs (item, body, .bool))
+  | .sortBy xs item key => some (itemStep s xs (item, key, .int))
+  | _ => none
+
+/-- A one-binder step over `xs` whose body has a fixed type: its item, its body, and that type, which the body is
+rendered at (so a checked `sortBy` key reads its number). -/
+partial def itemStep (s : Scope) (xs : Ast.Expr) (callback : String × Ast.Expr × Ast.Ty) : Step :=
+  let (item, body, result) := callback
+  match eta? [item] body with
+  | some f => .value (argument s none f)
+  | none => .lambda [(item, (typeOf s xs).bind elementTy)] (inline (s.itemScope xs item) (some result) body, some result)
+
+partial def stepText (s : Scope) (e : Ast.Expr) : String :=
+  ((step s e).bind (·.text false)).getD unrenderable
 
 /-- A union value: `.v a1 a2`, its non-tag field values in the variant's declared order. -/
 partial def variant (s : Scope) (u : String) (fs : List (String × Ast.Expr)) : String :=
@@ -461,8 +603,11 @@ partial def statement (s : Scope) (p : Place) (e : Ast.Expr) : String :=
     s!"{line}if {h} : {inline s none c} then\n{pad (p.indent + 2)}some ⟨{inline s (some .int) v}, {h}⟩\n" ++
       s!"{line}else\n{pad (p.indent + 2)}none"
   | none => match e with
-    | .let_ x type v body =>
-      s!"{line}let {x} : {renderTy type} := {inline s (some type) v}\n" ++ statement (s.bind x (some type)) p body
+    | .let_ x type v body => match s.unconsArms? e, type with
+      | some (xs, arms), _ => s!"{line}match {inline s none xs} with" ++ String.join (arms.map fun a => "\n" ++ armLine p a)
+      | none, .function .. => statement ((s.bind x (some type)).inlineAs x (argument s none v)) p body
+      | none, _ =>
+        s!"{line}let {x} : {renderTy type} := {inline s (some type) v}\n" ++ statement (s.bind x (some type)) p body
     | .ite c t f => s!"{line}if {inline s none c} then\n{statement s p.deeper t}\n" ++ elseBranch s p f
     | .divide op a b =>
       s!"{line}if {render s none (.bin .eq b (.int 0))} then\n{pad (p.indent + 2)}.error .divisionByZero\n" ++
@@ -539,6 +684,12 @@ def term : Expr → String
   | .mapGet m k => s!".mapGet ({term m}) ({term k})"
   | .mapSet m k v => s!".mapSet ({term m}) ({term k}) ({term v})"
   | .mapRemove m k => s!".mapRemove ({term m}) ({term k})"
+  | .closure f caps => s!".closure \"{f}\" [{", ".intercalate (caps.map fun c => s!"\"{c}\"")}]"
+  | .apply fn args => s!".apply ({term fn}) [{termArgs args}]"
+  | .every xs item body => s!".every ({term xs}) \"{item}\" ({term body})"
+  | .any xs item body => s!".any ({term xs}) \"{item}\" ({term body})"
+  | .uncons xs => s!".uncons ({term xs})"
+  | .array items => s!".array [{termArgs items}]"
 def termFields : List (String × Expr) → String
   | [] => ""
   | [(n, e)] => s!"(\"{n}\", {term e})"
@@ -550,7 +701,7 @@ def termArgs : List Expr → String
 end
 
 mutual
-/-- Every call in pre-order, left to right, repeats included. -/
+/-- Every function a body calls or takes as a value, in pre-order, left to right, repeats included. -/
 def calls : Expr → List String
   | .int _ | .var _ | .str _ | .null | .bool _ => []
   | .bin _ a b | .and a b | .or a b => calls a ++ calls b
@@ -561,10 +712,13 @@ def calls : Expr → List String
   | .field r _ => calls r
   | .call f args => f :: argCalls args
   | .foldl xs init _ _ body => calls xs ++ calls init ++ calls body
-  | .map a _ b | .filter a _ b | .sortBy a _ b | .concat a b | .elementAt a b | .range a b
-  | .equals _ a b | .mapGet a b | .mapRemove a b => calls a ++ calls b
-  | .length a => calls a
+  | .map a _ b | .filter a _ b | .sortBy a _ b | .every a _ b | .any a _ b | .concat a b | .elementAt a b
+  | .range a b | .equals _ a b | .mapGet a b | .mapRemove a b => calls a ++ calls b
+  | .length a | .uncons a => calls a
   | .slice a b c | .mapSet a b c => calls a ++ calls b ++ calls c
+  | .apply fn args => calls fn ++ argCalls args
+  | .array items => argCalls items
+  | .closure f _ => [f]
   | .emptyMap => []
 def fieldCalls : List (String × Expr) → List String
   | [] => []
@@ -584,32 +738,45 @@ private def quoted (names : List String) : String :=
   String.intercalate ", " (names.map fun n => s!"\"{n}\"")
 
 private def unionBlock (name tag : String) (variants : List (List Ast.Field)) : List String :=
-  let cases := variants.map fun fields =>
+  let recursive := Ast.recursiveUnion name variants
+  -- `self` names the encoder a recursive union's own fields go through: an instance cannot use itself.
+  let record (self : String) (fields : List Ast.Field) : String :=
     let entries := fields.map fun f =>
       if f.name == tag then
         match f.type with
         | .literal t => s!"(\"{f.name}\", {tagTerm t})"
         | _ => unrenderable
+      else if f.type == .union name then s!"(\"{f.name}\", {self} {f.name})"
       else s!"(\"{f.name}\", encode {f.name})"
-    ((Ast.variantTag tag fields).elim unrenderable Ast.Tag.ctorName, fields.filter (·.name != tag), s!".record [{", ".intercalate entries}]")
+    s!".record [{", ".intercalate entries}]"
+  let cases := variants.map fun fields =>
+    ((Ast.variantTag tag fields).elim unrenderable Ast.Tag.ctorName, fields.filter (·.name != tag), fields)
   let names (args : List Ast.Field) := String.join (args.map (" " ++ ·.name))
   let typed (args : List Ast.Field) := binders (args.map fun f => (f.name, f.type))
+  let arms (self : String) :=
+    String.join (cases.map fun (c, args, fields) => s!"\n  | .{c}{names args} => {record self fields}")
+  let encoder :=
+    if recursive then
+      let encoder := s!"{name}.{Ast.encoderSuffix}"
+      [s!"def {encoder} : {name} → Value" ++ arms encoder, s!"instance : Encode {name} := ⟨{encoder}⟩"]
+    else [s!"instance : Encode {name} := ⟨fun" ++ arms "encode" ++ "⟩"]
   [s!"inductive {name} where" ++ String.join (cases.map fun (c, args, _) => s!"\n  | {c}{typed args}") ++
-     "\n  deriving DecidableEq",
-   s!"instance : Encode {name} := ⟨fun" ++ String.join (cases.map fun (c, args, r) => s!"\n  | .{c}{names args} => {r}") ++ "⟩"] ++
-  cases.map fun (c, args, r) =>
+     "\n  deriving DecidableEq"] ++ encoder ++
+  cases.map fun (c, args, fields) =>
     let applied := if args.isEmpty then s!"{name}.{c}" else s!"({name}.{c}{names args})"
-    s!"@[translation_simp] theorem {name}.encode__{c}{typed args} :\n    encode {applied} = {r} := rfl"
+    s!"@[translation_simp] theorem {name}.encode__{c}{typed args} :\n    encode {applied} = {record "encode" fields} := rfl"
 
 private def children : Ast.Expr → List Ast.Expr
   | .int _ | .var _ | .bool _ | .str _ | .null | .emptyMap _ => []
-  | .field a _ | .not a | .cast _ a | .ok a | .err a | .length a | .size a | .entries a => [a]
+  | .field a _ | .not a | .cast _ a | .ok a | .err a | .length a | .size a | .entries a | .uncons a => [a]
   | .bin _ a b | .and a b | .or a b | .coalesce a b | .divide _ a b | .concat a b | .elementAt a b | .range a b
   | .equals _ _ a b | .mapGet a b | .mapRemove a b | .let_ _ _ a b | .matchResult _ a b | .map a _ b | .filter a _ b
-  | .sortBy a _ b => [a, b]
+  | .sortBy a _ b | .every a _ b | .any a _ b => [a, b]
   | .ite a b c | .ifNull a b c | .slice a b c | .mapSet a b c | .foldl a b _ _ c => [a, b, c]
-  | .record _ fs => fs.map (·.2)
-  | .call _ args => args
+  | .record _ fs | .update _ _ _ fs => fs.map (·.2)
+  | .call _ args | .array args => args
+  | .apply fn args => fn :: args
+  | .closure .. => []
   | .match_ _ _ _ arms d => arms.map (·.2) ++ d.toList
 
 private partial def subterms (e : Ast.Expr) : List Ast.Expr :=
@@ -625,6 +792,7 @@ private def declTypes : Ast.TypeDecl → List Ast.Ty
   | .record _ fs => fs.map (·.type)
   | .union _ _ vs => vs.flatMap (·.map (·.type))
   | .brand _ base _ => [base]
+  | .generic _ d => declTypes d
 
 private def nullableNames : Ast.Ty → List String
   | .nullable (.record n) | .nullable (.union n) => [n]
@@ -703,42 +871,62 @@ private def typeBlock (m : Ast.Module) : Ast.TypeDecl → List String
     let lemmas := variants.map fun fields =>
       s!"{name}.encode__{(Ast.variantTag tag fields).elim unrenderable Ast.Tag.ctorName}"
     unionBlock name tag variants ++ instances m decl (", ".intercalate lemmas)
+  | .generic .. => [unrenderable]
 
 private def params (f : Ast.Function) : List (String × Ast.Ty) :=
   f.params.map fun p => (p.name, p.type)
 
+private def isFunction : Ast.Ty → Bool
+  | .function .. => true
+  | _ => false
+
+/-- Every function the module can call, its imports' first, as signatures. -/
+private def signatures (m : Ast.Module) : List Ast.Signature :=
+  m.imports.flatMap (·.functions) ++
+    m.functions.map fun f => { name := f.name, params := f.params, result := f.result, typeParams := f.typeParams }
+
+private def signature? (m : Ast.Module) (g : String) : Option Ast.Signature :=
+  (signatures m).find? (·.name == g)
+
+/-- A caller may pass it a lambda that only the caller's table holds. -/
+private def higherOrder (g : Ast.Signature) : Bool :=
+  g.params.any (isFunction ·.type)
+
+private def importOf? (m : Ast.Module) (g : String) : Option Ast.Import :=
+  m.imports.find? (·.functions.any (·.name == g))
+
+private def scopeOf (m : Ast.Module) (f : Ast.Function) : Scope :=
+  { types := m.imports.flatMap (·.types) ++ m.types
+    results := (signatures m).map fun g => (g.name, g.result)
+    params := (signatures m).map fun g => (g.name, g.params.map (·.type))
+    vars := (params f).reverse
+    lambdas := m.functions.filter (·.lifted.isSome) }
+
+/-- `{T : Type}` per type parameter and, with `encode`, the `[Encode T]` a statement over `encode` needs. -/
+private def typeBinders (typeParams : List String) (encode : Bool) : String :=
+  String.join (typeParams.map fun t => " {" ++ t ++ " : Type}" ++ (if encode then s!" [Encode {t}]" else ""))
+
+private def countdown (f : Ast.Function) : Bool :=
+  f.recursion.any (·.kind == .countdown)
+
 private def definition (m : Ast.Module) (f : Ast.Function) : String :=
-  let scope : Scope := {
-    types := m.types
-    results := m.functions.map fun g => (g.name, g.result)
-    params := m.functions.map fun g => (g.name, g.params.map (·.type))
-    vars := (params f).reverse }
-  s!"@[translation_def] def {f.name}{binders (params f)} : {renderTy f.result} :=\n" ++
-    statement scope ⟨2, some f.result⟩ f.body
+  let termination := match f.recursion with
+    | some r => if r.kind == .countdown then s!"\ntermination_by {r.param}.toNat\ndecreasing_by omega" else ""
+    | none => ""
+  s!"@[translation_def] def {f.name}{typeBinders f.typeParams false}{binders (params f)} : {renderTy f.result} :=\n" ++
+    statement (scopeOf m f) ⟨2, some f.result⟩ f.body ++ termination
 
-private def astAndTable (prev : String) (f : Ast.Function) : List String :=
-  [s!"def {f.name}__ast : FunDecl where\n  name := \"{f.name}\"\n" ++
-     s!"  params := [{quoted (f.params.map (·.name))}]\n  body := {term f.body.erase}",
-   s!"def table__{f.name} : Calls := extend {prev} {f.name}__ast"]
+private def astDecl (f : Ast.Function) : String :=
+  s!"def {f.name}__ast : FunDecl where\n  name := \"{f.name}\"\n" ++
+    s!"  params := [{quoted (f.params.map (·.name))}]\n  body := {term f.body.erase}"
 
-private def tables (functions : List Ast.Function) : List String :=
-  let prevs := "noCalls" :: functions.map (s!"table__{·.name}")
-  (prevs.zip functions).flatMap fun (prev, f) => astAndTable prev f
-
-/-- The functions a call from `f` to `g` passes on its way down the call tables: those defined after
-`g` and before `f`. The proof needs each one's skip lemma. -/
-private def passed (functions : List Ast.Function) (f : Ast.Function) : List String :=
-  let names := functions.map (·.name)
-  let index (n : String) := names.idxOf n
-  let gs := callees f.body.erase
-  -- Source order: h is passed when some callee comes before it and f comes after it.
-  names.filter fun h => index h < index f.name && gs.any (index · < index h)
-
-/-- `table__h` answers every name other than `h` the way the table before it does. -/
-private def skipLemma (prev : String) (h : String) : String :=
-  s!"theorem table__{h}__skip (fn : String) (args : List Value) (other : (fn == \"{h}\") = false) :\n" ++
-    s!"    table__{h} fn args = {prev} fn args := by\n" ++
-    s!"  simp [table__{h}, extend, {h}__ast, other]"
+/-- The module's call table: the last import's table, then the module's functions in source order. A module without
+functions still has one, so a module importing it can extend it. -/
+private def tableDecl (m : Ast.Module) : List String :=
+  let own := s!"[{", ".intercalate (m.functions.map (s!"{·.name}__ast"))}]"
+  match m.imports.getLast? with
+  | none => [s!"/-- Every function of this module. -/\ndef table : Table := {own}"]
+  | some i => [s!"def table : Table := {i.module}.table ++ {own}"]
 
 /-- A value of one of these types encodes each case differently, so the proof takes the cases one at a time. -/
 private def caseSplit : Ast.Ty → Bool
@@ -756,38 +944,404 @@ private def hints (m : Ast.Module) (f : Ast.Function) : List String :=
     | _ => none
   loops ++ maps.eraseDups.map (s!"Semantics.encode_emptyMap (V := {renderTy ·})")
 
-private def equivalence (m : Ast.Module) (f : Ast.Function) : String :=
-  let names := f.params.map (·.name)
-  let args := String.intercalate ", " (names.map (s!"encode {·}"))
-  let applied := if names.isEmpty then f.name else s!"({f.name}{String.join (names.map (" " ++ ·))})"
-  let lemmas := [s!"table__{f.name}", s!"{f.name}__ast", f.name] ++ (callees f.body.erase).map (s!"{·}__correct") ++
-    (passed m.functions f).map (s!"table__{·}__skip") ++ hints m f
-  let splits := String.join ((f.params.filter (caseSplit ·.type)).map (s!"cases {·.name} <;> "))
-  s!"theorem {f.name}__correct{binders (params f)} :\n" ++
-    s!"    table__{f.name} \"{f.name}\" [{args}] = .ok (encode {applied}) := by\n" ++
-    s!"  {splits}translation_equiv [{String.intercalate ", " lemmas}]"
+private partial def tyNames : Ast.Ty → List String
+  | .record n | .union n | .brand n => [n]
+  | .array t | .nullable t | .orderedMap t | .entry t | .uncons t => tyNames t
+  | .result v e => tyNames v ++ tyNames e
+  | .function ps r => ps.flatMap tyNames ++ tyNames r
+  | .app h args => tyNames h ++ args.flatMap tyNames
+  | .int | .bool | .library _ | .literal _ | .typeVar _ => []
 
-/-- Each function's theorem, followed by its skip lemma when a later call passes it. -/
-private def equivalences (m : Ast.Module) : List String :=
-  let functions := m.functions
-  let needed := functions.flatMap (passed functions)
-  let prevs := "noCalls" :: functions.map (s!"table__{·.name}")
-  (prevs.zip functions).flatMap fun (prev, f) =>
-    [equivalence m f] ++ (if needed.contains f.name then [skipLemma prev f.name] else [])
+/-- The imports the module names a type or function of, and the last import, whose table the module's extends. -/
+private def usedImports (m : Ast.Module) : List Ast.Import :=
+  let named := m.types.flatMap (fun d => (declTypes d).flatMap tyNames) ++
+    m.functions.flatMap (fun f => (f.result :: f.params.map (·.type)).flatMap tyNames) ++
+    (moduleExprs m).flatMap fun
+      | .call g _ | .closure g _ => [g]
+      | .record t _ | .update _ t _ _ | .cast t _ | .match_ _ t _ _ _ => [t]
+      | .let_ _ t _ _ | .emptyMap t | .equals t .. => tyNames t
+      | _ => []
+  let last := m.imports.getLast?.map (·.module)
+  m.imports.filter fun i =>
+    last == some i.module || i.types.any (named.contains ·.name) || i.functions.any (named.contains ·.name)
+
+private def extendsName (i : Ast.Import) : String :=
+  s!"table__extends__{(i.module.splitOn ".").getLastD i.module}"
+
+/-- `X.table.Extends table` for every import `X`, called or not: the last import's by `Table.extends_append`, any other's
+through the last import's own lemma for `X`. Every module states them all, so that lemma exists whatever the last import
+calls; the imports chain through the last one (S134). -/
+private def extendsLemmas (m : Ast.Module) : List String :=
+  match m.imports.getLast? with
+  | some last =>
+    s!"theorem {extendsName last} : {last.module}.table.Extends table := Table.extends_append _ _" ::
+      (m.imports.filter (·.module != last.module)).map fun i =>
+        s!"theorem {extendsName i} : {i.module}.table.Extends table :=\n" ++
+          s!"  fun f d h => {extendsName last} f d ({last.module}.{extendsName i} f d h)"
+  | none => []
+
+private def applyTo (g : String) (args : List String) : String :=
+  if args.isEmpty then g else s!"({g}{String.join (args.map (" " ++ ·))})"
+
+/-- A statement's arguments (`encode p`, or the value `pv` for a function-typed `p`) and the definition applied to
+the parameters. -/
+private def callOf (name : String) (ps : List Ast.Param) : String × String :=
+  (", ".intercalate (ps.map fun p => if isFunction p.type then s!"{p.name}v" else s!"encode {p.name}"),
+   applyTo name (ps.map (·.name)))
+
+private def importedLemma (i : Ast.Import) (g : Ast.Signature) : String :=
+  let (args, applied) := callOf g.name g.params
+  let typed := typeBinders g.typeParams true ++ binders (g.params.map fun p => (p.name, p.type))
+  s!"theorem {g.name}__imported{typed} :\n" ++
+    s!"    limit table \"{g.name}\" [{args}] = .ok (encode {applied}) :=\n" ++
+    s!"  limit_extend {extendsName i} {applyTo s!"{i.module}.{g.name}__limit" (g.params.map (·.name))}"
+
+/-- Each imported function the module calls, restated at the module's table, in import order. One with a
+function-typed parameter is used through its `__within` instead, and one returning a function gets none. -/
+private def importedLemmas (m : Ast.Module) : List String :=
+  let called := m.functions.flatMap (calls ·.body.erase)
+  let lemmas := m.imports.flatMap fun i =>
+    (i.functions.filter fun g => called.contains g.name && !higherOrder g && !isFunction g.result).map (importedLemma i)
+  match lemmas with
+  | first :: rest =>
+    ("/-- Each imported function this module calls, carried into this module's table without re-proof. -/\n" ++ first) :: rest
+  | [] => []
+
+/-- The lemmas the proof of `self` rewrites a use of `g` with. -/
+private def lemmaFor (m : Ast.Module) (self g : String) : List String :=
+  match signature? m g with
+  | some sig =>
+    if g == self || higherOrder sig then []
+    else if isFunction sig.result then [s!"{g}__returns", s!"{g}__applies"]
+    else if (importOf? m g).isSome then [s!"{g}__imported"]
+    else [s!"{g}__limit"]
+  | none => [s!"{g}__limit"]
+
+/-- `f`'s AST, its definition unless it is well-founded (then `rw` unfolds it once per case), the lemmas of each
+function it uses in order of first use, and the hints. -/
+private def lemmaList (m : Ast.Module) (f : Ast.Function) : List String :=
+  [s!"{f.name}__ast"] ++ (if countdown f then [] else [f.name]) ++ (callees f.body.erase).flatMap (lemmaFor m f.name) ++
+    hints m f
+
+/-- For each call of a function with a function-typed parameter: its `__within` at this module's table, given the
+Lean function each function-typed argument renders as. -/
+private def callHints (m : Ast.Module) (f : Ast.Function) : List String :=
+  let scope := scopeOf m f
+  let hint (g : String) (args : List Ast.Expr) : Option String := do
+    let sig ← signature? m g
+    guard (higherOrder sig)
+    let extended := match importOf? m g with
+      | some i => extendsName i
+      | none => "(fun _ _ h => h)"
+    let fns := (sig.params.zip args).filterMap fun (p, a) => if isFunction p.type then some (argument scope none a) else none
+    pure (s!"{g}__within table {extended}" ++ String.join (sig.params.map fun _ => " _") ++ String.join (fns.map (" " ++ ·)))
+  ((subterms f.body).filterMap fun
+    | .call g args => hint g args
+    | _ => none).eraseDups
+
+/-- A fold's, `map`'s, `filter`'s, `sortBy`'s, `every`'s or `some`'s array (and a fold's `init`), and its callback's
+binders and body. -/
+private def combinatorParts : Ast.Expr → Option (List Ast.Expr × List String × Ast.Expr)
+  | .foldl xs init acc item body => some ([xs, init], [acc, item], body)
+  | .map xs item body | .filter xs item body | .sortBy xs item body | .every xs item body | .any xs item body =>
+    some ([xs], [item], body)
+  | _ => none
+
+private def combinator (e : Ast.Expr) : Bool := (combinatorParts e).isSome
+
+/-- Whether `e` reads one of `names`, also where a binder inside `e` hides it. -/
+private def mentions (names : List String) (e : Ast.Expr) : Bool :=
+  (subterms e).any fun
+    | .var x | .update x .. | .match_ x .. | .matchResult x .. => names.contains x
+    | .closure _ caps => caps.any names.contains
+    | _ => false
+
+/-- A combinator outside any callback, and the scope its step renders in. -/
+private structure Site where
+  scope : Scope
+  expr : Ast.Expr
+
+/-- Every combinator of `e` outside any callback. `none` when a proof hint could not name one's step: it sits in a
+match arm, its callback holds another combinator, or its callback reads a name in `bound` (one the body binds, or a
+parameter the proof's case split or induction replaces). -/
+private partial def sites (s : Scope) (bound : List String) (e : Ast.Expr) : Option (List Site) := do
+  match combinatorParts e, s.unconsArms? e, e with
+  | some (args, binders, body), _, _ =>
+    guard (!(subterms body).any combinator && !mentions (bound.filter (!binders.contains ·)) body)
+    pure ((← args.mapM (sites s bound)).flatten ++ [⟨s, e⟩])
+  | none, some _, _ | none, none, .match_ .. | none, none, .ifNull .. | none, none, .matchResult .. =>
+    guard (!(subterms e).any combinator)
+    pure []
+  | none, none, .let_ x type v body =>
+    -- A function value renders inline, so its name hides nothing unless its value reads a hidden name.
+    let (inner, hides) := match type with
+      | .function .. => ((s.bind x (some type)).inlineAs x (argument s none v), mentions bound v)
+      | _ => (s.bind x (some type), true)
+    pure ((← sites s bound v) ++ (← sites inner (if hides then x :: bound else bound) body))
+  | none, none, _ => pure (← (children e).mapM (sites s bound)).flatten
+
+/-- The combinators of an evaluated body outside any callback, as terms, in the order `rw` reaches them: each after
+the combinators in its own arguments, left to right. -/
+private partial def rewriteOrder : Expr → List String
+  | e@(.foldl xs init ..) => rewriteOrder xs ++ rewriteOrder init ++ [term e]
+  | e@(.map xs ..) | e@(.filter xs ..) | e@(.sortBy xs ..) | e@(.every xs ..) | e@(.any xs ..) =>
+    rewriteOrder xs ++ [term e]
+  | .int _ | .var _ | .str _ | .null | .bool _ | .emptyMap | .closure .. => []
+  | .not a | .length a | .uncons a | .field a _ => rewriteOrder a
+  | .bin _ a b | .and a b | .or a b | .concat a b | .elementAt a b | .range a b | .equals _ a b | .mapGet a b
+  | .mapRemove a b | .let_ _ a b => rewriteOrder a ++ rewriteOrder b
+  | .ite a b c | .slice a b c | .mapSet a b c => rewriteOrder a ++ rewriteOrder b ++ rewriteOrder c
+  | .record fs => fs.flatMap (rewriteOrder ·.2)
+  | .call _ args | .array args => args.flatMap rewriteOrder
+  | .apply fn args => rewriteOrder fn ++ args.flatMap rewriteOrder
+
+/-- The position of a combinator's lemma in the order `translation_hint` tries them. -/
+private def lemmaRank : Ast.Expr → Nat
+  | .foldl .. => 0 | .map .. => 1 | .filter .. => 2 | .sortBy .. => 3 | .every .. => 4 | _ => 5
+
+/-- Whether a hint for a combinator of rank `hinted` also fits the step type of the earlier-tried lemma of rank
+`other` (a boolean step fits `filter`'s and `every`'s), so that lemma would rewrite a later combinator of rank
+`other` over the same element type with the wrong step. -/
+private def shadows (other hinted : Nat) : Bool :=
+  [(2, 4), (2, 5), (4, 5)].contains (other, hinted)
+
+private def Site.element (st : Site) : Option Ast.Ty :=
+  match combinatorParts st.expr with
+  | some (xs :: _, _, _) => (typeOf st.scope xs).bind elementTy
+  | _ => none
+
+private def Site.sameElement (st o : Site) : Bool :=
+  match st.element, o.element with
+  | some a, some b => a == b
+  | _, _ => true
+
+/-- Whether some hint could be taken by a lemma tried before its own. -/
+private def ambiguous : List Site → Bool
+  | [] => false
+  | st :: rest => rest.any (fun o => shadows (lemmaRank o.expr) (lemmaRank st.expr) && st.sameElement o) || ambiguous rest
+
+/-- Whether `e` branches on whether a value it holds is null: `let v = …; if (v === null)`. A `??` on a computed value
+and a union `match` are not split in a step's goal, hinted or not, so they get no hint. -/
+private def branches (e : Ast.Expr) : Bool :=
+  (subterms e).any (· matches .ifNull ..)
+
+/-- `map`'s lemma leaves `Encode β` for `rfl` to fix, so a rewrite with a given step leaves it as one more goal: a
+`map` takes no hint and is rewritten after the hinted combinators. That fails when one of those depends on a map's
+value, when a map's own step branches, or when a one-binder hint over a map's element type could be taken by
+`map`'s lemma, which is tried first. -/
+private def mapsInTheWay (maps hinted : List Site) : Bool :=
+  let mapArgument (st : Site) : Bool := match combinatorParts st.expr with
+    | some (args, _, _) => args.any fun a => (subterms a).any (· matches .map ..)
+    | none => true
+  maps.any (fun mp => (combinatorParts mp.expr).any (branches ·.2.2)) ||
+    hinted.any (fun st => mapArgument st || (lemmaRank st.expr > 1 && maps.any st.sameElement))
+
+/-- What a body evaluates to past its `let`s, a final variable read as the value its `let` binds: the goal the proof
+reaches once `simp` has substituted them, as in a loop's `let total = fold(…); total`. -/
+private partial def finalValue (bindings : List (String × Ast.Expr)) : Ast.Expr → Ast.Expr
+  | .let_ x _ v body => finalValue ((x, v) :: bindings) body
+  | .var x => (bindings.lookup x).getD (.var x)
+  | e => e
+
+/-- The `steps` hints of `f`'s proof: one Lean step per combinator outside any callback, in the order `rw` reaches
+them, when a callback branches on a value it computes and its combinator is not the whole result. Only the whole
+result's lemma is applied with its step known; any other leaves the step for `rfl` to infer before the branch is
+split. Empty when a step cannot be named in the theorem (`replaced` are the parameters the proof's case split or
+induction replaces) or a hint could reach the wrong combinator: the proof is then the one without hints. -/
+private def stepHints (m : Ast.Module) (f : Ast.Function) (replaced : List String) : List String :=
+  let found := ((sites (scopeOf m f) replaced f.body).getD []).map fun st => (term st.expr.erase, st)
+  match (rewriteOrder f.body.erase).eraseDups.mapM (found.lookup ·) with
+  | some (ordered@(_ :: _)) =>
+    let splits := ordered.any fun st => (combinatorParts st.expr).any (branches ·.2.2)
+    let whole := ordered.length == 1 && ordered.any (term ·.expr.erase == term (finalValue [] f.body).erase)
+    let (maps, hinted) := ordered.partition (·.expr matches .map ..)
+    if !splits || whole || ambiguous hinted || mapsInTheWay maps hinted then []
+    else (hinted.mapM fun st => (step st.scope st.expr).bind (·.text true)).getD []
+  | _ => []
+
+/-- `n`, or `n__<i>` for the first `i` that `taken` does not hold. -/
+private def fresh (taken : List String) (n : String) : String :=
+  if !taken.contains n then n
+  else (((List.range (taken.length + 1)).map fun i => s!"{n}__{i}").find? (!taken.contains ·)).getD n
+
+/-- Names for the arguments of a function value: `x`, or `x1 … xn`, none of them in `taken`. -/
+private def boundNames (taken : List String) (count : Nat) : List String :=
+  if count == 1 then [fresh taken "x"] else (List.range count).map fun i => fresh taken s!"x{i + 1}"
+
+private def forallOf (names : List String) (types : List Ast.Ty) : String :=
+  match names, types with
+  | [n], [t] => s!"∀ {n} : {renderTy t},"
+  | _, _ => "∀" ++ String.join ((names.zip types).map fun (n, t) => s!" ({n} : {renderTy t})") ++ ","
+
+/-- `f__limit`, the call under `limit table` proven by the fixed tactic, and `f__correct`, the statement the checker
+reads, from it. A structural recursion inducts on its parameter first, generalizing every other parameter a self
+call changes; a countdown inducts with the definition's own induction principle. -/
+private def proven (m : Ast.Module) (f : Ast.Function) : List String :=
+  let scope := scopeOf m f
+  let (args, applied) := callOf f.name f.params
+  let names := f.params.map (·.name)
+  -- A recursive union is inducted on, or passed whole to a callee whose theorem takes it as it is.
+  let splitting (p : Ast.Param) : Bool :=
+    let recursiveUnion := match p.type with
+      | .union u => scope.recursive u
+      | _ => false
+    caseSplit p.type && !recursiveUnion && f.recursion.all (·.param != p.name)
+  let splits := String.join ((f.params.filter splitting).map (s!"cases {·.name} <;> "))
+  let selfCalls : List (List Ast.Expr) := (subterms f.body).filterMap fun
+    | .call g args => if g == f.name then some args else none
+    | _ => none
+  let passes (p : String) : Option Ast.Expr → Bool
+    | some (.var y) => y == p
+    | _ => false
+  let keeps (i : Nat) (p : String) : Bool := selfCalls.all fun args => passes p args[i]?
+  let moved := ((f.params.zip (List.range f.params.length)).filter fun (p, i) =>
+    f.recursion.all (·.param != p.name) && !keeps i p.name).map fun (p, _) => p.name
+  let induction := match f.recursion with
+    | some r => match r.kind with
+      | .countdown => s!"induction {", ".intercalate names} using {f.name}.induct <;> rw [{f.name}] <;>\n    "
+      | _ => s!"induction {r.param}" ++ (if moved.isEmpty then "" else s!" generalizing {" ".intercalate moved}") ++ " <;> "
+    | none => ""
+  let replaced := (f.params.filter splitting).map (·.name) ++ (if f.recursion.isSome then names else [])
+  -- `calls` and `steps` are two forms of `translation_call`; a proof takes one of them.
+  let callLine := match callHints m f, stepHints m f replaced with
+    | [], [] => ""
+    | [], hs => s!"\n{pad (if countdown f then 6 else 4)}steps [{", ".intercalate hs}]"
+    | hs, _ => s!"\n    calls [{", ".intercalate hs}]"
+  let doc := if countdown f then "/-- A well-founded definition is unfolded once per case (`rw`), never by `simp`. -/\n" else ""
+  let typed := typeBinders f.typeParams true ++ binders (params f)
+  let limit := doc ++ s!"theorem {f.name}__limit{typed} :\n" ++
+    s!"    limit table \"{f.name}\" [{args}] = .ok (encode {applied}) := by\n" ++
+    s!"  {induction}{splits}translation_call {f.name}__ast [{", ".intercalate (lemmaList m f)}]{callLine}"
+  let correct := s!"theorem {f.name}__correct{typed} :\n" ++
+    s!"    Returns table \"{f.name}\" [{args}] (encode {applied}) :=\n" ++
+    s!"  limit_ok.mp {applyTo s!"{f.name}__limit" names}"
+  [limit, correct]
+
+/-- A function with function-typed parameters. `f__within` holds at every table extending the module's, since the
+function value a caller passes may be a lambda only the caller's table holds; `f__limit` and `f__correct` restate it
+at the module's own table. Each function-typed `p` is stated by its value `pv`, the Lean function `p` it stands
+for, and the hypothesis `hp` that `pv` applies as `p`. -/
+private def within (m : Ast.Module) (f : Ast.Function) : List String :=
+  let (args, applied) := callOf f.name f.params
+  let fns := f.params.filter (isFunction ·.type)
+  let values := f.params.map fun p => if isFunction p.type then s!"{p.name}v" else p.name
+  let valueBinders := String.join (f.params.map fun p =>
+    if isFunction p.type then s!" ({p.name}v : Value)" else s!" ({p.name} : {renderTy p.type})")
+  let fnBinders := " ".intercalate (fns.map fun p => s!"({p.name} : {renderTy p.type})")
+  let bound (p : Ast.Param) : List String × List Ast.Ty := match p.type with
+    | .function ps _ => (boundNames (f.params.map (·.name)) ps.length, ps)
+    | _ => ([], [])
+  let hyps (holds : String → String → String) : String := " ".intercalate (fns.map fun p =>
+    let (bs, ps) := bound p
+    let value := s!"{p.name}v [{", ".intercalate (bs.map (s!"encode {·}"))}]"
+    s!"(h{p.name} : {forallOf bs ps} {holds value (applyTo p.name bs)})")
+  let atTable (t : String) : String := hyps fun value call => s!"applyValue (limit {t}) {value} = .ok (encode {call})"
+  let applies := hyps fun value call => s!"Applies table {value} (encode {call})"
+  let lifts := fns.map fun p =>
+    let bs := " ".intercalate (bound p).1
+    s!"fun {bs} => limit_apply.mpr (h{p.name} {bs})"
+  let liftArgs := match lifts.reverse with
+    | last :: earlier => earlier.reverse.map (s!"({·})") ++ [last]
+    | [] => []
+  let typed := typeBinders f.typeParams true ++ valueBinders
+  let fnNames := fns.map (·.name)
+  ["/-- Exported with a function-typed parameter: stated over every table extending this module's, because the\n" ++
+     "function value a caller passes may be a lambda that exists only in the caller's table. -/\n" ++
+     s!"theorem {f.name}__within (t : Table) (ht : table.Extends t){typed}\n" ++
+     s!"    {fnBinders} {atTable "t"} :\n" ++
+     s!"    limit t \"{f.name}\" [{args}] = .ok (encode {applied}) := by\n" ++
+     s!"  apply limit_call {f.name}__ast (ht _ _ rfl) rfl\n" ++
+     s!"  translation_equiv [{", ".intercalate (lemmaList m f)}]",
+   s!"theorem {f.name}__limit{typed} {fnBinders}\n" ++
+     s!"    {atTable "table"} :\n" ++
+     s!"    limit table \"{f.name}\" [{args}] = .ok (encode {applied}) :=\n" ++
+     s!"  {f.name}__within table (fun _ _ h => h) {" ".intercalate (values ++ fnNames ++ fnNames.map ("h" ++ ·))}",
+   s!"theorem {f.name}__correct{typed} {fnBinders}\n" ++
+     s!"    {applies} :\n" ++
+     s!"    Returns table \"{f.name}\" [{args}] (encode {applied}) :=\n" ++
+     s!"  limit_ok.mp ({f.name}__limit {" ".intercalate (values ++ fnNames ++ liftArgs)})"]
+
+/-- A function that returns a function value: the value it returns applies as the definition does. `f__returns`
+and `f__applies` name that value with `resultOf`, so a caller's proof rewrites with them. -/
+private def returning (m : Ast.Module) (f : Ast.Function) : List String :=
+  match f.result with
+  | .function ps _ =>
+    let (args, _) := callOf f.name f.params
+    let names := f.params.map (·.name)
+    let lifted (g : String) : Bool := m.functions.any fun l => l.name == g && l.lifted.isSome
+    let closed := (subterms f.body).filterMap fun
+      | .closure g _ => some g
+      | _ => none
+    let direct := (subterms f.body).filterMap fun
+      | .call g _ => some g
+      | _ => none
+    let own : List String := match f.body with
+      | .closure g caps => match m.functions.find? (fun (l : Ast.Function) => l.name == g && l.lifted.isSome) with
+        | some lam => (lam.params.drop caps.length).map fun (p : Ast.Param) => p.name
+        | none => []
+      | _ => []
+    let bs := if own.length == ps.length then own.map (fresh names) else boundNames names ps.length
+    let quantified := forallOf bs ps
+    let encoded := ", ".intercalate (bs.map (s!"encode {·}"))
+    let result := applyTo f.name (names ++ bs)
+    let typed := typeBinders f.typeParams true ++ binders (params f)
+    let limitOf := s!"{f.name}__limit" ++ String.join (names.map (" " ++ ·))
+    -- Evaluating the body builds the closure without running it.
+    let evaluated := [s!"{f.name}__ast"] ++
+      ((callees f.body.erase).filter fun g => direct.contains g || !closed.contains g).flatMap (lemmaFor m f.name) ++ hints m f
+    let unfolded := ["translation_simp", f.name] ++ closed.eraseDups.flatMap fun g =>
+      if lifted g then [g, s!"{g}__limit"] else lemmaFor m f.name g
+    let call := s!"\"{f.name}\" [{args}]"
+    let bsText := " ".intercalate bs
+    [s!"theorem {f.name}__limit{typed} :\n" ++
+       s!"    ∃ v, limit table {call} = .ok v ∧\n" ++
+       s!"      {quantified} applyValue (limit table) v [{encoded}] = .ok (encode {result}) := by\n" ++
+       "  apply Exists.intro\n  constructor\n" ++
+       s!"  · translation_call {f.name}__ast [{", ".intercalate evaluated}]\n" ++
+       s!"  · intro {bsText}\n" ++
+       s!"    simp [{", ".intercalate unfolded}]",
+     s!"theorem {f.name}__correct{typed} :\n" ++
+       s!"    ∃ v, Returns table {call} v ∧\n" ++
+       s!"      {quantified} Applies table v [{encoded}] (encode {result}) := by\n" ++
+       s!"  obtain ⟨v, hv, hap⟩ := {limitOf}\n" ++
+       s!"  exact ⟨v, limit_ok.mp hv, fun {bsText} => limit_apply.mp (hap {bsText})⟩",
+     s!"theorem {f.name}__returns{typed} :\n" ++
+       s!"    limit table {call} = .ok (resultOf table {call}) := by\n" ++
+       s!"  obtain ⟨v, hv, _⟩ := {limitOf}\n" ++
+       "  rw [resultOf_eq hv]; exact hv",
+     s!"theorem {f.name}__applies{typed}{binders (bs.zip ps)} :\n" ++
+       s!"    applyValue (limit table) (resultOf table {call}) [{encoded}] = .ok (encode {result}) := by\n" ++
+       s!"  obtain ⟨v, hv, hap⟩ := {limitOf}\n" ++
+       s!"  rw [resultOf_eq hv]; exact hap {bsText}"]
+  | _ => []
+
+private def equivalence (m : Ast.Module) (f : Ast.Function) : List String :=
+  if f.params.any (isFunction ·.type) then within m f
+  else if isFunction f.result then returning m f
+  else proven m f
 
 /-- `Golden.Purchase` becomes `Golden/Purchase`. The CLI's `modulePath` (packages/cli/src/lake.ts) follows the same rule. -/
 def modulePath (moduleName : String) : String := moduleName.replace "." "/"
 
-private def file (moduleName : String) (imported : String) (decls : List String) : String :=
+/-- What a generated file imports and opens after its header line. -/
+private structure Header where
+  imports : List String
+  opens : List String
+
+private def file (moduleName : String) (h : Header) (decls : List String) : String :=
   let header := s!"-- Generated from {modulePath moduleName}.ast.json by `lake exe translate`. Do not edit."
-  let blocks := [s!"{header}\nimport {imported}", s!"namespace {moduleName}", "open Semantics"] ++ decls
+  let blocks := [header ++ String.join (h.imports.map ("\nimport " ++ ·)), s!"namespace {moduleName}",
+    "\n".intercalate (h.opens.map ("open " ++ ·))] ++ decls
   String.intercalate "\n\n" (blocks ++ [s!"end {moduleName}"]) ++ "\n"
 
 def renderDefs (m : Ast.Module) (moduleName : String) : String :=
-  file moduleName "Semantics"
-    (m.types.flatMap (typeBlock m) ++ m.functions.map (definition m) ++ tables m.functions)
+  let used := (usedImports m).map (·.module)
+  file moduleName ⟨"Semantics" :: used, "Semantics" :: used⟩
+    (m.types.flatMap (typeBlock m) ++ m.functions.map (definition m) ++ m.functions.map astDecl ++ tableDecl m)
 
 def renderEquiv (m : Ast.Module) (moduleName : String) : String :=
-  file moduleName moduleName (equivalences m)
+  let used := (usedImports m).map (·.module)
+  file moduleName ⟨moduleName :: used.map (· ++ ".Equiv"), "Semantics" :: used⟩
+    (extendsLemmas m ++ importedLemmas m ++ m.functions.flatMap (equivalence m))
 
 end Translate

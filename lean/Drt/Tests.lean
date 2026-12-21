@@ -2,25 +2,28 @@ import Drt.Eval
 
 namespace Drt.Tests
 
-private def expect (m : Ast.Module) (line expected : String) : IO Unit := do
-  match Drt.answer m line with
+private def expect (m : List Ast.Module) (line expected : String) : IO Unit := do
+  match Drt.answer (.of m) line with
   | .ok got => unless got == expected do throw (IO.userError s!"Drt.Tests: {line}\n  expected {expected}\n  got      {got}")
   | .error message => throw (IO.userError s!"Drt.Tests: {line}\n  expected {expected}\n  got the harness error {message}")
 
-private def expectPrefix (m : Ast.Module) (line expected : String) : IO Unit := do
-  match Drt.answer m line with
+private def expectPrefix (m : List Ast.Module) (line expected : String) : IO Unit := do
+  match Drt.answer (.of m) line with
   | .ok got =>
     unless got.startsWith expected do
       throw (IO.userError s!"Drt.Tests: {line}\n  expected a reply starting {expected}\n  got {got}")
   | .error message => throw (IO.userError s!"Drt.Tests: {line}\n  expected a reply starting {expected}\n  got the harness error {message}")
 
 /-- A harness error, not a reply: drt-eval stops instead of comparing a value the theorems do not cover. -/
-private def expectRejected (m : Ast.Module) (line expected : String) : IO Unit := do
-  match Drt.answer m line with
+private def expectRejected (m : List Ast.Module) (line expected : String) : IO Unit := do
+  match Drt.answer (.of m) line with
   | .ok got => throw (IO.userError s!"Drt.Tests: {line}\n  expected the harness error {expected}\n  got the reply {got}")
   | .error message =>
     unless message == expected do
       throw (IO.userError s!"Drt.Tests: {line}\n  expected the harness error {expected}\n  got the harness error {message}")
+
+private def check (label : String) (ok : Bool) : IO Unit :=
+  unless ok do throw (IO.userError s!"Drt.Tests: {label}")
 
 private def int (n : Int) : String := s!"\{\"$bigint\":\"{n}\"}"
 
@@ -42,7 +45,7 @@ private def call (function : String) (args : List String) : String :=
 private def ok (approved escalated rejected : Int) : String := s!"\{\"ok\":{totals approved escalated rejected}}"
 
 #eval show IO Unit from do
-  let m ← Ast.Module.load "Golden/Purchase.ast.json"
+  let m := [← Ast.Module.load "Golden/Purchase.ast.json"]
   expect m (call "decideRequest" [limits, totals 20000 0 0, request 1 4000])
     "{\"ok\":{\"approved\":{\"$bigint\":\"24000\"},\"escalated\":{\"$bigint\":\"0\"},\"rejected\":{\"$bigint\":\"0\"}}}"
   expect m (call "decideRequest" [limits, totals 20000 0 0, request 1 5000]) (ok 25000 0 0)
@@ -50,7 +53,7 @@ private def ok (approved escalated rejected : Int) : String := s!"\{\"ok\":{tota
   expect m (call "decideRequest" [limits, totals 20000 0 0, request 1 80000]) (ok 20000 80000 0)
   expect m (call "decideRequest" [limits, totals 20000 0 0, request 1 80001]) (ok 20000 0 80001)
   expect m (call "decideRequest" [limits, totals (-7) 0 0, request 1 (-3)]) (ok (-10) 0 0)
-  -- decideMonth reaches decideRequest only if the table adds functions in source order.
+  -- decideMonth reaches decideRequest through the module's table.
   expect m (call "decideMonth" [limits, totals 20000 0 0, s!"[{request 1 4000}, {request 2 4000}]"])
     (ok 24000 4000 0)
   expect m (call "decideMonth" [limits, totals 5 6 7, "[]"]) (ok 5 6 7)
@@ -59,7 +62,7 @@ private def ok (approved escalated rejected : Int) : String := s!"\{\"ok\":{tota
   expect m (call "decideMonth" [limits, totals 5 6 7, "[]"] ++ "\r\n") (ok 5 6 7)
 
 #eval show IO Unit from do
-  let m ← Ast.Module.load "Golden/Purchase.ast.json"
+  let m := [← Ast.Module.load "Golden/Purchase.ast.json"]
   expect m (call "nope" []) "{\"error\":\"unknown function nope\"}"
   expect m (call "decideRequest" [limits, totals 20000 0 0]) "{\"error\":\"arity\"}"
   expect m (call "decideRequest" [limits, totals 0 0 0, "{\"$bigint\":\"007\"}"])
@@ -73,7 +76,7 @@ private def ok (approved escalated rejected : Int) : String := s!"\{\"ok\":{tota
 
 -- Arrays: every element must match, and an index names the bad one.
 #eval show IO Unit from do
-  let m ← Ast.Module.load "Golden/Purchase.ast.json"
+  let m := [← Ast.Module.load "Golden/Purchase.ast.json"]
   expectRejected m (call "decideRequest" [limits, totals 20000 0 0, s!"\{\"id\":{int 1}}"])
     "decideRequest: parameter request: missing field amount"
   expectRejected m (call "decideMonth" [limits, totals 0 0 0, s!"[{request 1 4000}, true]"])
@@ -99,7 +102,7 @@ private def errOf (error : String) : String := obj [("ok", "false"), ("error", e
 
 -- The golden decision module's real argument shapes pass the check and reach `eval`.
 #eval show IO Unit from do
-  let m ← Ast.Module.load "Golden/Decision.ast.json"
+  let m := [← Ast.Module.load "Golden/Decision.ast.json"]
   expect m (call "cents" [int 5]) (s!"\{\"ok\":{int 5}}")
   expect m (call "cents" [int 0]) "{\"ok\":null}"
   expectPrefix m (call "validate" [raw 1 4000 false]) "{\"ok\":{"
@@ -119,7 +122,7 @@ private def errOf (error : String) : String := obj [("ok", "false"), ("error", e
 
 -- One rejection per rule, each naming the function, the parameter, and what was wrong.
 #eval show IO Unit from do
-  let m ← Ast.Module.load "Golden/Decision.ast.json"
+  let m := [← Ast.Module.load "Golden/Decision.ast.json"]
   -- int and bool
   expectRejected m (call "averageAmount" ["true", int 1])
     "averageAmount: parameter total: expected an int, got the boolean true"
@@ -206,7 +209,7 @@ private def handmade : Ast.Module :=
       fn "entry" [⟨"e", .entry .int⟩]] }
 
 #eval show IO Unit from do
-  let m := handmade
+  let m := [handmade]
   expect m (call "divisionByZero" [obj [("kind", str "divisionByZero")]]) (s!"\{\"ok\":{int 0}}")
   expect m (call "division" [errOf (obj [("kind", str "divisionByZero")])]) (s!"\{\"ok\":{int 0}}")
   expect m (call "division" [okOf (int 0)]) (s!"\{\"ok\":{int 0}}")
@@ -235,7 +238,7 @@ private def mapOf (entries : List (Int × String)) : String :=
 
 -- An ordered map is an array of {key, value} entries with strictly increasing int keys.
 #eval show IO Unit from do
-  let m := handmade
+  let m := [handmade]
   let zero := s!"\{\"ok\":{int 0}}"
   expect m (call "map" ["[]"]) zero
   expect m (call "map" [mapOf [(1, int 10)]]) zero
@@ -270,7 +273,7 @@ private def ledgerRequest (id requester amount : Int) (refund : Bool) : String :
 
 -- Every ledger function's parameters: arrays of requests and int counts pass the check and reach `eval`.
 #eval show IO Unit from do
-  let m ← Ast.Module.load "Golden/Ledger.ast.json"
+  let m := [← Ast.Module.load "Golden/Ledger.ast.json"]
   let requests := s!"[{ledgerRequest 1 7 300 false}, {ledgerRequest 2 8 50 true}, {ledgerRequest 3 7 (-20) false}]"
   let okInt := fun (n : Int) => s!"\{\"ok\":{int n}}"
   expect m (call "purchaseTotal" [requests]) (okInt 280)
@@ -289,14 +292,196 @@ private def ledgerRequest (id requester amount : Int) (refund : Bool) : String :
   expectRejected m (call "purchaseTotal" [s!"[{ledgerRequest 1 7 300 false}, {request 2 50}]"])
     "purchaseTotal: parameter requests: element 1: missing field requester"
 
+private def down : Ast.Function :=
+  { name := "down", params := [⟨"n", .int⟩], result := .int
+    body := .ite (.bin .gt (.var "n") (.int 0)) (.call "down" [.bin .sub (.var "n") (.int 1)]) (.int 0) }
+
+/-- Two functions of one name, a recursive one, and one that never returns. -/
+private def calling : Ast.Module :=
+  { version := 4
+    source := "calling"
+    types := []
+    functions := [{ fn "twice" [⟨"x", .int⟩] with body := .int 1 }, { fn "twice" [⟨"x", .bool⟩] with body := .int 2 },
+      down, { fn "forever" [⟨"x", .int⟩] with body := .call "forever" [.var "x"] }] }
+
+-- The table answers a name with its first function, and the argument check reads the same one.
+#eval show IO Unit from do
+  let m := [calling]
+  expect m (call "twice" [int 5]) (s!"\{\"ok\":{int 1}}")
+  expectRejected m (call "twice" ["true"]) "twice: parameter x: expected an int, got the boolean true"
+
+-- A call may reach any function of the table, itself included, until `callDepth` frames are in use: `down n`
+-- takes `n + 1`.
+#eval show IO Unit from do
+  let m := [calling]
+  check "call depth" (Drt.callDepth == 10000)
+  expect m (call "down" [int 0]) (s!"\{\"ok\":{int 0}}")
+  expect m (call "down" [int (Drt.callDepth - 1)]) (s!"\{\"ok\":{int 0}}")
+  expect m (call "down" [int Drt.callDepth]) "{\"error\":\"stack exhausted\"}"
+  expect m (call "forever" [int 1]) "{\"error\":\"stack exhausted\"}"
+
+-- A function value that captured values has no JSON form, and the argument check names a function value.
+#eval show IO Unit from do
+  let closure : Semantics.Value := .closure "f" [.int 1]
+  check "closure renders" (match Codec.toJson closure with
+    | .error e => e == "the function value f captured values, so it has no JSON form"
+    | .ok _ => false)
+  let scope : Drt.Scope := { types := [], calls := Drt.calls [calling], functions := Drt.table [calling] }
+  check "closure as an int" (match Drt.conforms scope .int closure with
+    | .error e => e == "expected an int, got the function value f"
+    | .ok _ => false)
+  check "captured closure as a function" (match Drt.conforms scope (.function [.int] .int) closure with
+    | .error e => e == "the function value f captured values"
+    | .ok _ => false)
+
+-- A generic record or union argument is checked with its type arguments in place of its type parameters.
+#eval show IO Unit from do
+  let pair : Ast.TypeDecl := .generic ["T"] (.record "Pair" [⟨"a", .typeVar "T"⟩, ⟨"b", .typeVar "T"⟩])
+  let opt : Ast.TypeDecl := .generic ["T"] (.union "Opt" "kind"
+    [[⟨"kind", .literal (.str "some")⟩, ⟨"value", .typeVar "T"⟩], [⟨"kind", .literal (.str "none")⟩]])
+  let scope : Drt.Scope := { types := [pair, opt], calls := Semantics.noCalls, functions := [] }
+  let pairInt : Ast.Ty := .app (.record "Pair") [.int]
+  check "generic record accepted" (Drt.conforms scope pairInt (.record [("a", .int 1), ("b", .int 2)]) matches .ok _)
+  check "generic record field checked at its argument" (match Drt.conforms scope pairInt (.record [("a", .int 1), ("b", .bool true)]) with
+    | .error e => e == "field b: expected an int, got the boolean true"
+    | .ok _ => false)
+  check "generic record wrong arity" (match Drt.conforms scope (.app (.record "Pair") [.int, .int]) (.record [("a", .int 1), ("b", .int 2)]) with
+    | .error e => e == "Pair takes 1 type arguments, not 2"
+    | .ok _ => false)
+  let optBool : Ast.Ty := .app (.union "Opt") [.bool]
+  check "generic union accepted" (Drt.conforms scope optBool (.record [("kind", .str "some"), ("value", .bool false)]) matches .ok _)
+  check "generic union field checked at its argument" (match Drt.conforms scope optBool (.record [("kind", .str "some"), ("value", .int 3)]) with
+    | .error e => e == "field value: expected a boolean, got the int 3"
+    | .ok _ => false)
+
+private def int1 : Ast.Ty := .function [.int] .int
+
+private def double : Ast.Function :=
+  { name := "double", params := [⟨"x", .int⟩], result := .int, body := .bin .mul (.var "x") (.int 2) }
+
+/-- A lambda lifted out of `adder`: its capture `n` first, then its own parameter. -/
+private def addN : Ast.Function :=
+  { name := "addN", params := [⟨"n", .int⟩, ⟨"x", .int⟩], result := .int, body := .bin .add (.var "n") (.var "x")
+    lifted := some { parent := "adder", captures := ["n"] } }
+
+/-- Functions that take and return function values. -/
+private def higher : Ast.Module :=
+  { version := 5
+    source := "higher"
+    types := []
+    functions := [double, addN, down,
+      { fn "adder" [⟨"n", .int⟩] with result := int1, body := .closure "addN" ["n"] },
+      { fn "doubler" [] with result := int1, body := .closure "double" [] },
+      { fn "countdown" [] with result := int1, body := .closure "down" [] },
+      { fn "applyTwice" [⟨"f", int1⟩, ⟨"x", .int⟩] with body := .apply (.var "f") [.apply (.var "f") [.var "x"]] },
+      { fn "identity" [⟨"x", .typeVar "T"⟩] with typeParams := ["T"], body := .int 0 },
+      { fn "pairs" [⟨"x", .app (.record "Pair") [.int]⟩] with body := .int 0 }] }
+
+private def thenCall (function : String) (args : List String) (lists : List (List String)) : String :=
+  let arrays := lists.map fun l => "[" ++ ", ".intercalate l ++ "]"
+  s!"\{\"function\": \"{function}\", \"args\": [{", ".intercalate args}], \"then\": [{", ".intercalate arrays}]}"
+
+private def fnRef (name : String) : String := s!"\{\"$fn\":\"{name}\"}"
+
+-- `then` applies the returned function value to each argument list, in order, and replies with their results.
+#eval show IO Unit from do
+  let m := [higher]
+  expect m (thenCall "adder" [int 5] [[int 1], [int (-7)], [int 0]]) s!"\{\"ok\":[{int 6},{int (-2)},{int 5}]}"
+  expect m (thenCall "doubler" [] [[int 21]]) s!"\{\"ok\":[{int 42}]}"
+  expect m (thenCall "adder" [int 5] []) "{\"ok\":[]}"
+  -- Without `then`, a closure that captured nothing crosses by name and one that captured values cannot cross.
+  expect m (call "doubler" []) s!"\{\"ok\":{fnRef "double"}}"
+  expect m (call "adder" [int 5]) "{\"error\":\"the function value addN captured values, so it has no JSON form\"}"
+  -- The first failing application is the reply, as the first throw is in Node.
+  expect m (thenCall "adder" [int 5] [[int 1], [int 1, int 2], ["true"]]) "{\"error\":\"arity\"}"
+  expect m (thenCall "adder" [int 5] [["true"], [int 1, int 2]]) "{\"error\":\"type error in binop\"}"
+  expect m (thenCall "double" [int 5] [[int 1]]) "{\"error\":\"type error in apply\"}"
+  expect m (thenCall "double" [int 5] []) "{\"error\":\"type error in apply\"}"
+  expect m (thenCall "nope" [] [[int 1]]) "{\"error\":\"unknown function nope\"}"
+  expect m (thenCall "adder" [int 5] [["{\"$bigint\":\"007\"}"]]) "{\"error\":\"non-canonical integer \\\"007\\\"\"}"
+  -- Each application starts with the full call depth.
+  expect m (thenCall "countdown" [] [[int (Drt.callDepth - 1)], [int (Drt.callDepth - 1)]]) s!"\{\"ok\":[{int 0},{int 0}]}"
+  expect m (thenCall "countdown" [] [[int Drt.callDepth]]) "{\"error\":\"stack exhausted\"}"
+  expectPrefix m "{\"function\": \"adder\", \"args\": [], \"then\": null}" "{\"error\":\"bad request:"
+  expectPrefix m "{\"function\": \"adder\", \"args\": [], \"then\": {}}" "{\"error\":\"bad request:"
+  expectPrefix m "{\"function\": \"adder\", \"args\": [], \"then\": [1]}" "{\"error\":\"bad request:"
+  expectPrefix m "{\"function\": \"adder\", \"args\": [], \"then\": [[]], \"extra\": 1}" "{\"error\":\"bad request:"
+
+-- A function-typed parameter takes a function value naming a table function of its arity; a type parameter, anything.
+#eval show IO Unit from do
+  let m := [higher]
+  expect m (call "applyTwice" [fnRef "double", int 3]) s!"\{\"ok\":{int 12}}"
+  expectRejected m (call "applyTwice" [fnRef "nope", int 3])
+    "applyTwice: parameter f: the function value nope names no function of the table"
+  expectRejected m (call "applyTwice" [fnRef "addN", int 3])
+    "applyTwice: parameter f: the function value addN takes 2 parameters, not 1"
+  expectRejected m (call "applyTwice" [fnRef "doubler", int 3])
+    "applyTwice: parameter f: the function value doubler takes 0 parameters, not 1"
+  expectRejected m (call "applyTwice" [int 1, int 3]) "applyTwice: parameter f: expected a function value, got the int 1"
+  expectRejected m (call "applyTwice" ["null", int 3]) "applyTwice: parameter f: expected a function value, got null"
+  expectRejected m (call "applyTwice" [obj [("fn", str "double")], int 3])
+    "applyTwice: parameter f: expected a function value, got a record with keys [fn]"
+  expectRejected m (call "applyTwice" [int 3, fnRef "double"])
+    "applyTwice: parameter f: expected a function value, got the int 3"
+  for x in [int 1, "true", "null", str "s", "[]", obj [], fnRef "double", fnRef "nope"] do
+    expect m (call "identity" [x]) s!"\{\"ok\":{int 0}}"
+  expectRejected m (call "pairs" [obj []]) "pairs: parameter x: Pair is not a generic record declared before its use"
+
+private def amount (fieldName : String) : Ast.TypeDecl := .record "Amount" [⟨fieldName, .int⟩]
+
+private def lib : Ast.Module :=
+  { version := 5, source := "lib.ts", types := [amount "cents"], functions := [double] }
+
+/-- Imports `lib`, whose types it reads and whose `double` it calls. -/
+private def app : Ast.Module :=
+  { version := 5
+    source := "app.ts"
+    types := []
+    imports := [
+      { source := "lib.ts"
+        module := "./lib"
+        types := lib.types
+        functions := [{ name := "double", params := [⟨"x", .int⟩], result := .int }] }]
+    functions := [
+      { fn "total" [⟨"a", .record "Amount"⟩] with body := .call "double" [.field (.var "a") "cents"] },
+      { fn "twiceBy" [⟨"f", int1⟩] with result := int1, body := .closure "double" [] }] }
+
+/-- An unrelated module with its own `Amount`, and a `double` that `lib` listed first shadows. -/
+private def other : Ast.Module :=
+  { version := 5
+    source := "other.ts"
+    types := [amount "dollars"]
+    functions := [{ fn "dollars" [⟨"a", .record "Amount"⟩] with body := .field (.var "a") "dollars" },
+      { fn "double" [⟨"x", .bool⟩] with body := .int 0 }] }
+
+-- The table is every module's functions in the order the files are given; each argument is checked in the types
+-- of the module that declares its function.
+#eval show IO Unit from do
+  check "table order" ((Drt.table [lib, app, other]).map (·.name) == ["double", "total", "twiceBy", "dollars", "double"])
+  let m := [lib, app]
+  expect m (call "total" [obj [("cents", int 4)]]) s!"\{\"ok\":{int 8}}"
+  expect m (call "double" [int 4]) s!"\{\"ok\":{int 8}}"
+  expectRejected m (call "total" [obj [("dollars", int 4)]]) "total: parameter a: missing field cents"
+  expect m (thenCall "twiceBy" [fnRef "double"] [[int 5]]) s!"\{\"ok\":[{int 10}]}"
+  -- Without its import's file the module still reads the imported types, but its call has no function to reach.
+  expect [app] (call "total" [obj [("cents", int 4)]]) "{\"error\":\"unknown function double\"}"
+  expectRejected [app] (call "twiceBy" [fnRef "double"])
+    "twiceBy: parameter f: the function value double names no function of the table"
+  let m := [lib, app, other]
+  expect m (call "dollars" [obj [("dollars", int 3)]]) s!"\{\"ok\":{int 3}}"
+  expectRejected m (call "dollars" [obj [("cents", int 3)]]) "dollars: parameter a: missing field dollars"
+  expect m (call "double" [int 4]) s!"\{\"ok\":{int 8}}"
+  expectRejected m (call "double" ["true"]) "double: parameter x: expected an int, got the boolean true"
+  expect [other, lib] (call "double" ["true"]) s!"\{\"ok\":{int 0}}"
+
 /-- Runs `serve` on `input` and returns what it wrote to stdout and stderr, in order, and its exit code. -/
-private def serveOn (m : Ast.Module) (input : String) : IO (String × UInt32) := do
+private def serveOn (m : List Ast.Module) (input : String) : IO (String × UInt32) := do
   let stdin := IO.FS.Stream.ofBuffer (← IO.mkRef { data := input.toUTF8 })
   IO.FS.withIsolatedStreams (do Drt.serve m stdin (← IO.getStdout))
 
 -- A mismatch stops the process with exit 3 before any later line is answered, so Node fails the run.
 #eval show IO Unit from do
-  let m ← Ast.Module.load "Golden/Decision.ast.json"
+  let m := [← Ast.Module.load "Golden/Decision.ast.json"]
   let good := call "cents" [int 5]
   let reply := s!"\{\"ok\":{int 5}}"
   let (out, code) ← serveOn m s!"{good}\n{call "cents" ["true"]}\n{good}\n"

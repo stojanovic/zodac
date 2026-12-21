@@ -1,0 +1,546 @@
+{
+  "version": 5,
+  "source": "examples/golden/src/credit-wallet/rules.lean.ts",
+  "imports": [
+    {
+      "source": "examples/golden/src/credit-wallet/money.lean.ts",
+      "module": "Golden.CreditWallet.Money",
+      "types": [],
+      "functions": [
+        {
+          "name": "maxAmount",
+          "params": [],
+          "result": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "isAmount",
+          "params": [
+            {
+              "name": "x",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ],
+          "result": {
+            "kind": "bool"
+          }
+        },
+        {
+          "name": "sumBy",
+          "typeParams": [
+            "T"
+          ],
+          "params": [
+            {
+              "name": "xs",
+              "type": {
+                "kind": "array",
+                "element": {
+                  "kind": "typeVar",
+                  "name": "T"
+                }
+              }
+            },
+            {
+              "name": "f",
+              "type": {
+                "kind": "function",
+                "params": [
+                  {
+                    "kind": "typeVar",
+                    "name": "T"
+                  }
+                ],
+                "result": {
+                  "kind": "int"
+                }
+              }
+            }
+          ],
+          "result": {
+            "kind": "int"
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "record",
+      "name": "PlanRules",
+      "fields": [
+        {
+          "name": "cycleGrant",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "carryOverCap",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "carryOverLastDay",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "overdraftAllowed",
+          "type": {
+            "kind": "bool"
+          }
+        },
+        {
+          "name": "overdraftLimit",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "GrantRule",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "flat"
+              }
+            },
+            {
+              "name": "amount",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "plus"
+              }
+            },
+            {
+              "name": "bonus",
+              "type": {
+                "kind": "int"
+              }
+            },
+            {
+              "name": "inner",
+              "type": {
+                "kind": "union",
+                "name": "GrantRule"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "capped"
+              }
+            },
+            {
+              "name": "cap",
+              "type": {
+                "kind": "int"
+              }
+            },
+            {
+              "name": "inner",
+              "type": {
+                "kind": "union",
+                "name": "GrantRule"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "ruleGrant",
+      "params": [
+        {
+          "name": "rule",
+          "type": {
+            "kind": "union",
+            "name": "GrantRule"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "union",
+        "param": "rule"
+      },
+      "body": {
+        "kind": "match",
+        "on": "rule",
+        "union": "GrantRule",
+        "arms": [
+          {
+            "tag": "flat",
+            "body": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "rule"
+              },
+              "name": "amount"
+            }
+          },
+          {
+            "tag": "plus",
+            "body": {
+              "kind": "bin",
+              "op": "add",
+              "left": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "rule"
+                },
+                "name": "bonus"
+              },
+              "right": {
+                "kind": "call",
+                "fn": "ruleGrant",
+                "args": [
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "rule"
+                    },
+                    "name": "inner"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "tag": "capped",
+            "body": {
+              "kind": "bin",
+              "op": "min",
+              "left": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "rule"
+                },
+                "name": "cap"
+              },
+              "right": {
+                "kind": "call",
+                "fn": "ruleGrant",
+                "args": [
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "rule"
+                    },
+                    "name": "inner"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "default": null
+      }
+    },
+    {
+      "name": "isValidRule",
+      "params": [
+        {
+          "name": "rule",
+          "type": {
+            "kind": "union",
+            "name": "GrantRule"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "recursion": {
+        "kind": "union",
+        "param": "rule"
+      },
+      "body": {
+        "kind": "match",
+        "on": "rule",
+        "union": "GrantRule",
+        "arms": [
+          {
+            "tag": "flat",
+            "body": {
+              "kind": "call",
+              "fn": "isAmount",
+              "args": [
+                {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "rule"
+                  },
+                  "name": "amount"
+                }
+              ]
+            }
+          },
+          {
+            "tag": "plus",
+            "body": {
+              "kind": "and",
+              "left": {
+                "kind": "call",
+                "fn": "isAmount",
+                "args": [
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "rule"
+                    },
+                    "name": "bonus"
+                  }
+                ]
+              },
+              "right": {
+                "kind": "call",
+                "fn": "isValidRule",
+                "args": [
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "rule"
+                    },
+                    "name": "inner"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "tag": "capped",
+            "body": {
+              "kind": "and",
+              "left": {
+                "kind": "call",
+                "fn": "isAmount",
+                "args": [
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "rule"
+                    },
+                    "name": "cap"
+                  }
+                ]
+              },
+              "right": {
+                "kind": "call",
+                "fn": "isValidRule",
+                "args": [
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "rule"
+                    },
+                    "name": "inner"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "default": null
+      }
+    },
+    {
+      "name": "withGrantRule",
+      "params": [
+        {
+          "name": "rules",
+          "type": {
+            "kind": "record",
+            "name": "PlanRules"
+          }
+        },
+        {
+          "name": "rule",
+          "type": {
+            "kind": "union",
+            "name": "GrantRule"
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "PlanRules"
+      },
+      "body": {
+        "kind": "update",
+        "record": {
+          "kind": "var",
+          "name": "rules"
+        },
+        "type": "PlanRules",
+        "fields": [
+          {
+            "name": "cycleGrant",
+            "value": {
+              "kind": "call",
+              "fn": "ruleGrant",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "rule"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "spendFloor",
+      "params": [
+        {
+          "name": "r",
+          "type": {
+            "kind": "record",
+            "name": "PlanRules"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "r"
+          },
+          "name": "overdraftAllowed"
+        },
+        "then": {
+          "kind": "bin",
+          "op": "sub",
+          "left": {
+            "kind": "int",
+            "value": "0"
+          },
+          "right": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "r"
+            },
+            "name": "overdraftLimit"
+          }
+        },
+        "else": {
+          "kind": "int",
+          "value": "0"
+        }
+      }
+    },
+    {
+      "name": "isValidLastDay",
+      "params": [
+        {
+          "name": "cycleLength",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "lastDay",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "lastDay"
+        },
+        "then": {
+          "kind": "bool",
+          "value": true
+        },
+        "else": {
+          "kind": "and",
+          "left": {
+            "kind": "cmp",
+            "op": "le",
+            "left": {
+              "kind": "int",
+              "value": "0"
+            },
+            "right": {
+              "kind": "var",
+              "name": "lastDay"
+            }
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "lt",
+            "left": {
+              "kind": "var",
+              "name": "lastDay"
+            },
+            "right": {
+              "kind": "var",
+              "name": "cycleLength"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

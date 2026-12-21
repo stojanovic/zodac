@@ -19,6 +19,9 @@ import {
   size,
   slice,
   sortBy,
+  max,
+  min,
+  uncons,
 } from '../src/index.ts'
 
 test('ok and err build the two Result variants', () => {
@@ -125,6 +128,29 @@ test('equals compares records by field name and arrays element by element', () =
   expect(equals({ a: 1n, b: 2n }, { b: 2n, a: 1n })).toBe(true)
   expect(equals([1n, 2n], [1n])).toBe(false)
   expect(equals([[{ a: 1n }], [{ b: 2n }]], [[{ a: 1n }], [{ b: 2n }]])).toBe(true)
+})
+
+test('uncons is null for an empty array and splits head from tail otherwise', () => {
+  expect(uncons([])).toBeNull()
+  expect(uncons([1n, 2n])).toEqual({ head: 1n, tail: [2n] })
+})
+
+test('uncons returns a new tail array', () => {
+  const input = [1n, 2n]
+  const u = uncons(input)
+  expect(u?.tail).not.toBe(input)
+  expect(input).toEqual([1n, 2n])
+})
+
+test('min and max handle equal, smaller, larger and negative values', () => {
+  expect(min(2n, 2n)).toBe(2n)
+  expect(max(2n, 2n)).toBe(2n)
+  expect(min(1n, 3n)).toBe(1n)
+  expect(min(3n, 1n)).toBe(1n)
+  expect(max(1n, 3n)).toBe(3n)
+  expect(max(3n, 1n)).toBe(3n)
+  expect(min(-5n, 2n)).toBe(-5n)
+  expect(max(-5n, -2n)).toBe(-2n)
 })
 
 test('every export is a plain identifier the subset could import', () => {

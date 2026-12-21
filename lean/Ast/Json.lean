@@ -1,7 +1,7 @@
 import Lean
 import Semantics.Core
 
-/-! Reads the frontend's AST JSON, version 4, as `docs/ast-schema.md` specifies. -/
+/-! Reads the frontend's AST JSON, version 5, as `docs/ast-schema.md` specifies. -/
 
 namespace Ast
 
@@ -26,11 +26,18 @@ inductive Ty where
   | literal (value : Tag)
   | orderedMap (value : Ty)
   | entry (value : Ty)
+  /-- A type parameter of the enclosing function or type declaration. -/
+  | typeVar (name : String)
+  | function (params : List Ty) (result : Ty)
+  /-- What the standard library's `uncons` returns for a non-empty array: `{ head, tail }`. -/
+  | uncons (element : Ty)
+  /-- A generic record or union `head` applied to `args`, which are never empty: `Pair<bigint, Spend>`. -/
+  | app (head : Ty) (args : List Ty)
   deriving Repr, BEq
 
 /-- `Semantics.Expr` plus what the translator needs and erasing drops: a `let`'s value type, a record's
-type name, brand casts, the source forms of `match`, `T | null`, `Result`, `divide`, `size` and `entries`,
-the type `equals` compares at, and the value type of `emptyMap`. -/
+type name, brand casts, the source forms of `match`, `T | null`, `Result`, `divide`, `size`, `entries`,
+array literals and record updates, the type `equals` compares at, and the value type of `emptyMap`. -/
 inductive Expr where
   | int (n : Int)
   | var (x : String)
@@ -72,11 +79,32 @@ inductive Expr where
   | mapRemove (m k : Expr)
   | size (m : Expr)
   | entries (m : Expr)
+  | closure (f : String) (captures : List String)
+  | apply (fn : Expr) (args : List Expr)
+  | array (items : List Expr)
+  /-- `{ ...record, f: v }`. `declared` is not a key of the JSON: the reader copies the record type's field
+  names, in declared order, from its declaration. -/
+  | update (record type : String) (declared : List String) (fields : List (String × Expr))
+  | uncons (xs : Expr)
+  | every (xs : Expr) (item : String) (body : Expr)
+  /-- `array.some(…)`, named as `Semantics.Expr.any` is: `some` would shadow `Option.some` in this namespace. -/
+  | any (xs : Expr) (item : String) (body : Expr)
   deriving Repr, Inhabited
 
 private def tagValue : Tag → Semantics.Expr
   | .str s => .str s
   | .bool b => .bool b
+
+/-- An array literal as one-item arrays joined by `concat`: the form the array-spread lemmas rewrite. -/
+private def arrayLiteral : List Semantics.Expr → Semantics.Expr
+  | [] => .array []
+  | [a] => .array [a]
+  | a :: rest => .concat (.array [a]) (arrayLiteral rest)
+
+/-- Every declared field of an `update`, in declared order: its override, or the field read from `record`. -/
+private def updateFields (record : String) (overrides : List (String × Semantics.Expr)) (declared : List String) :
+    List (String × Semantics.Expr) :=
+  declared.map fun f => (f, (overrides.lookup f).getD (.field (.var record) f))
 
 mutual
 def Expr.erase : Expr → Semantics.Expr
@@ -121,6 +149,13 @@ def Expr.erase : Expr → Semantics.Expr
   -- An ordered map is its array of entries at run time.
   | .size m => .length m.erase
   | .entries m => m.erase
+  | .closure f captures => .closure f captures
+  | .apply fn args => .apply fn.erase (Expr.eraseArgs args)
+  | .array items => arrayLiteral (Expr.eraseArgs items)
+  | .update r _ declared fields => .record (updateFields r (Expr.eraseFields fields) declared)
+  | .uncons xs => .uncons xs.erase
+  | .every xs item body => .every xs.erase item body.erase
+  | .any xs item body => .any xs.erase item body.erase
 def Expr.eraseFields : List (String × Expr) → List (String × Semantics.Expr)
   | [] => []
   | (n, e) :: rest => (n, e.erase) :: Expr.eraseFields rest
@@ -161,14 +196,44 @@ inductive TypeDecl where
   | union (name : String) (tag : String) (variants : List (List Field))
   /-- `check` is the checked brand's parameter and predicate; `none` for an unchecked brand. -/
   | brand (name : String) (base : Ty) (check : Option (String × Expr))
+  /-- A generic record or union: `decl` with its type parameters, which are never empty. -/
+  | generic (typeParams : List String) (decl : TypeDecl)
   deriving Repr
 
 def TypeDecl.name : TypeDecl → String
   | .record name _ | .union name .. | .brand name .. => name
+  | .generic _ d => d.name
+
+/-- The declaration without its type parameters. -/
+def TypeDecl.body : TypeDecl → TypeDecl
+  | .generic _ d => d.body
+  | d => d
+
+def TypeDecl.typeParams : TypeDecl → List String
+  | .generic ps _ => ps
+  | _ => []
 
 structure Param where
   name : String
   type : Ty
+  deriving Repr
+
+inductive RecursionKind where
+  | union
+  | uncons
+  | countdown
+  deriving Repr, BEq
+
+/-- The parameter every self call decreases, and how. -/
+structure Recursion where
+  kind : RecursionKind
+  param : String
+  deriving Repr
+
+/-- A lambda lifted out of `parent`: its first parameters are `captures`. -/
+structure Lifted where
+  parent : String
+  captures : List String
   deriving Repr
 
 structure Function where
@@ -176,6 +241,25 @@ structure Function where
   params : List Param
   result : Ty
   body : Expr
+  typeParams : List String := []
+  recursion : Option Recursion := none
+  lifted : Option Lifted := none
+  deriving Repr
+
+/-- An imported function: its type, without a body. -/
+structure Signature where
+  name : String
+  params : List Param
+  result : Ty
+  typeParams : List String := []
+  deriving Repr
+
+/-- Every declaration of a module this one imports, directly or transitively. -/
+structure Import where
+  source : String
+  module : String
+  types : List TypeDecl
+  functions : List Signature
   deriving Repr
 
 structure Module where
@@ -183,6 +267,8 @@ structure Module where
   source : String
   types : List TypeDecl
   functions : List Function
+  /-- In dependency order: a module after every module it imports. -/
+  imports : List Import := []
   deriving Repr
 
 private def str (j : Json) (key : String) : Except String String := do
@@ -190,6 +276,21 @@ private def str (j : Json) (key : String) : Except String String := do
 
 private def list (j : Json) (key : String) : Except String (List Json) := do
   return (← (← j.getObjVal? key).getArr?).toList
+
+/-- A list key new in version 5, which writers omit when empty: a missing key reads as `[]`. -/
+private def optList (j : Json) (key : String) : Except String (List Json) :=
+  match j.getObjVal? key with
+  | .ok v => do return (← v.getArr?).toList
+  | .error _ => pure []
+
+private def optNames (j : Json) (key : String) : Except String (List String) := do
+  (← optList j key).mapM (·.getStr?)
+
+/-- A key new in version 5 whose empty value is `null`: missing or `null` reads as `none`. -/
+private def optObj (j : Json) (key : String) : Option Json :=
+  match j.getObjVal? key with
+  | .ok .null | .error _ => none
+  | .ok v => some v
 
 /-- A decimal integer in canonical form: no leading zeros, no `-0`. The value codec reads `$bigint` with it too. -/
 def parseInt (s : String) : Except String Int :=
@@ -212,6 +313,8 @@ private def binOp (kind op : String) : Except String Semantics.BinOp :=
   | "bin", "mul" => pure .mul
   | "bin", "div" | "divide", "div" => pure .div
   | "bin", "mod" | "divide", "mod" => pure .mod
+  | "bin", "min" => pure .min
+  | "bin", "max" => pure .max
   | "cmp", "lt" => pure .lt
   | "cmp", "le" => pure .le
   | "cmp", "gt" => pure .gt
@@ -231,11 +334,15 @@ private def mapValue (kind : String) : Ty → Except String Ty
   | value => pure value
 
 partial def Ty.fromJson? (j : Json) : Except String Ty := do
+  let named (head : Ty) : Except String Ty := do
+    match ← (← optList j "args").mapM Ty.fromJson? with
+    | [] => pure head
+    | args => pure (.app head args)
   match ← str j "kind" with
   | "int" => pure .int
   | "bool" => pure .bool
-  | "record" => return .record (← str j "name")
-  | "union" => return .union (← str j "name")
+  | "record" => named (.record (← str j "name"))
+  | "union" => named (.union (← str j "name"))
   | "brand" => return .brand (← str j "name")
   | "array" => return .array (← Ty.fromJson? (← j.getObjVal? "element"))
   | "nullable" =>
@@ -251,15 +358,39 @@ partial def Ty.fromJson? (j : Json) : Except String Ty := do
   | "literal" => return .literal (← tagFromJson? (← j.getObjVal? "value"))
   | kind@"orderedMap" => return .orderedMap (← mapValue kind (← Ty.fromJson? (← j.getObjVal? "value")))
   | kind@"entry" => return .entry (← mapValue kind (← Ty.fromJson? (← j.getObjVal? "value")))
+  | "typeVar" => return .typeVar (← str j "name")
+  | "function" => return .function (← (← list j "params").mapM Ty.fromJson?) (← Ty.fromJson? (← j.getObjVal? "result"))
+  | "uncons" => return .uncons (← Ty.fromJson? (← j.getObjVal? "element"))
   | k => throw s!"unknown type kind \"{k}\""
 
-/-- Finds a declaration and the declarations before it. Resolving the names inside it among those only keeps a
-declaration that names itself from looping: the schema declares every type before its use. -/
+/-- Finds a declaration and the declarations its fields may name: those before it, and a union itself, whose
+variants may hold it. Resolving among those only keeps a record that names itself, or a later type, from
+looping: the schema declares every type before its use, except a union in its own variants. -/
 def resolve (name : String) : List TypeDecl → Option (TypeDecl × List TypeDecl)
   | [] => none
   | d :: rest =>
-    if d.name == name then some (d, [])
+    if d.name == name then some (d, if d.body matches .union .. then [d] else [])
     else (resolve name rest).map fun (found, before) => (found, d :: before)
+
+/-- Whether `type` names the record or union `name` anywhere inside it. -/
+partial def Ty.mentions (name : String) : Ty → Bool
+  | .record n | .union n => n == name
+  | .array t | .nullable t | .orderedMap t | .entry t | .uncons t => t.mentions name
+  | .result v e => v.mentions name || e.mentions name
+  | .function ps r => ps.any (·.mentions name) || r.mentions name
+  | .app h args => h.mentions name || args.any (·.mentions name)
+  | .int | .bool | .brand _ | .library _ | .literal _ | .typeVar _ => false
+
+/-- Whether a union's variants name the union `name` itself in a field. -/
+def recursiveUnion (name : String) (variants : List (List Field)) : Bool :=
+  variants.any (·.any (·.type.mentions name))
+
+/-- The suffix of the encoder the translator writes for a recursive union, `<T>.encode__`, which the statement checker
+names instead of synthesizing the union's `Encode` instance. -/
+def encoderSuffix : String := "encode__"
+
+/-- The encoder the translator writes for the recursive union `typeName`. -/
+def encoderName (typeName : Lean.Name) : Lean.Name := Lean.Name.mkStr typeName encoderSuffix
 
 private def tagShapeValue : Tag → Semantics.Value
   | .str s => .str s
@@ -268,35 +399,63 @@ private def tagShapeValue : Tag → Semantics.Value
 private def notDeclared (name what : String) : Except String α :=
   throw s!"equals at \"{name}\": not a {what} declared before it"
 
-/-- The shape `equals` compares values of `type` by, from the declarations `types`. -/
-partial def shapeOf (types : List TypeDecl) (type : Ty) : Except String Semantics.Shape := do
-  let fieldShapes (before : List TypeDecl) (fields : List Field) : Except String (List (String × Semantics.Shape)) :=
-    fields.mapM fun f => do return (f.name, ← shapeOf before f.type)
+/-- The shape `equals` compares values of `type` by, from the declarations `types`. `vars` are the shapes bound
+to the type parameters of the generic declaration whose fields are being read: a type argument is shaped where it
+is written, so it may name a type its generic declaration cannot see. -/
+partial def shapeIn (types : List TypeDecl) (vars : List (String × Semantics.Shape)) (type : Ty) :
+    Except String Semantics.Shape := do
+  let fieldShapes (before : List TypeDecl) (bound : List (String × Semantics.Shape)) (fields : List Field) :
+      Except String (List (String × Semantics.Shape)) :=
+    fields.mapM fun f => do return (f.name, ← shapeIn before bound f.type)
   let entry (value : Ty) : Except String Semantics.Shape := do
-    return .record [("key", .scalar), ("value", ← shapeOf types value)]
+    return .record [("key", .scalar), ("value", ← shapeIn types vars value)]
+  let declared (name what : String) (args : List Ty) :
+      Except String (TypeDecl × List TypeDecl × List (String × Semantics.Shape)) := do
+    let some (d, before) := resolve name types | notDeclared name what
+    unless d.typeParams.length == args.length do
+      throw s!"equals at \"{name}\": {args.length} type arguments for {d.typeParams.length} type parameters"
+    return (d.body, before, d.typeParams.zip (← args.mapM (shapeIn types vars)))
+  let record (name : String) (args : List Ty) : Except String Semantics.Shape := do
+    match ← declared name "record" args with
+    | (.record _ fields, before, bound) => return .record (← fieldShapes before bound fields)
+    | _ => notDeclared name "record"
+  let union (name : String) (args : List Ty) : Except String Semantics.Shape := do
+    match ← declared name "union" args with
+    | (.union _ tag variants, before, bound) => do
+      if recursiveUnion name variants then throw s!"equals at \"{name}\": a recursive union"
+      let shapes ← variants.mapM fun fields => do
+        let some t := variantTag tag fields | throw s!"equals at \"{name}\": a variant has no literal tag field \"{tag}\""
+        return (tagShapeValue t, ← fieldShapes before bound (fields.filter (·.name != tag)))
+      return .union tag shapes
+    | _ => notDeclared name "union"
   match type with
   | .int | .bool | .literal _ | .library "NonZero" => pure .scalar
   | .brand name => match resolve name types with
     | some (.brand .., _) => pure .scalar
     | _ => notDeclared name "brand"
-  | .record name => match resolve name types with
-    | some (.record _ fields, before) => return .record (← fieldShapes before fields)
-    | _ => notDeclared name "record"
-  | .union name => match resolve name types with
-    | some (.union _ tag variants, before) => do
-      let shapes ← variants.mapM fun fields => do
-        let some t := variantTag tag fields | throw s!"equals at \"{name}\": a variant has no literal tag field \"{tag}\""
-        return (tagShapeValue t, ← fieldShapes before (fields.filter (·.name != tag)))
-      return .union tag shapes
-    | _ => notDeclared name "union"
-  | .array t => return .array (← shapeOf types t)
-  | .nullable t => return .nullable (← shapeOf types t)
+  | .record name => record name []
+  | .union name => union name []
+  | .app (.record name) args => record name args
+  | .app (.union name) args => union name args
+  | .app .. => throw "equals at a type application whose head is not a record or a union"
+  | .typeVar name => match vars.lookup name with
+    | some s => pure s
+    | none => throw s!"equals at type parameter \"{name}\", whose shape is not known"
+  | .function .. => throw "equals at a function type"
+  | .uncons t => do
+    let s ← shapeIn types vars t
+    return .record [("head", s), ("tail", .array s)]
+  | .array t => return .array (← shapeIn types vars t)
+  | .nullable t => return .nullable (← shapeIn types vars t)
   | .result v e =>
-    return .union "ok" [(.bool true, [("value", ← shapeOf types v)]), (.bool false, [("error", ← shapeOf types e)])]
+    return .union "ok" [(.bool true, [("value", ← shapeIn types vars v)]), (.bool false, [("error", ← shapeIn types vars e)])]
   | .library "DivisionByZero" => pure (.record [("kind", .scalar)])
   | .library name => throw s!"unknown library type \"{name}\""
   | .orderedMap v => return .array (← entry v)
   | .entry v => entry v
+
+def shapeOf (types : List TypeDecl) (type : Ty) : Except String Semantics.Shape :=
+  shapeIn types [] type
 
 /-- `types` are the declarations read so far: a `match` takes its tag field from its union's. -/
 partial def exprFromJson? (types : List TypeDecl) (j : Json) : Except String Expr := do
@@ -323,7 +482,7 @@ partial def exprFromJson? (types : List TypeDecl) (j : Json) : Except String Exp
   | "match" =>
     let x ← str j "on"
     let union ← str j "union"
-    let some (.union _ tagField _) := types.find? (·.name == union)
+    let some (.union _ tagField _) := (types.find? (·.name == union)).map TypeDecl.body
       | throw s!"match on \"{x}\": \"{union}\" is not a union declared before it"
     let arms ← (← list j "arms").mapM fun a => do
       return (← tagFromJson? (← a.getObjVal? "tag"), ← exprFromJson? types (← a.getObjVal? "body"))
@@ -356,6 +515,24 @@ partial def exprFromJson? (types : List TypeDecl) (j : Json) : Except String Exp
   | "remove" => return .mapRemove (← sub "map") (← sub "key")
   | "size" => return .size (← sub "map")
   | "entries" => return .entries (← sub "map")
+  | "closure" => return .closure (← str j "fn") (← (← list j "captures").mapM (·.getStr?))
+  | "apply" => return .apply (← sub "fn") (← (← list j "args").mapM (exprFromJson? types))
+  | "array" => return .array (← (← list j "items").mapM (exprFromJson? types))
+  | "update" =>
+    let .var record ← sub "record" | throw "update: its record is not a variable"
+    let type ← str j "type"
+    let some (.record _ declared) := (types.find? (·.name == type)).map TypeDecl.body
+      | throw s!"update of \"{type}\": not a record declared before it"
+    let fields ← (← list j "fields").mapM fun f => do return (← str f "name", ← exprFromJson? types (← f.getObjVal? "value"))
+    let declaredNames := declared.map (·.name)
+    let overridden := fields.map (·.1)
+    -- Erasing fills every declared field, so an unknown, repeated or reordered field would be dropped or moved.
+    unless declaredNames.filter (overridden.contains ·) == overridden do
+      throw s!"update of \"{type}\": fields {overridden} are not distinct fields of it in declared order"
+    return .update record type declaredNames fields
+  | "uncons" => return .uncons (← sub "array")
+  | "every" => return .every (← sub "array") (← str j "item") (← sub "body")
+  | "some" => return .any (← sub "array") (← str j "item") (← sub "body")
   | k => throw s!"unknown expression kind \"{k}\""
 
 private def typed (j : Json) : Except String (String × Ty) := do
@@ -367,35 +544,95 @@ private def fieldsFromJson? (j : Json) : Except String (List Field) := do
     return ({ name, type } : Field)
 
 private def typeDeclFromJson? (earlier : List TypeDecl) (j : Json) : Except String TypeDecl := do
+  let typeParams ← optNames j "typeParams"
+  let generic (decl : TypeDecl) : TypeDecl := if typeParams.isEmpty then decl else .generic typeParams decl
   match ← str j "kind" with
-  | "record" => return .record (← str j "name") (← fieldsFromJson? j)
-  | "union" => return .union (← str j "name") (← str j "tag") (← (← list j "variants").mapM fieldsFromJson?)
+  | "record" => return generic (.record (← str j "name") (← fieldsFromJson? j))
+  | "union" => return generic (.union (← str j "name") (← str j "tag") (← (← list j "variants").mapM fieldsFromJson?))
   | "brand" =>
+    let name ← str j "name"
+    unless typeParams.isEmpty do throw s!"brand \"{name}\" has type parameters"
     let check ← match ← j.getObjVal? "check" with
       | .null => pure none
       | c => do pure (some (← str c "param", ← exprFromJson? earlier (← c.getObjVal? "predicate")))
-    return .brand (← str j "name") (← Ty.fromJson? (← j.getObjVal? "base")) check
+    return .brand name (← Ty.fromJson? (← j.getObjVal? "base")) check
   | k => throw s!"unknown type declaration kind \"{k}\""
 
-private def functionFromJson? (types : List TypeDecl) (j : Json) : Except String Function := do
-  let params ← (← list j "params").mapM fun p => do
+/-- Each declaration reads the names in `earlier` and the declarations before it in `js`. -/
+private def declsFromJson? (earlier : List TypeDecl) (js : List Json) : Except String (List TypeDecl) :=
+  js.foldlM (fun done t => do return done ++ [← typeDeclFromJson? (earlier ++ done) t]) []
+
+private def paramsFromJson? (j : Json) : Except String (List Param) := do
+  (← list j "params").mapM fun p => do
     let (name, type) ← typed p
     return ({ name, type } : Param)
+
+/-- The parameter's type must be one its kind can decrease: Lean's termination check is the real proof, this keeps
+a mislabelled function from reaching it. -/
+private def recursionFromJson? (params : List Param) (j : Json) : Except String Recursion := do
+  let kindName ← str j "kind"
+  let kind : RecursionKind ← match kindName with
+    | "union" => pure .union
+    | "uncons" => pure .uncons
+    | "countdown" => pure .countdown
+    | k => throw s!"unknown recursion kind \"{k}\""
+  let param ← str j "param"
+  let some p := params.find? (·.name == param) | throw s!"recursion on \"{param}\", which is not a parameter"
+  let fits := match kind, p.type with
+    | .union, .union _ | .union, .app (.union _) _ | .uncons, .array _ | .countdown, .int => true
+    | _, _ => false
+  unless fits do throw s!"recursion on \"{param}\": a {kindName} recursion cannot decrease a parameter of its type"
+  return { kind, param }
+
+private def liftedFromJson? (params : List Param) (j : Json) : Except String Lifted := do
+  let parent ← str j "parent"
+  let captures ← (← list j "captures").mapM (·.getStr?)
+  unless (params.map (·.name)).take captures.length == captures do
+    throw s!"lambda lifted from \"{parent}\": captures {captures} are not its first parameters"
+  return { parent, captures }
+
+private def functionFromJson? (types : List TypeDecl) (j : Json) : Except String Function := do
+  let params ← paramsFromJson? j
   return {
     name := ← str j "name"
+    typeParams := ← optNames j "typeParams"
     params
     result := ← Ty.fromJson? (← j.getObjVal? "result")
+    recursion := ← (optObj j "recursion").mapM (recursionFromJson? params)
+    lifted := ← (optObj j "lifted").mapM (liftedFromJson? params)
     body := ← exprFromJson? types (← j.getObjVal? "body") }
+
+private def signatureFromJson? (j : Json) : Except String Signature := do
+  return {
+    name := ← str j "name"
+    typeParams := ← optNames j "typeParams"
+    params := ← paramsFromJson? j
+    result := ← Ty.fromJson? (← j.getObjVal? "result") }
+
+/-- `earlier` are the types of the imports listed before this one, which are the only ones it can import. -/
+private def importFromJson? (earlier : List TypeDecl) (j : Json) : Except String Import := do
+  return {
+    source := ← str j "source"
+    module := ← str j "module"
+    types := ← declsFromJson? earlier (← list j "types")
+    functions := ← (← list j "functions").mapM signatureFromJson? }
+
+/-- The frontend declares a top-level name once across a module and its imports (S116). Rejecting a repeat keeps
+the order a name is looked up in from ever deciding what it means. -/
+private def unique (what : String) (names : List String) : Except String Unit := do
+  if let some n := names.find? (names.count · > 1) then throw s!"{what} \"{n}\" is declared more than once"
 
 def Module.fromJson? (j : Json) : Except String Module := do
   let version ← (← j.getObjVal? "version").getNat?
-  unless version == 4 do throw s!"unsupported AST version {version}"
-  let types ← (← list j "types").foldlM (fun earlier t => do return earlier ++ [← typeDeclFromJson? earlier t]) []
-  return {
-    version
-    source := ← str j "source"
-    types
-    functions := ← (← list j "functions").mapM (functionFromJson? types) }
+  unless version == 5 do throw s!"unsupported AST version {version}"
+  let imports ← (← optList j "imports").foldlM
+    (fun done i => do return done ++ [← importFromJson? (done.flatMap (·.types)) i]) []
+  let imported := imports.flatMap (·.types)
+  let types ← declsFromJson? imported (← list j "types")
+  unique "type" ((imported ++ types).map TypeDecl.name)
+  let functions ← (← list j "functions").mapM (functionFromJson? (imported ++ types))
+  unique "function" (imports.flatMap (·.functions.map (·.name)) ++ functions.map (·.name))
+  return { version, source := ← str j "source", types, functions, imports }
 
 def Module.load (path : System.FilePath) : IO Module := do
   let text ← try IO.FS.readFile path catch e => throw (IO.userError s!"{path}: {e}")

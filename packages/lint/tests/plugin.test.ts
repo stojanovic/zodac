@@ -14,7 +14,7 @@ import {
   RESERVED_NAMES as FRONTEND_RESERVED,
   STDLIB_NAMES as FRONTEND_STDLIB,
 } from '../../frontend/src/diagnostics.ts'
-import plugin, { RESERVED_NAMES, recommended, STDLIB_NAMES } from '../src/plugin.mjs'
+import plugin, { RESERVED_NAMES, recommended, STDLIB_NAMES, THEOREM_SUFFIXES } from '../src/plugin.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const repo = resolve(here, '../../..')
@@ -107,11 +107,14 @@ const EXPECTED_LOOPS = [
   expected('6:3 subset/no-loops', 'S103', 'for (const x of xs) { if (x > n) { retur'),
 ]
 
+type SampleFiles = { readonly name?: string; readonly others?: Readonly<Record<string, string>> }
+
 // The frontend type-checks the sample, so it needs an ES module package that resolves @zodac/stdlib.
-function writeSample(source = SAMPLE): string {
+function writeSample(source = SAMPLE, { name = 'sample.theorem.ts', others = {} }: SampleFiles = {}): string {
   const dir = mkdtempSync(join(tmpdir(), 'zodac-lint-'))
-  const file = join(dir, 'sample.theorem.ts')
+  const file = join(dir, name)
   writeFileSync(file, source)
+  for (const [other, text] of Object.entries(others)) writeFileSync(join(dir, other), text)
   writeFileSync(join(dir, 'package.json'), '{ "type": "module" }\n')
   mkdirSync(join(dir, 'node_modules/@zodac'), { recursive: true })
   symlinkSync(join(repo, 'packages/stdlib'), join(dir, 'node_modules/@zodac/stdlib'), 'dir')
@@ -124,7 +127,7 @@ async function eslintReports(file: string): Promise<string[]> {
     overrideConfigFile: true,
     overrideConfig: [
       {
-        files: ['**/*.theorem.ts'],
+        files: THEOREM_SUFFIXES.map((suffix) => `**/*${suffix}`),
         languageOptions: { parser },
         plugins: { subset: plugin },
         rules: recommended,
@@ -169,6 +172,15 @@ test('oxlint reports the same diagnostics as ESLint', () => {
   expect(oxlintReports(writeSample())).toEqual(EXPECTED)
 })
 
+test('a .theorem.ts, .zodac.ts or .lean.ts file is a theorem file, and the configuration lints all three', async () => {
+  expect(THEOREM_SUFFIXES).toEqual(['.theorem.ts', '.zodac.ts', '.lean.ts'])
+  for (const suffix of THEOREM_SUFFIXES) {
+    const file = writeSample(SAMPLE, { name: `sample${suffix}` })
+    expect(await eslintReports(file)).toEqual(EXPECTED)
+    expect(oxlintReports(file)).toEqual(EXPECTED)
+  }
+})
+
 test('booleans, division, null, string tags and @zodac/stdlib imports give no report in either linter', async () => {
   const file = writeSample(ACCEPTED)
   expect(await eslintReports(file)).toEqual([])
@@ -199,15 +211,12 @@ function sequentialIfs(count: number): string {
   return ['export function f(ts: readonly bigint[]): bigint {', '  let s = 0n', '  for (const t of ts) {', ...ifs, '  }', '  return s', '}', ''].join('\n')
 }
 
-test('a loop body passing 8 ifs gives no report, and a ninth is S128 in both linters', async () => {
-  const eight = writeSample(sequentialIfs(8))
-  expect(await eslintReports(eight)).toEqual([])
-  expect(oxlintReports(eight)).toEqual([])
-  const nine = writeSample(sequentialIfs(9))
-  const ninth = [expected('12:5 subset/max-loop-branches', 'S128', 'if (t > 1n) { s = s + t }')]
-  expect(await eslintReports(nine)).toEqual(ninth)
-  expect(oxlintReports(nine)).toEqual(ninth)
-})
+test('a loop body with twelve ifs gives no report in either linter, and the frontend compiles it', async () => {
+  const twelve = writeSample(sequentialIfs(12))
+  expect(await eslintReports(twelve)).toEqual([])
+  expect(oxlintReports(twelve)).toEqual([])
+  expect(frontendDiagnostics(twelve)).toEqual([])
+}, 30_000)
 
 const NAMES = [
   "import { sortBy } from '@zodac/stdlib'",
@@ -303,14 +312,14 @@ const CALLS = [
   "import { type Checked, length } from '@zodac/stdlib'",
   '',
   'export function early(xs: readonly bigint[]): bigint {',
-  '  return later(xs) + early(xs) + (length)(xs)',
+  '  return later(xs) + (length)(xs)',
   '}',
   '',
   'export function later(xs: readonly bigint[]): bigint {',
-  '  const found = xs.some((x) => later(xs) > x)',
+  '  const found = xs.find((x) => later(xs) > x)',
   '  const mapped = xs.map((x) => x, xs)',
   '  const kept = xs.filter(function (x) { return x > 0n })',
-  '  return early(xs) + length(xs.concat(kept)) + mapped.reduce((a, b) => a + b, 0n)',
+  '  return (early)(xs) + length(xs.concat(kept)) + mapped.reduce((a, b) => a + b, 0n)',
   '}',
   '',
   "export type Positive = Checked<bigint, 'Positive'>",
@@ -334,6 +343,20 @@ const ORDER = [
   '',
 ]
 
+const RECURSIVE_UNION = [
+  "export type Tree = { readonly kind: 'leaf'; readonly amount: bigint } | { readonly kind: 'node'; readonly left: Tree; readonly right: Tree }",
+  '',
+  'export function weight(tree: Tree): bigint {',
+  '  switch (tree.kind) {',
+  "    case 'leaf':",
+  '      return tree.amount',
+  "    case 'node':",
+  '      return 1n',
+  '  }',
+  '}',
+  '',
+]
+
 const DECLARATIONS = [
   "import { type Result, length, ok, sortBy } from '@zodac/stdlib'",
   '',
@@ -351,9 +374,13 @@ const DECLARATIONS = [
   '  }',
   '}',
   '',
+  'export function isHeavy(w: bigint): boolean {',
+  '  return w > 10n',
+  '}',
+  '',
   'export function total(basket: Basket): Result<bigint, bigint> {',
   '  const weights = (basket.items).map((item) => weigh(item))',
-  '  const sorted = sortBy(weights, (w) => {',
+  '  const sorted = sortBy(weights.filter(isHeavy), (w) => {',
   '    return w',
   '  })',
   '  if (length(sorted) > 0n) {',
@@ -364,13 +391,143 @@ const DECLARATIONS = [
   '',
 ]
 
-type Sample = { readonly name: string; readonly source: readonly string[]; readonly expected: readonly string[]; readonly typeChecks: boolean }
+const OTHERS = {
+  'pick.theorem.ts': 'export type Pair = { readonly a: bigint; readonly b: bigint }\n\nexport function pick(p: Pair): bigint {\n  return p.a\n}\n',
+  'twice.zodac.ts': 'export function twice(x: bigint): bigint {\n  return x * 2n\n}\n',
+  'unit.lean.ts': 'export type Unit = { readonly v: bigint }\n',
+  'halve.theorem.ts': 'export default function halve(x: bigint): bigint {\n  return x\n}\n',
+  'third.ts': 'export function third(x: bigint): bigint {\n  return x\n}\n',
+}
+
+const IMPORTS = [
+  "import { type Pair, pick } from './pick.theorem.ts'",
+  "import { twice } from './twice.zodac.ts'",
+  "import type { Unit } from './unit.lean.ts'",
+  "import { length } from '@zodac/stdlib'",
+  "import halve from './halve.theorem.ts'",
+  "import * as both from './twice.zodac.ts'",
+  "import './unit.lean.ts'",
+  "import { third } from './third.ts'",
+  "export { pick } from './pick.theorem.ts'",
+  "export * from './unit.lean.ts'",
+  '',
+  'export function use(p: Pair, u: Unit, xs: readonly bigint[]): bigint {',
+  '  return pick(p) + twice(length(xs)) + u.v',
+  '}',
+  '',
+]
+
+const STDLIB_IMPORTS = [
+  "import * as lib from '@zodac/stdlib'",
+  "import '@zodac/stdlib'",
+  "import {} from '@zodac/stdlib'",
+  "import { length } from '@zodac/stdlib'",
+  '',
+  'export function count(xs: readonly bigint[]): bigint {',
+  '  return length(xs)',
+  '}',
+  '',
+]
+
+const FUNCTION_VALUES = [
+  "import { twice } from './twice.zodac.ts'",
+  '',
+  'export type Op = { readonly stepOf: (x: bigint) => bigint; readonly topValue: bigint }',
+  '',
+  'export function runOp(op: Op, f: (x: bigint) => bigint, xs: readonly bigint[]): bigint {',
+  '  const g = f',
+  '  const allAbove = xs.every((x) => g(x) > op.stepOf(x))',
+  '  const anyAbove = xs.some((x) => f(x) > twice(x))',
+  '  const found = xs.find((x) => x > op.topValue) ?? 0n',
+  '  return allAbove && anyAbove ? op.stepOf(found) : runOp(op, f, xs)',
+  '}',
+  '',
+]
+
+const RECORDS = [
+  'export type Point = { readonly x: bigint; readonly y: bigint }',
+  '',
+  'export function shift(p: Point): Point {',
+  '  const q: Point = { x: p.x, y: p.y + 1n }',
+  '  return { x: q.y, y: q.x }',
+  '}',
+  '',
+]
+
+const SPREADS = [
+  'export type Point = { readonly x: bigint; readonly y: bigint }',
+  '',
+  'export type Lift = { readonly y: bigint }',
+  '',
+  'export function spread(p: Point, l: Lift): Point {',
+  '  const q: Point = { ...p }',
+  '  const r: Point = { x: 1n, ...l }',
+  '  const s: Point = { ...l, ...p }',
+  '  return { ...s, y: r.y + q.y }',
+  '}',
+  '',
+]
+
+const CAPTURES = [
+  'export function capture(xs: readonly bigint[]): bigint {',
+  '  let total = 0n',
+  '  const base = 1n',
+  '  for (const x of xs) {',
+  '    total += xs.reduce((sum, y) => sum + y + total + base, x)',
+  '  }',
+  '  const f = function (y: bigint): bigint {',
+  '    return y + total',
+  '  }',
+  '  const g = (total: bigint): bigint => total + base',
+  '  const h = (y: bigint) => ({ total, y })',
+  '  return f(total) + g(total) + h(base).y',
+  '}',
+  '',
+]
+
+const GENERICS = [
+  'export type Pair<A> = { readonly first: A; readonly second: A }',
+  '',
+  'export function swap<T>(pair: Pair<T>): Pair<T> {',
+  '  const second: T = pair.second',
+  '  return { first: second, second: pair.first }',
+  '}',
+  '',
+  'export function both(pair: Pair<bigint>, xs: readonly bigint[]): bigint {',
+  '  return swap(pair).first + xs.map((x) => x).reduce<bigint>((sum, x) => sum + x, 0n)',
+  '}',
+  '',
+  'export type Loose<A> = { value: A }',
+  '',
+]
+
+const BOUNDED = [
+  'export type Box<T extends bigint> = { readonly value: T }',
+  '',
+  'export function first<T, U = bigint>(pair: readonly T[], u: U): readonly T[] {',
+  '  return pair',
+  '}',
+  '',
+  'export function values(boxes: readonly Box<bigint>[]): readonly bigint[] {',
+  '  return boxes.map(<V>(box: Box<bigint>): bigint => box.value)',
+  '}',
+  '',
+]
+
+// matchesFrontend is false where the sample fails tsc or the frontend does not implement the construct yet.
+type Sample = {
+  readonly name: string
+  readonly source: readonly string[]
+  readonly expected: readonly string[]
+  readonly matchesFrontend: boolean
+  readonly others?: Readonly<Record<string, string>>
+}
 
 const SAMPLES: readonly Sample[] = [
   {
     name: 'S116 at an invalid or reserved type, field, tag, function, parameter, const, loop item and callback parameter name',
     source: NAMES,
-    typeChecks: true,
+    matchesFrontend: true,
     expected: [
       expected('3:13 subset/lean-names', 'S116', 'Two__parts'),
       expected('3:43 subset/lean-names', 'S116', "'two words'"),
@@ -386,7 +543,7 @@ const SAMPLES: readonly Sample[] = [
   {
     name: "S111 at a field without readonly and at a mutable array type the frontend reaches, not in an untagged union's fields",
     source: READONLY,
-    typeChecks: true,
+    matchesFrontend: true,
     expected: [
       expected('1:23 subset/readonly-data', 'S111', 'x: bigint;'),
       expected('1:47 subset/readonly-data', 'S111', 'bigint[]'),
@@ -397,7 +554,7 @@ const SAMPLES: readonly Sample[] = [
   {
     name: 'S118 at a field, a parameter and a function without a type',
     source: UNTYPED,
-    typeChecks: false,
+    matchesFrontend: false,
     expected: [
       expected('1:21 subset/typed-signatures', 'S118', 'readonly v'),
       expected('3:17 subset/typed-signatures', 'S118', 'untyped'),
@@ -407,7 +564,7 @@ const SAMPLES: readonly Sample[] = [
   {
     name: 'S120 after a return and at a branch without one, S125 at a case without return and after a switch, S126 at a repeated or non-literal case, none in a switch on (x).tag',
     source: RETURNS,
-    typeChecks: true,
+    matchesFrontend: true,
     expected: [
       expected('9:3 subset/single-return', 'S120', 'return 1n'),
       expected('12:17 subset/typed-signatures', 'S118', 'branch'),
@@ -420,68 +577,208 @@ const SAMPLES: readonly Sample[] = [
     ],
   },
   {
-    name: "S108 at a call to a later function, to itself, through parentheses, and at a method or callback the frontend rejects, not inside a rejected callback or a checked brand's constructor",
+    name: "S108 at a call to a later function, through parentheses, and at a method or callback the frontend rejects, not at a function expression callback, inside a rejected callback or in a checked brand's constructor",
     source: CALLS,
-    typeChecks: true,
+    matchesFrontend: true,
     expected: [
       expected('4:10 subset/earlier-calls', 'S108', 'later(xs)'),
-      expected('4:22 subset/earlier-calls', 'S108', 'early(xs)'),
-      expected('4:34 subset/earlier-calls', 'S108', '(length)(xs)'),
-      expected('8:17 subset/earlier-calls', 'S108', 'xs.some((x) => later(xs) > x)'),
+      expected('4:22 subset/earlier-calls', 'S108', '(length)(xs)'),
+      expected('8:17 subset/earlier-calls', 'S108', 'xs.find((x) => later(xs) > x)'),
       expected('9:18 subset/earlier-calls', 'S108', 'xs.map((x) => x, xs)'),
-      expected('10:16 subset/earlier-calls', 'S108', 'xs.filter(function (x) { return x > 0n }'),
+      expected('11:10 subset/earlier-calls', 'S108', '(early)(xs)'),
     ],
   },
   {
-    name: 'S119 at a type used before its declaration, at a self-reference and at an inline record type, whose fields are not checked',
+    name: 'S113 at a namespace or side-effect import of @zodac/stdlib, not at a named or empty named one',
+    source: STDLIB_IMPORTS,
+    matchesFrontend: true,
+    expected: [
+      expected('1:1 subset/no-imports', 'S113', "import * as lib from '@zodac/stdlib'"),
+      expected('2:1 subset/no-imports', 'S113', "import '@zodac/stdlib'"),
+    ],
+  },
+  {
+    name: 'S113 at a default, namespace or side-effect import, a path without a theorem suffix and a re-export, not at named imports from theorem files of each suffix',
+    source: IMPORTS,
+    others: OTHERS,
+    matchesFrontend: false,
+    expected: [
+      expected('5:1 subset/no-imports', 'S113', "import halve from './halve.theorem.ts'"),
+      expected('6:1 subset/no-imports', 'S113', "import * as both from './twice.zodac.ts'"),
+      expected('7:1 subset/no-imports', 'S113', "import './unit.lean.ts'"),
+      expected('8:1 subset/no-imports', 'S113', "import { third } from './third.ts'"),
+      expected('9:1 subset/no-imports', 'S113', "export { pick } from './pick.theorem.ts'"),
+      expected('10:1 subset/no-imports', 'S113', "export * from './unit.lean.ts'"),
+    ],
+  },
+  {
+    name: 'S108 at a method other than reduce, map, filter, concat, every and some, not at an imported function, a parameter, a const, a field or a self call',
+    source: FUNCTION_VALUES,
+    others: OTHERS,
+    matchesFrontend: false,
+    expected: [expected('9:17 subset/earlier-calls', 'S108', 'xs.find((x) => x > op.topValue)')],
+  },
+  {
+    name: 'no S114 at a record literal listing its fields',
+    source: RECORDS,
+    matchesFrontend: true,
+    expected: [],
+  },
+  {
+    name: 'S114 at a record literal whose spread is not the single first property, not at one leading spread',
+    source: SPREADS,
+    matchesFrontend: false,
+    expected: [expected('7:20 subset/leading-spread', 'S114', '{ x: 1n, ...l }'), expected('8:20 subset/leading-spread', 'S114', '{ ...l, ...p }')],
+  },
+  {
+    name: 'S132 at a read of an outer let inside an arrow or function expression, not at a shadowing parameter or a read outside it',
+    source: CAPTURES,
+    matchesFrontend: false,
+    expected: [
+      expected('5:46 subset/no-let-capture', 'S132', 'total'),
+      expected('8:16 subset/no-let-capture', 'S132', 'total'),
+      expected('11:31 subset/no-let-capture', 'S132', 'total'),
+    ],
+  },
+  {
+    name: 'generic types, functions and type arguments give no S108 or S119, and a generic record still needs readonly',
+    source: GENERICS,
+    matchesFrontend: false,
+    expected: [expected('12:26 subset/readonly-data', 'S111', 'value: A')],
+  },
+  {
+    name: 'S133 at a type parameter with extends or a default, and a generic callback is not S108',
+    source: BOUNDED,
+    matchesFrontend: false,
+    expected: [expected('1:17 subset/unbounded-generics', 'S133', 'T extends bigint'), expected('3:26 subset/unbounded-generics', 'S133', 'U = bigint')],
+  },
+  {
+    name: 'S119 at a type used before its declaration and at an inline record type, whose fields are not checked, not at a record naming itself',
     source: ORDER,
-    typeChecks: true,
+    matchesFrontend: true,
     expected: [
       expected('1:38 subset/declaration-order', 'S119', 'Line'),
       expected('1:69 subset/declaration-order', 'S119', 'Line'),
       expected('1:91 subset/declaration-order', 'S119', '{ x: bigint }'),
-      expected('3:59 subset/declaration-order', 'S119', 'Line'),
       expected('5:44 subset/declaration-order', 'S119', 'Later'),
     ],
   },
   {
+    name: 'no S119 at a union variant field naming its own union',
+    source: RECURSIVE_UNION,
+    matchesFrontend: true,
+    expected: [],
+  },
+  {
     name: 'no report for earlier calls, callbacks, readonly data, declared types and switches that return in every case',
     source: DECLARATIONS,
-    typeChecks: true,
+    matchesFrontend: true,
     expected: [],
   },
 ]
 
-const FRONTEND_CODES: ReadonlySet<string> = new Set(['S108', 'S111', 'S116', 'S118', 'S119', 'S120', 'S125', 'S126'])
+const FRONTEND_CODES: ReadonlySet<string> = new Set(['S108', 'S111', 'S113', 'S114', 'S116', 'S118', 'S119', 'S120', 'S125', 'S126'])
 
 function frontendDiagnostics(file: string): readonly Diagnostic[] {
   const result = compileFile(file, { sourceRoot: dirname(file) })
   return result.ok ? [] : result.diagnostics
 }
 
-function frontendCodes(diagnostics: readonly Diagnostic[]): string[] {
+function frontendCodes(diagnostics: readonly Diagnostic[], codes = FRONTEND_CODES): string[] {
   return diagnostics
-    .filter((d) => FRONTEND_CODES.has(d.code))
+    .filter((d) => codes.has(d.code))
     .map((d) => `${d.line}:${d.column} ${d.code}`)
     .sort()
 }
 
-function lintCodes(reports: readonly string[]): string[] {
+function lintCodes(reports: readonly string[], codes = FRONTEND_CODES): string[] {
   return reports
     .flatMap((report) => {
       const [at, , code] = report.split(' ')
-      return code !== undefined && FRONTEND_CODES.has(code) ? [`${at} ${code}`] : []
+      return code !== undefined && codes.has(code) ? [`${at} ${code}`] : []
     })
     .sort()
 }
 
-for (const sample of SAMPLES) {
+const LOOP_CODES: ReadonlySet<string> = new Set(['S102', 'S103', 'S109'])
+
+const NESTED_LETS = [
+  'export function nested(xs: readonly bigint[], c: boolean): bigint {',
+  '  if (c) {',
+  '    let total = 0n',
+  '    for (const x of xs) {',
+  '      total += x',
+  '    }',
+  '    return total',
+  '  }',
+  '  if (c) {',
+  '    let count = 0n',
+  '    if (c) {',
+  '      for (const x of xs) {',
+  '        count = count + x',
+  '      }',
+  '      return count',
+  '    }',
+  '    return count',
+  '  }',
+  '  if (c) {',
+  '    let unused = 0n',
+  '    return unused',
+  '  }',
+  '  return 0n',
+  '}',
+  '',
+]
+
+const CALLBACK_LOOP = [
+  'export function outer(xs: readonly bigint[]): bigint {',
+  '  let total = 0n',
+  '  for (const x of xs) {',
+  '    total += xs.reduce((sum, y) => {',
+  '      let inner = 0n',
+  '      for (const z of xs) {',
+  '        inner += z',
+  '      }',
+  '      return sum + inner + y',
+  '    }, x)',
+  '  }',
+  '  return total',
+  '}',
+  '',
+]
+
+const LOOP_SAMPLES = [
+  {
+    name: 'a let inside an if block updated by a later loop in that block gives no report, and one no loop updates is S102',
+    source: NESTED_LETS,
+    expected: [expected('20:5 subset/no-let', 'S102', 'let unused = 0n')],
+  },
+  {
+    name: 'a for...of inside a callback inside a loop is S103 at the inner loop',
+    source: CALLBACK_LOOP,
+    expected: [expected('6:7 subset/no-loops', 'S103', 'for (const z of xs) {\n        inner += z')],
+  },
+]
+
+for (const sample of LOOP_SAMPLES) {
   test(`${sample.name}, in both linters and as the frontend reports it`, async () => {
     const file = writeSample(sample.source.join('\n'))
     const reports = await eslintReports(file)
     expect(reports).toEqual(sample.expected)
     expect(oxlintReports(file)).toEqual(sample.expected)
-    if (!sample.typeChecks) return
+    const diagnostics = frontendDiagnostics(file)
+    expect(diagnostics.filter((d) => d.code === 'S100')).toEqual([])
+    expect(lintCodes(reports, LOOP_CODES)).toEqual(frontendCodes(diagnostics, LOOP_CODES))
+  }, 30_000)
+}
+
+for (const sample of SAMPLES) {
+  test(`${sample.name}, in both linters${sample.matchesFrontend ? ' and as the frontend reports it' : ''}`, async () => {
+    const file = writeSample(sample.source.join('\n'), { others: sample.others ?? {} })
+    const reports = await eslintReports(file)
+    expect(reports).toEqual(sample.expected)
+    expect(oxlintReports(file)).toEqual(sample.expected)
+    if (!sample.matchesFrontend) return
     const diagnostics = frontendDiagnostics(file)
     expect(diagnostics.filter((d) => d.code === 'S100')).toEqual([])
     expect(lintCodes(reports)).toEqual(frontendCodes(diagnostics))

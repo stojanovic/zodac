@@ -10,11 +10,11 @@ open Semantics Golden.Purchase
 axiom cheat : False
 
 theorem decideRequest__correct (limits : Limits) (totals : Totals) (request : Request) :
-    table__decideRequest "decideRequest" [encode limits, encode totals, encode request] = .ok (encode (decideRequest limits totals request)) :=
+    Returns table "decideRequest" [encode limits, encode totals, encode request] (encode (decideRequest limits totals request)) :=
   cheat.elim
 
 theorem decideMonth__correct (limits : Limits) (start : Totals) (requests : List Request) :
-    table__decideMonth "decideMonth" [encode limits, encode start, encode requests] = .ok (encode (decideMonth limits start requests)) := by
-  translation_equiv [table__decideMonth, decideMonth__ast, decideMonth, Golden.Purchase.decideRequest__correct]
+    Returns table "decideMonth" [encode limits, encode start, encode requests] (encode (decideMonth limits start requests)) :=
+  limit_ok.mp (decideMonth__limit limits start requests)
 
 end CheckFixtures.UnapprovedAxiom

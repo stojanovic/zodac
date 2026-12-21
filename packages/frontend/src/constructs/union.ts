@@ -1,7 +1,7 @@
 import type { AstType, AstTypeDecl } from '../ast.ts'
 import { ts } from '../checker.ts'
 import { type Receiver, receiverOf, reject, type Site } from '../context.ts'
-import { join, sameType, type Typed } from '../typed.ts'
+import { instantiate, join, sameType, type Typed } from '../typed.ts'
 import type { Test } from './conditional.ts'
 import { stripParens, tagLiteral } from './literal.ts'
 
@@ -75,6 +75,7 @@ export function tagTest(site: Site, cond: ts.Expression): Test | undefined {
 }
 
 // A field read on a union variable: in an arm the narrowed variant's field; elsewhere only a field every variant has with one type.
+// A generic union's field types are seen through the variable's type arguments.
 export function compileVariantField({ ctx }: Site, node: ts.PropertyAccessExpression, receiver: Receiver<UnionType>): Typed | undefined {
   const decl = ctx.types.get(receiver.type.name)
   if (decl?.kind !== 'union') return undefined
@@ -83,12 +84,15 @@ export function compileVariantField({ ctx }: Site, node: ts.PropertyAccessExpres
   const variant = receiver.narrowing !== undefined && 'variant' in receiver.narrowing ? receiver.narrowing.variant : undefined
   const tags = tagsOf(decl)
   const variants = decl.variants.filter((_, i) => variant === undefined || tags[i] === variant)
-  const fields = variants.map((candidate) => candidate.fields.find((field) => field.name === name))
-  const [first] = fields
-  if (name === decl.tag || first === undefined || !fields.every((field) => field !== undefined && sameType(field.type, first.type))) {
+  const types = variants.map((candidate) => {
+    const field = candidate.fields.find((declared) => declared.name === name)
+    return field === undefined ? undefined : instantiate(field.type, decl.typeParams, receiver.type.args)
+  })
+  const [first] = types
+  if (name === decl.tag || first === undefined || !types.every((type) => type !== undefined && sameType(type, first))) {
     return reject(ctx, 'S112', node)
   }
-  return { kind: 'field', type: first.type, record, name }
+  return { kind: 'field', type: first, record, name }
 }
 
 function caseStatements(clause: ts.CaseOrDefaultClause): readonly ts.Statement[] {

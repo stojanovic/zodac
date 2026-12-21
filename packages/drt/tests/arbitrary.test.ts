@@ -1,9 +1,10 @@
 import fc from 'fast-check'
 import type { AstExpr, AstFunction, AstModule, AstType, AstTypeDecl } from '@zodac/frontend'
-import type { Value } from '@zodac/codec'
+import { FunctionRef, type Value } from '@zodac/codec'
 import { describe, expect, test } from 'vitest'
 import { argumentsFor, arbitraryFor, sampleCalls } from '../src/arbitrary.ts'
-import { requestLine } from '../src/protocol.ts'
+import { BOX, BOX_DECL, createPool } from '../src/pool.ts'
+import { requestLine, type Call } from '../src/protocol.ts'
 
 const int: AstType = { kind: 'int' }
 const bool: AstType = { kind: 'bool' }
@@ -79,7 +80,7 @@ const fn = (name: string, params: readonly AstType[]): AstFunction => ({
 })
 
 const module: AstModule = {
-  version: 4,
+  version: 5,
   source: 'test.theorem.ts',
   types: decls,
   functions: [fn('one', [named('Batch'), int]), fn('none', []), fn('two', [{ kind: 'array', element: int }])],
@@ -144,6 +145,11 @@ function conforms(value: Value, type: AstType): boolean {
       if (decl?.kind === 'union') return decl.variants.some((variant) => fieldsConform(value, variant.fields))
       return decl?.kind === 'brand' && conforms(value, decl.base)
     }
+    case 'function':
+      return value instanceof FunctionRef
+    case 'typeVar':
+    case 'uncons':
+      return false
   }
 }
 
@@ -177,6 +183,87 @@ describe('arbitraryFor', () => {
     const values = sample(int, 500, 1) as bigint[]
     expect(values.some((value) => value >= -1000n && value <= 1000n)).toBe(true)
     expect(values.some((value) => value > 2n ** 64n || value < -(2n ** 64n))).toBe(true)
+  })
+
+  test('a recursive union ends, nesting at most three levels before only its non-recursive variants are drawn', () => {
+    const tier: AstTypeDecl = {
+      kind: 'union',
+      name: 'Tier',
+      tag: 'kind',
+      variants: [
+        {
+          fields: [
+            { name: 'kind', type: { kind: 'literal', value: 'flat' } },
+            { name: 'rate', type: int },
+          ],
+        },
+        {
+          fields: [
+            { name: 'kind', type: { kind: 'literal', value: 'split' } },
+            { name: 'rest', type: { kind: 'union', name: 'Tier' } },
+          ],
+        },
+      ],
+    }
+    const depth = (value: Value): number => {
+      const rest = (value as { readonly rest?: Value }).rest
+      return rest === undefined ? 1 : 1 + depth(rest)
+    }
+    const values = fc.sample(arbitraryFor({ kind: 'union', name: 'Tier' }, new Map([['Tier', tier]])), { numRuns: 300, seed: 4 })
+    expect(Math.max(...values.map(depth))).toBe(4)
+  })
+
+  test('a recursive union whose every variant names itself still ends: past the nesting limit its arrays are empty and its nullables null', () => {
+    const tree: AstTypeDecl = {
+      kind: 'union',
+      name: 'Tree',
+      tag: 'kind',
+      variants: [
+        {
+          fields: [
+            { name: 'kind', type: { kind: 'literal', value: 'node' } },
+            { name: 'v', type: int },
+            { name: 'children', type: { kind: 'array', element: { kind: 'union', name: 'Tree' } } },
+            { name: 'next', type: { kind: 'nullable', inner: { kind: 'union', name: 'Tree' } } },
+          ],
+        },
+      ],
+    }
+    type Node = { readonly children: readonly Node[]; readonly next: Node | null }
+    const depth = (value: Node): number => 1 + Math.max(0, ...value.children.map(depth), value.next === null ? 0 : depth(value.next))
+    const values = fc.sample(arbitraryFor({ kind: 'union', name: 'Tree' }, new Map([['Tree', tree]])), { numRuns: 200, seed: 6 }) as unknown as Node[]
+    expect(values.length).toBe(200)
+    expect(Math.max(...values.map(depth))).toBeLessThanOrEqual(4)
+    expect(values.some((value) => depth(value) > 1)).toBe(true)
+  })
+
+  test('a recursive union with no finite value fails generation with its name', () => {
+    const loop: AstTypeDecl = {
+      kind: 'union',
+      name: 'Loop',
+      tag: 'kind',
+      variants: [
+        {
+          fields: [
+            { name: 'kind', type: { kind: 'literal', value: 'more' } },
+            { name: 'rest', type: { kind: 'union', name: 'Loop' } },
+          ],
+        },
+      ],
+    }
+    expect(() => arbitraryFor({ kind: 'union', name: 'Loop' }, new Map([['Loop', loop]]))).toThrow(/Loop has no finite value/)
+  })
+
+  test('a countdown parameter is drawn small, so its recursion stays far below every stack limit', () => {
+    const fn: AstFunction = {
+      name: 'down',
+      params: [{ name: 'n', type: int }],
+      result: int,
+      recursion: { kind: 'countdown', param: 'n' },
+      body: { kind: 'int', value: '0' },
+    }
+    const values = fc.sample(argumentsFor(fn, new Map()), { numRuns: 300, seed: 5 }).map(([value]) => value as bigint)
+    expect(values.every((value) => value >= -3n && value <= 40n)).toBe(true)
   })
 
   test('generates both booleans', () => {
@@ -339,5 +426,131 @@ describe('sampleCalls', () => {
   test('throws when a parameter names an unknown record', () => {
     const broken: AstModule = { ...module, functions: [fn('bad', [named('Missing')])] }
     expect(() => sampleCalls(broken, { runs: 1, seed: 0 })).toThrow(/Missing/)
+  })
+})
+
+const typeVar = (name: string): AstType => ({ kind: 'typeVar', name })
+const fnType = (params: readonly AstType[], result: AstType): AstType => ({ kind: 'function', params, result })
+const generic = (name: string, params: readonly AstType[], result: AstType = int): AstFunction => ({ ...fn(name, params), typeParams: ['T'], result })
+const box = (value: Value): value is { readonly n: bigint } =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  JSON.stringify(Object.keys(value)) === '["n"]' &&
+  typeof (value as { n: Value }).n === 'bigint'
+
+describe('function values', () => {
+  test('a function-typed value is drawn from the pool candidates of its type, every one of them in time', () => {
+    const pool = createPool()
+    const type = fnType([named('Request')], int)
+    const values = fc.sample(arbitraryFor(type, types, pool), { numRuns: 200, seed: 1 })
+    const names = pool.functions().map((entry) => entry.name)
+    expect(names.length).toBeGreaterThan(1)
+    for (const value of values) expect(value).toBeInstanceOf(FunctionRef)
+    expect(new Set(values.map((value) => (value as FunctionRef).fn))).toEqual(new Set(names))
+    for (const entry of pool.functions()) {
+      expect(entry.params.map((param) => param.type)).toEqual([named('Request')])
+      expect(entry.result).toEqual(int)
+    }
+  })
+
+  test('a function-typed value nested in an array or a record is drawn from the pool too', () => {
+    const pool = createPool()
+    const holder: AstTypeDecl = { kind: 'record', name: 'Holder', fields: [{ name: 'keep', type: fnType([int], bool) }] }
+    const values = fc.sample(arbitraryFor({ kind: 'array', element: named('Holder') }, new Map([['Holder', holder]]), pool), { numRuns: 50, seed: 2 })
+    const refs = (values as { readonly keep: Value }[][]).flat().map((entry) => entry.keep)
+    expect(refs.length).toBeGreaterThan(0)
+    for (const ref of refs) expect(pool.functions().map((entry) => entry.name)).toContain((ref as FunctionRef).fn)
+  })
+
+  test('a function-typed value with no pool to draw from, or an uninstantiated type variable, fails instead of drawing', () => {
+    expect(() => arbitraryFor(fnType([int], int), types)).toThrow(/pool/)
+    expect(() => arbitraryFor(typeVar('T'), types)).toThrow(/T/)
+    expect(() => sampleCalls({ ...module, functions: [fn('higher', [fnType([int], int)])] }, { runs: 1, seed: 0 })).toThrow(/pool/)
+  })
+
+  test('a generic record is drawn at its type arguments', () => {
+    const pair: AstTypeDecl = { kind: 'record', name: 'Pair', typeParams: ['A'], fields: [{ name: 'first', type: typeVar('A') }] }
+    const at = new Map([
+      ['Pair', pair],
+      [BOX_DECL.name, BOX_DECL],
+    ])
+    const values = fc.sample(arbitraryFor({ kind: 'record', name: 'Pair', args: [BOX] }, at), { numRuns: 50, seed: 3 }) as { readonly first: Value }[]
+    for (const value of values) expect(box(value.first)).toBe(true)
+    expect(() => arbitraryFor({ kind: 'record', name: 'Pair' }, at)).toThrow(/Pair/)
+  })
+})
+
+describe('sampleCalls on higher-order and generic functions', () => {
+  test('samples a generic function once at int and once at the record { n: bigint }, its function values typed to match', () => {
+    const pool = createPool()
+    const keep = generic('countIf', [{ kind: 'array', element: typeVar('T') }, fnType([typeVar('T')], bool)])
+    const calls = sampleCalls({ ...module, functions: [keep] }, { runs: 30, seed: 4, pool })
+    expect(calls).toHaveLength(60)
+    const [ints, boxes] = [calls.slice(0, 30), calls.slice(30)]
+    for (const call of ints) expect((call.args[0] as Value[]).every((value) => typeof value === 'bigint')).toBe(true)
+    for (const call of boxes) expect((call.args[0] as Value[]).every(box)).toBe(true)
+    expect(boxes.some((call) => (call.args[0] as Value[]).length > 0)).toBe(true)
+    const typeOf = new Map(pool.functions().map((entry) => [entry.name, entry.params.map((param) => param.type)]))
+    for (const call of ints) expect(typeOf.get((call.args[1] as FunctionRef).fn)).toEqual([int])
+    for (const call of boxes) expect(typeOf.get((call.args[1] as FunctionRef).fn)).toEqual([BOX])
+  })
+
+  test('a function returning a function gets one to four argument lists under then, each of the returned type', () => {
+    const adder: AstFunction = { ...fn('adder', [int]), result: fnType([int, bool], int) }
+    const calls = sampleCalls({ ...module, functions: [adder, fn('plain', [int])] }, { runs: 50, seed: 5, pool: createPool() })
+    const applied = calls.filter((call) => call.function === 'adder')
+    expect(applied).toHaveLength(50)
+    for (const call of applied) {
+      const lists = call.then ?? []
+      expect(lists.length).toBeGreaterThanOrEqual(1)
+      expect(lists.length).toBeLessThanOrEqual(4)
+      for (const list of lists) {
+        expect(list).toHaveLength(2)
+        expect(typeof list[0]).toBe('bigint')
+        expect(typeof list[1]).toBe('boolean')
+      }
+    }
+    expect(new Set(applied.map((call) => call.then?.length))).toEqual(new Set([1, 2, 3, 4]))
+    for (const call of calls.filter((entry) => entry.function === 'plain')) expect(call).not.toHaveProperty('then')
+  })
+
+  test('a function returning a function that returns a function is refused rather than half compared', () => {
+    const curried: AstFunction = { ...fn('curried', [int]), result: fnType([int], fnType([int], int)) }
+    expect(() => sampleCalls({ ...module, functions: [curried] }, { runs: 1, seed: 0, pool: createPool() })).toThrow(/curried/)
+  })
+
+  test.each([
+    ['a nullable', (t: AstType): AstType => ({ kind: 'nullable', inner: t })],
+    ['an array', (t: AstType): AstType => ({ kind: 'array', element: t })],
+    ['a result', (t: AstType): AstType => ({ kind: 'result', value: t, error: int })],
+  ])('a function value inside %s result is refused with the function named, since only a top-level one is applied', (_, wrap) => {
+    const nested: AstFunction = { ...fn('pick', [bool]), result: wrap(fnType([int], int)) }
+    expect(() => sampleCalls({ ...module, functions: [nested] }, { runs: 1, seed: 0, pool: createPool() })).toThrow(
+      /pick returns a function value inside its result/,
+    )
+  })
+
+  test('a function value in a record field of the result is refused too', () => {
+    const holder: AstTypeDecl = { kind: 'record', name: 'Holder', fields: [{ name: 'f', type: fnType([int], int) }] }
+    const make: AstFunction = { ...fn('make', [int]), result: named('Holder') }
+    expect(() => sampleCalls({ ...module, types: [...module.types, holder], functions: [make] }, { runs: 1, seed: 0, pool: createPool() })).toThrow(
+      /make returns a function value inside its result/,
+    )
+  })
+
+  test('skips lifted lambdas, which the JavaScript module does not export, and resolves types from the imports', () => {
+    const imported: AstTypeDecl = { kind: 'record', name: 'Line', fields: [{ name: 'qty', type: int }] }
+    const lifted: AstFunction = { ...fn('use__lambda1', [int]), lifted: { parent: 'use', captures: [] } }
+    const calls: readonly Call[] = sampleCalls(
+      {
+        ...module,
+        imports: [{ source: 'lib.theorem.ts', module: 'Lib', types: [imported], functions: [] }],
+        functions: [lifted, fn('use', [named('Line')])],
+      },
+      { runs: 10, seed: 6 },
+    )
+    expect(calls.map((call) => call.function)).toEqual(Array.from({ length: 10 }, () => 'use'))
+    for (const call of calls) expect(Object.keys(call.args[0] as object)).toEqual(['qty'])
   })
 })

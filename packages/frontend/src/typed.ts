@@ -20,7 +20,7 @@ export type Typed =
   | { readonly kind: 'let'; readonly type: AstType; readonly name: string; readonly value: Typed; readonly body: Typed }
   | {
       readonly kind: 'record'
-      readonly type: { readonly kind: 'record' | 'union'; readonly name: string }
+      readonly type: Extract<AstType, { readonly kind: 'record' | 'union' }>
       readonly fields: readonly { readonly name: string; readonly value: Typed }[]
     }
   | { readonly kind: 'field'; readonly type: AstType; readonly record: Typed; readonly name: string }
@@ -65,6 +65,19 @@ export type Typed =
   | { readonly kind: 'remove'; readonly type: AstType; readonly map: Typed; readonly key: Typed }
   | { readonly kind: 'size'; readonly type: typeof INT; readonly map: Typed }
   | { readonly kind: 'entries'; readonly type: AstType; readonly map: Typed }
+  | { readonly kind: 'closure'; readonly type: AstType; readonly fn: string; readonly captures: readonly string[] }
+  | { readonly kind: 'apply'; readonly type: AstType; readonly fn: Typed; readonly args: readonly Typed[] }
+  // A let the frontend adds around an expression: `type` is the expression's, so callers still see it; `bound` is the value's.
+  | { readonly kind: 'bind'; readonly type: AstType; readonly name: string; readonly bound: AstType; readonly value: Typed; readonly body: Typed }
+  | { readonly kind: 'array'; readonly type: AstType; readonly items: readonly Typed[] }
+  | {
+      readonly kind: 'update'
+      readonly type: Extract<AstType, { readonly kind: 'record' }>
+      readonly record: { readonly kind: 'var'; readonly type: AstType; readonly name: string }
+      readonly fields: readonly { readonly name: string; readonly value: Typed }[]
+    }
+  | { readonly kind: 'uncons'; readonly type: AstType; readonly array: Typed }
+  | { readonly kind: 'every' | 'some'; readonly type: typeof BOOL; readonly array: Typed; readonly item: string; readonly body: Typed }
 
 export type TypedFunction = Omit<AstFunction, 'body'> & { readonly body: Typed }
 
@@ -84,13 +97,19 @@ export function sameType(a: Type, b: Type): boolean {
       return b.kind === a.kind
     case 'record':
     case 'union':
+      return b.kind === a.kind && b.name === a.name && sameTypes(a.args ?? [], b.args ?? [])
     case 'brand':
     case 'library':
+    case 'typeVar':
       return b.kind === a.kind && b.name === a.name
     case 'literal':
       return b.kind === 'literal' && b.value === a.value
     case 'array':
       return b.kind === 'array' && sameType(a.element, b.element)
+    case 'uncons':
+      return b.kind === 'uncons' && sameType(a.element, b.element)
+    case 'function':
+      return b.kind === 'function' && sameType(a.result, b.result) && sameTypes(a.params, b.params)
     case 'nullable':
       return b.kind === 'nullable' && sameType(a.inner, b.inner)
     case 'result':
@@ -107,6 +126,107 @@ export function join(a: Type, b: Type): Type {
     return { kind: 'nullable', inner: join(a.kind === 'nullable' ? a.inner : a, b.kind === 'nullable' ? b.inner : b) }
   }
   return isInt(a) && isInt(b) && !sameType(a, b) ? INT : a
+}
+
+function sameTypes(a: readonly Type[], b: readonly Type[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((type, i) => {
+      const other = b[i]
+      return other !== undefined && sameType(type, other)
+    })
+  )
+}
+
+// The types a type is built from, in a fixed order, so two types of one shape can be walked side by side.
+export function parts(type: Type): readonly Type[] {
+  switch (type.kind) {
+    case 'record':
+    case 'union':
+      return type.args ?? []
+    case 'array':
+    case 'uncons':
+      return [type.element]
+    case 'nullable':
+      return [type.inner]
+    case 'result':
+      return [type.value, type.error]
+    case 'orderedMap':
+    case 'entry':
+      return [type.value]
+    case 'function':
+      return [...type.params, type.result]
+    default:
+      return []
+  }
+}
+
+// Whether a type names the union, directly or inside any part: the test for a union that contains itself.
+export function mentions(type: Type, union: string): boolean {
+  return (type.kind === 'union' && type.name === union) || parts(type).some((part) => mentions(part, union))
+}
+
+export function typeVars(type: Type): readonly string[] {
+  return type.kind === 'typeVar' ? [type.name] : parts(type).flatMap(typeVars)
+}
+
+// Replaces each bound type variable once: a bound type is never substituted again, so a caller's T bound to a callee's T stays the caller's.
+export function substitute(type: Type, bindings: ReadonlyMap<string, Type>): Type {
+  switch (type.kind) {
+    case 'typeVar':
+      return bindings.get(type.name) ?? type
+    case 'record':
+    case 'union':
+      return type.args === undefined ? type : { ...type, args: type.args.map((arg) => substitute(arg, bindings)) }
+    case 'array':
+    case 'uncons':
+      return { ...type, element: substitute(type.element, bindings) }
+    case 'nullable':
+      return { ...type, inner: substitute(type.inner, bindings) }
+    case 'result':
+      return { ...type, value: substitute(type.value, bindings), error: substitute(type.error, bindings) }
+    case 'orderedMap':
+    case 'entry':
+      return { ...type, value: substitute(type.value, bindings) }
+    case 'function':
+      return { ...type, params: type.params.map((param) => substitute(param, bindings)), result: substitute(type.result, bindings) }
+    default:
+      return type
+  }
+}
+
+// A declared field's type as seen through a generic type's arguments.
+export function instantiate(type: Type, params: readonly string[] = [], args: readonly Type[] = []): Type {
+  const bindings = new Map<string, Type>()
+  for (const [i, param] of params.entries()) {
+    const arg = args[i]
+    if (arg !== undefined) bindings.set(param, arg)
+  }
+  return substitute(type, bindings)
+}
+
+// Binds the type variables `bindings` holds as keys so that `param` becomes `arg`. False when a variable would get two different
+// types or the shapes differ: Lean has no subtyping to reconcile them, so the call is rejected rather than guessed.
+export function unify(param: Type, arg: Type, bindings: Map<string, Type | undefined>): boolean {
+  if (param.kind === 'typeVar' && bindings.has(param.name)) {
+    const bound = bindings.get(param.name)
+    if (bound === undefined) bindings.set(param.name, arg)
+    return bound === undefined || sameType(bound, arg)
+  }
+  // TypeScript passes a T where T | null is expected.
+  if (param.kind === 'nullable' && arg.kind !== 'nullable') return unify(param.inner, arg, bindings)
+  const paramParts = parts(param)
+  const argParts = parts(arg)
+  if (paramParts.length === 0) return sameType(param, arg)
+  const sameHead = param.kind === arg.kind && (!('name' in param) || ('name' in arg && param.name === arg.name))
+  return (
+    sameHead &&
+    paramParts.length === argParts.length &&
+    paramParts.every((part, i) => {
+      const other = argParts[i]
+      return other !== undefined && unify(part, other, bindings)
+    })
+  )
 }
 
 export function toAst(node: Typed): AstExpr {
@@ -195,5 +315,25 @@ export function toAst(node: Typed): AstExpr {
       return { kind: 'size', map: toAst(node.map) }
     case 'entries':
       return { kind: 'entries', map: toAst(node.map) }
+    case 'closure':
+      return { kind: 'closure', fn: node.fn, captures: node.captures }
+    case 'apply':
+      return { kind: 'apply', fn: toAst(node.fn), args: node.args.map(toAst) }
+    case 'bind':
+      return { kind: 'let', name: node.name, type: node.bound, value: toAst(node.value), body: toAst(node.body) }
+    case 'array':
+      return { kind: 'array', items: node.items.map(toAst) }
+    case 'update':
+      return {
+        kind: 'update',
+        record: { kind: 'var', name: node.record.name },
+        type: node.type.name,
+        fields: node.fields.map((field) => ({ name: field.name, value: toAst(field.value) })),
+      }
+    case 'uncons':
+      return { kind: 'uncons', array: toAst(node.array) }
+    case 'every':
+    case 'some':
+      return { kind: node.kind, array: toAst(node.array), item: node.item, body: toAst(node.body) }
   }
 }

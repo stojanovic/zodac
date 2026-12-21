@@ -37,6 +37,23 @@ describe('compare', () => {
     expect(found.map((d) => d.function)).toEqual(['g'])
   })
 
+  test('compares the lists a returned function gives for its argument lists', () => {
+    const applied: readonly Call[] = [{ function: 'adder', args: [1n], then: [[2n], [3n]] }]
+    const list = ok('[{"$bigint":"3"},{"$bigint":"4"}]')
+    expect(compare(applied, { node: [list], lean: [list] })).toEqual([])
+    const other = ok('[{"$bigint":"3"},{"$bigint":"5"}]')
+    expect(compare(applied, { node: [list], lean: [other] }).map((d) => d.function)).toEqual(['adder'])
+  })
+
+  test('a list of the wrong length, or no list, for a call with then is never agreement, even when every side gives it', () => {
+    const applied: readonly Call[] = [{ function: 'adder', args: [1n], then: [[2n], [3n]] }]
+    for (const value of ['[]', '[{"$bigint":"3"}]', '[{"$bigint":"3"},{"$bigint":"4"},{"$bigint":"5"}]', '{"$bigint":"3"}', '{"$fn":"pool__0"}', 'null']) {
+      expect(compare(applied, { node: [ok(value)], lean: [ok(value)] }), value).toHaveLength(1)
+    }
+    const none: readonly Call[] = [{ function: 'adder', args: [1n], then: [] }]
+    expect(compare(none, { node: [ok('[]')], lean: [ok('[]')] })).toEqual([])
+  })
+
   test('finds nothing for no calls', () => {
     expect(compare([], { node: [], lean: [] })).toEqual([])
   })

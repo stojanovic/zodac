@@ -15,11 +15,13 @@ const BIGINT_FLAGS = ts.TypeFlags.BigInt | ts.TypeFlags.BigIntLiteral
 
 export function openFile(file: string): Checked {
   const resolved = path.resolve(file)
+  // The program follows the file's imports, so the types of other theorem files resolve; they are named by their real extension.
   const program = ts.createProgram([resolved], {
     strict: true,
     target: ts.ScriptTarget.ES2023,
     module: ts.ModuleKind.NodeNext,
     moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    allowImportingTsExtensions: true,
     noEmit: true,
     lib: ['lib.es2023.d.ts'],
     types: [],

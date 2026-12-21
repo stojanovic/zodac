@@ -71,6 +71,9 @@ importers:
       '@zodac/frontend':
         specifier: workspace:*
         version: link:../frontend
+      '@zodac/stdlib':
+        specifier: workspace:*
+        version: link:../stdlib
       fast-check:
         specifier: 4.11.0
         version: 4.11.0

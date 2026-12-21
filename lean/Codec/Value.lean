@@ -26,6 +26,11 @@ partial def toJson : Value → Except String Json
   | .record fields => do
     checkNames (fields.map (·.1))
     return Json.mkObj (← fields.mapM fun (k, v) => return (k, ← toJson v))
+  | .closure f [] => do
+    if f.isEmpty then throw "a function value with an empty name"
+    return Json.mkObj [("$fn", .str f)]
+  -- Captured values would have to cross as JavaScript closure state, which has no JSON form.
+  | .closure f _ => throw s!"the function value {f} captured values, so it has no JSON form"
 
 partial def fromJson (j : Json) : Except String Value := do
   match j with
@@ -40,6 +45,12 @@ partial def fromJson (j : Json) : Except String Value := do
       | [(_, .str s)] => return .int (← Ast.parseInt s)
       | [_] => throw "$bigint must be a string"
       | _ => throw "$bigint object with other keys"
+    if pairs.any (·.1 == "$fn") then
+      match pairs with
+      | [(_, .str "")] => throw "$fn must name a function"
+      | [(_, .str f)] => return .closure f []
+      | [_] => throw "$fn must be a string"
+      | _ => throw "$fn object with other keys"
     checkNames (pairs.map (·.1))
     return .record (← pairs.mapM fun (k, v) => return (k, ← fromJson v))
   | _ => throw s!"not a runtime value: {j.compress}"

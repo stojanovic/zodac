@@ -79,6 +79,33 @@ private def field (j : Lean.Json) (key : String) : IO String :=
       | .ok (.str s) => s == "\\ud800"
       | _ => false)
 
+-- A function value crosses by name alone: `{"$fn": name}` is a closure that captured nothing.
+#eval show IO Unit from do
+  check "closure renders" (rendersTo (.closure "double" []) "{\"$fn\":\"double\"}")
+  check "nested closure renders"
+    (rendersTo (.record [("g", .closure "g" []), ("a", .null)]) "{\"a\":null,\"g\":{\"$fn\":\"g\"}}")
+  check "closure with captures renders" (rejectsRender (.closure "addN" [.int 1]))
+  check "closure with a closure capture renders" (rejectsRender (.closure "f" [.closure "g" []]))
+  check "closure with an empty name renders" (rejectsRender (.closure "" []))
+  check "closure inside an array with captures renders" (rejectsRender (.array [.int 1, .closure "f" [.null]]))
+  check "$fn parses to a closure"
+    (match parse "{\"$fn\":\"double\"}" with
+      | .ok (.closure "double" []) => true
+      | _ => false)
+  check "$fn names the tag, not the value"
+    (match parse "{\"$fn\":\"$bigint\"}" with
+      | .ok (.closure "$bigint" []) => true
+      | _ => false)
+  check "nested $fn parses to a closure"
+    (match parse "[{\"x\":{\"$fn\":\"f\"}}]" with
+      | .ok (.array [.record [("x", .closure "f" [])]]) => true
+      | _ => false)
+
+#eval show IO Unit from do
+  for s in ["{\"$fn\":1}", "{\"$fn\":\"\"}", "{\"$fn\":null}", "{\"$fn\":[\"f\"]}", "{\"$fn\":{\"$fn\":\"f\"}}",
+      "{\"$fn\":\"f\",\"g\":null}", "{\"g\":null,\"$fn\":\"f\"}", "{\"$bigint\":\"1\",\"$fn\":\"f\"}"] do
+    check s!"{s} parsed" (rejectsParse s)
+
 #eval show IO Unit from do
   for s in ["{\"$bigint\":\"+5\"}", "{\"$bigint\":\"-\"}", "{\"$bigint\":\"1e3\"}", "{\"$bigint\":\" 1\"}",
       "{\"$bigint\":\"-007\"}", "{\"1a\":{\"$bigint\":\"1\"}}", "{\"\":{\"$bigint\":\"1\"}}",

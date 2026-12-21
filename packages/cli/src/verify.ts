@@ -1,8 +1,9 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AstModule } from '@zodac/frontend'
 import type { Command } from './args.ts'
-import { astPath, runLake } from './lake.ts'
+import { CONSTRUCTS, type Config, type ConfigModule, checkImportOrder, constructs } from './config.ts'
+import { astPath, modulePath, runLake } from './lake.ts'
 
 type Verdict = { readonly name: string; readonly status: string; readonly reasons: readonly string[] }
 
@@ -26,8 +27,14 @@ function parseVerdicts(stdout: string): readonly Verdict[] {
   throw new CheckError(`check-statements printed no verdicts; its last line was: ${line || '(nothing)'}`)
 }
 
-async function verdicts(command: Extract<Command, { command: 'verify' }>, astFile: string): Promise<readonly Verdict[]> {
-  const ast = JSON.parse(await readFile(join(command.leanProject, astFile), 'utf8')) as AstModule
+type Target = { readonly module: string; readonly leanProject: string }
+
+async function readAst(target: Target): Promise<AstModule> {
+  return JSON.parse(await readFile(join(target.leanProject, astPath(target.module)), 'utf8')) as AstModule
+}
+
+async function verdicts(command: Target, ast: AstModule): Promise<readonly Verdict[]> {
+  const astFile = astPath(command.module)
   const names = ast.functions.map((f) => f.name)
   if (names.length === 0) throw new CheckError(`${astFile} declares no functions, so there is nothing to verify`)
   const build = await runLake(command.leanProject, ['build', `${command.module}.Equiv`])
@@ -63,7 +70,7 @@ export function toReport(module: string, found: readonly Verdict[]) {
 export async function verify(command: Extract<Command, { command: 'verify' }>): Promise<number> {
   let found: readonly Verdict[]
   try {
-    found = await verdicts(command, astPath(command.module))
+    found = await verdicts(command, await readAst(command))
   } catch (error) {
     process.stderr.write(`zodac verify: ${(error as Error).message}\n`)
     return 2
@@ -75,4 +82,66 @@ export async function verify(command: Extract<Command, { command: 'verify' }>): 
       process.stdout.write(`${v.name}: translation from AST ${translation} | Node comparison: not run | properties: not tracked\n`)
     }
   return found.every((v) => v.status === 'proven') ? 0 : 1
+}
+
+/** One module's report.json. A function without a verdict counts as unproven, never as proven. */
+export function moduleReport(entry: ConfigModule, ast: AstModule, found: readonly Verdict[]) {
+  const byName = new Map(found.map((v) => [v.name, v]))
+  const functions = ast.functions.map((fn) => {
+    const v = byName.get(fn.name)
+    return {
+      name: fn.name,
+      verdict: v?.status === 'proven' ? ('proven' as const) : ('unproven' as const),
+      reasons: v?.reasons ?? ['check-statements gave no verdict'],
+      constructs: constructs(ast, fn),
+    }
+  })
+  const proven = functions.filter((f) => f.verdict === 'proven').length
+  return { module: entry.module, mustProve: entry.mustProve, proven, total: functions.length, functions }
+}
+
+type ModuleReport = ReturnType<typeof moduleReport>
+
+export function summary(reports: readonly ModuleReport[]): string {
+  const width = Math.max(...CONSTRUCTS.map((c) => c.length), ...reports.map((r) => r.module.length)) + 2
+  const lines = [`${'module'.padEnd(width)}proven/total`]
+  for (const r of reports) lines.push(`${r.module.padEnd(width)}${r.proven}/${r.total}${r.mustProve ? ' (must prove)' : ''}`)
+  lines.push('', `${'construct'.padEnd(width)}functions  proven  share`)
+  const all = reports.flatMap((r) => r.functions)
+  for (const c of CONSTRUCTS) {
+    const using = all.filter((f) => f.constructs.includes(c))
+    if (using.length === 0) continue
+    const proven = using.filter((f) => f.verdict === 'proven').length
+    // Rounded down and compared in integers, so a share just under 90% is never shown or treated as 90%.
+    const share = Math.floor((proven * 100) / using.length)
+    const mark = proven * 10 < using.length * 9 ? '  below 90%' : ''
+    lines.push(`${c.padEnd(width)}${String(using.length).padEnd(11)}${String(proven).padEnd(8)}${share}%${mark}`)
+  }
+  return lines.join('\n') + '\n'
+}
+
+/** Writes a report per module; exits 1 only when a mustProve module has an unproven function. */
+export async function verifyProject(config: Config): Promise<number> {
+  const reports: ModuleReport[] = []
+  try {
+    for (const entry of config.modules) {
+      const target = { module: entry.module, leanProject: config.lean }
+      const ast = await readAst(target)
+      checkImportOrder(config, entry.module, ast)
+      // A module of types only, which other modules import, has no statement to check: it reports 0/0.
+      const report = moduleReport(entry, ast, ast.functions.length === 0 ? [] : await verdicts(target, ast))
+      await writeFile(join(config.lean, `${modulePath(entry.module)}.report.json`), JSON.stringify(report, null, 2) + '\n')
+      reports.push(report)
+    }
+  } catch (error) {
+    process.stderr.write(`zodac verify: ${(error as Error).message}\n`)
+    return 2
+  }
+  for (const r of reports) {
+    for (const f of r.functions.filter((g) => g.verdict !== 'proven')) {
+      process.stderr.write(`${r.mustProve ? 'error' : 'warning'}: ${r.module}.${f.name} is unproven (${f.reasons.join('; ')})\n`)
+    }
+  }
+  process.stdout.write(summary(reports))
+  return reports.some((r) => r.mustProve && r.proven < r.total) ? 1 : 0
 }

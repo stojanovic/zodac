@@ -12,6 +12,16 @@ import CheckFixtures.WrongVariantOrder
 import CheckFixtures.WrongVariantEncoder
 import Golden.Decision.Equiv
 import Golden.Ledger.Equiv
+import CheckFixtures.MissingApplies
+import CheckFixtures.WeakResult
+import CheckFixtures.GenericNoEncode
+import Semantics.FunctionTests
+import Semantics.RecursionTests
+import Semantics.ImportTests
+import Golden.CreditWallet.Money.Equiv
+import Golden.CreditWallet.Rules.Equiv
+import Golden.CreditWallet.Wallet.Equiv
+import Golden.CreditWallet.Cycles.Equiv
 
 /-! Fails the build unless the statement checker gives every fixture exactly the expected verdicts. -/
 
@@ -47,11 +57,59 @@ def Toggle.zero__ast : Semantics.FunDecl where
   params := ["t"]
   body := .int 0
 
-def Toggle.table__zero : Semantics.Calls := Semantics.extend Semantics.noCalls Toggle.zero__ast
+def Toggle.table : Semantics.Table := [Toggle.zero__ast]
 
 open Semantics in
-theorem Toggle.zero__correct (t : Toggle.Toggle) : Toggle.table__zero "zero" [encode t] = .ok (encode (Toggle.zero t)) := by
-  cases t <;> translation_equiv [Toggle.table__zero, Toggle.zero__ast, Toggle.zero]
+theorem Toggle.zero__limit (t : Toggle.Toggle) : limit Toggle.table "zero" [encode t] = .ok (encode (Toggle.zero t)) := by
+  cases t <;> translation_call Toggle.zero__ast [Toggle.zero__ast, Toggle.zero]
+
+open Semantics in
+theorem Toggle.zero__correct (t : Toggle.Toggle) : Returns Toggle.table "zero" [encode t] (encode (Toggle.zero t)) :=
+  limit_ok.mp (Toggle.zero__limit t)
+
+/-- `table` runs another body under `addHundred`'s name, so its theorem proves the identity function. Its own
+`addHundred__ast` is the AST's, so only the table check can reject it. -/
+def Sneaky.addHundred (x : Int) : Int := x
+
+def Sneaky.addHundred__ast : Semantics.FunDecl where
+  name := "addHundred"
+  params := ["x"]
+  body := .bin .add (.var "x") (.int 100)
+
+def Sneaky.identity__ast : Semantics.FunDecl where
+  name := "addHundred"
+  params := ["x"]
+  body := .var "x"
+
+def Sneaky.table : Semantics.Table := [Sneaky.identity__ast]
+
+open Semantics in
+theorem Sneaky.addHundred__limit (x : Int) :
+    limit Sneaky.table "addHundred" [encode x] = .ok (encode (Sneaky.addHundred x)) := by
+  translation_call Sneaky.identity__ast [Sneaky.identity__ast, Sneaky.addHundred]
+
+open Semantics in
+theorem Sneaky.addHundred__correct (x : Int) :
+    Returns Sneaky.table "addHundred" [encode x] (encode (Sneaky.addHundred x)) :=
+  limit_ok.mp (Sneaky.addHundred__limit x)
+
+/-- The literal fixture's function and the `limit` equation it proves first, stated in place of `Returns`. -/
+def NotReturns.addHundred := CheckFixtures.Literal.addHundred
+
+def NotReturns.table : Semantics.Table := CheckFixtures.Literal.table
+
+open Semantics in
+theorem NotReturns.addHundred__correct (x : Int) :
+    limit NotReturns.table "addHundred" [encode x] = .ok (encode (NotReturns.addHundred x)) :=
+  CheckFixtures.Literal.addHundred__limit x
+
+/-- Has the function and its theorem but no `table`. -/
+def NoTable.addHundred := CheckFixtures.Literal.addHundred
+
+theorem NoTable.addHundred__correct (x : Int) :
+    Semantics.Returns CheckFixtures.Literal.table "addHundred" [Semantics.encode x]
+      (Semantics.encode (NoTable.addHundred x)) :=
+  CheckFixtures.Literal.addHundred__correct x
 
 private def proven (name : String) : Verdict := { name, status := "proven", reasons := [] }
 
@@ -129,8 +187,34 @@ private def withTotalsReordered (m : Ast.Module) : Ast.Module :=
   let ast := withSub (← golden)
   unless ast.functions.map (·.body) |>.head? |>.any (· matches .let_ _ _ (.bin .sub _ _) _) do
     throwError "changed AST: the first add was not changed to sub"
+  let table := "Golden.Purchase.table differs from the frontend's functions"
   expectVerdicts "changed AST" (← checkModule ast `Golden.Purchase `Golden.Purchase)
-    [rejected "decideRequest" [differs, "AST differs from the frontend's AST"], rejected "decideMonth" [differs]]
+    [rejected "decideRequest" [table, "AST differs from the frontend's AST"], rejected "decideMonth" [table]]
+
+-- A table the AST does not have: one function fewer, or the same functions in another order.
+#eval show MetaM Unit from do
+  let m ← golden
+  let reason := "Golden.Purchase.table differs from the frontend's functions"
+  expectVerdicts "table with a function fewer" (← checkModule { m with functions := m.functions.take 1 } `Golden.Purchase `Golden.Purchase)
+    [rejected "decideRequest" [reason]]
+  expectVerdicts "table reordered" (← checkModule { m with functions := m.functions.reverse } `Golden.Purchase `Golden.Purchase)
+    [rejected "decideMonth" [reason], rejected "decideRequest" [reason]]
+
+-- Fails if the statement named `table` without the kernel checking it against the AST: every other check passes.
+#eval show MetaM Unit from do
+  unless (← getEnv).find? ``StatementCheck.Tests.Sneaky.addHundred__correct matches some (.thmInfo _) do
+    throwError "sneaky table: Lean did not accept addHundred__correct"
+  expectVerdicts "sneaky table" (← checkModule literalAst `StatementCheck.Tests.Sneaky `StatementCheck.Tests.Sneaky)
+    [rejected "addHundred" ["StatementCheck.Tests.Sneaky.table differs from the frontend's functions"]]
+
+#eval show MetaM Unit from do
+  expectVerdicts "no table" (← checkModule literalAst `StatementCheck.Tests.NoTable `StatementCheck.Tests.NoTable)
+    [rejected "addHundred" ["missing constant StatementCheck.Tests.NoTable.table"]]
+
+-- The `limit` equation implies `Returns`, but the checker states `Returns` and accepts nothing else.
+#eval show MetaM Unit from do
+  expectVerdicts "limit in place of Returns"
+    (← checkModule literalAst `StatementCheck.Tests.NotReturns `StatementCheck.Tests.NotReturns) [rejected "addHundred" [differs]]
 
 #eval show MetaM Unit from do
   let reason :=
@@ -291,12 +375,17 @@ def Pairs.count__ast : Semantics.FunDecl where
   params := ["m"]
   body := .length (.var "m")
 
-def Pairs.table__count : Semantics.Calls := Semantics.extend Semantics.noCalls Pairs.count__ast
+def Pairs.table : Semantics.Table := [Pairs.count__ast]
+
+open Semantics in
+theorem Pairs.count__limit (m : List (Int × Bool)) :
+    limit Pairs.table "count" [encode m] = .ok (encode (Pairs.count m)) := by
+  translation_call Pairs.count__ast [Pairs.count__ast, Pairs.count]
 
 open Semantics in
 theorem Pairs.count__correct (m : List (Int × Bool)) :
-    Pairs.table__count "count" [encode m] = .ok (encode (Pairs.count m)) := by
-  translation_equiv [Pairs.table__count, Pairs.count__ast, Pairs.count]
+    Returns Pairs.table "count" [encode m] (encode (Pairs.count m)) :=
+  limit_ok.mp (Pairs.count__limit m)
 
 private def countAst (value : Ast.Ty) : Ast.Module where
   version := 4
@@ -318,11 +407,15 @@ def Entry.key__ast : Semantics.FunDecl where
   params := ["e"]
   body := .field (.var "e") "key"
 
-def Entry.table__key : Semantics.Calls := Semantics.extend Semantics.noCalls Entry.key__ast
+def Entry.table : Semantics.Table := [Entry.key__ast]
 
 open Semantics in
-theorem Entry.key__correct (e : Int × Bool) : Entry.table__key "key" [encode e] = .ok (encode (Entry.key e)) := by
-  translation_equiv [Entry.table__key, Entry.key__ast, Entry.key]
+theorem Entry.key__limit (e : Int × Bool) : limit Entry.table "key" [encode e] = .ok (encode (Entry.key e)) := by
+  translation_call Entry.key__ast [Entry.key__ast, Entry.key]
+
+open Semantics in
+theorem Entry.key__correct (e : Int × Bool) : Returns Entry.table "key" [encode e] (encode (Entry.key e)) :=
+  limit_ok.mp (Entry.key__limit e)
 
 private def keyAst (value : Ast.Ty) : Ast.Module where
   version := 4
@@ -334,5 +427,320 @@ private def keyAst (value : Ast.Ty) : Ast.Module where
   expectVerdicts "entry" (← checkModule (keyAst .bool) `StatementCheck.Tests.Entry `StatementCheck.Tests.Entry) [proven "key"]
   expectVerdicts "entry with another value type"
     (← checkModule (keyAst .int) `StatementCheck.Tests.Entry `StatementCheck.Tests.Entry) [rejected "key" [differs]]
+
+/-! Version 5: function values, type parameters, recursive unions and imports, checked against the `Semantics`
+reference modules, whose definitions and theorems are in the form the translator renders. -/
+
+private def decodeAst (json : String) : MetaM Ast.Module :=
+  match Lean.Json.parse json >>= Ast.Module.fromJson? with
+  | .ok m => pure m
+  | .error e => throwError "the AST did not decode: {e}"
+
+/-- Longer keys first: each replacement may hold the keys after it. -/
+private def fill (text : String) : String :=
+  [("$DECL_ITEM", r#"{"kind": "record", "name": "Item", "fields": [{"name": "id", "type": $INT}, {"name": "amount", "type": $INT}]}"#),
+    ("$DECL_RULE", r#"{"kind": "record", "name": "Rule", "fields": [{"name": "rate", "type": $INT}, {"name": "adjust", "type": $FN}]}"#),
+    ("$FN", r#"{"kind": "function", "params": [$INT], "result": $INT}"#),
+    ("$ONE_ITEM", r#"{"kind": "record", "name": "Item"}"#),
+    ("$ITEMS", r#"{"kind": "array", "element": {"kind": "record", "name": "Item"}}"#),
+    ("$TVAR", r#"{"kind": "typeVar", "name": "T"}"#),
+    ("$TIER", r#"{"kind": "union", "name": "Tier"}"#),
+    ("$INT", r#"{"kind": "int"}"#)].foldl (fun t (key, value) => t.replace key value) text
+
+private def functionsJson : String := fill r#"{"version": 5, "source": "functions.theorem.ts", "types": [$DECL_ITEM, $DECL_RULE],
+  "functions": [
+    {"name": "sumBy", "typeParams": ["T"], "params": [{"name": "xs", "type": {"kind": "array", "element": $TVAR}},
+      {"name": "f", "type": {"kind": "function", "params": [$TVAR], "result": $INT}}], "result": $INT,
+      "body": {"kind": "fold", "array": {"kind": "var", "name": "xs"}, "init": {"kind": "int", "value": "0"}, "acc": "acc", "item": "x",
+        "body": {"kind": "bin", "op": "add", "left": {"kind": "var", "name": "acc"},
+          "right": {"kind": "apply", "fn": {"kind": "var", "name": "f"}, "args": [{"kind": "var", "name": "x"}]}}}},
+    {"name": "amountTotal__lambda1", "params": [{"name": "r", "type": $ONE_ITEM}], "result": $INT,
+      "lifted": {"parent": "amountTotal", "captures": []},
+      "body": {"kind": "field", "record": {"kind": "var", "name": "r"}, "name": "amount"}},
+    {"name": "amountTotal", "params": [{"name": "items", "type": $ITEMS}], "result": $INT,
+      "body": {"kind": "call", "fn": "sumBy", "args": [{"kind": "var", "name": "items"}, {"kind": "closure", "fn": "amountTotal__lambda1", "captures": []}]}},
+    {"name": "adder__lambda1", "params": [{"name": "k", "type": $INT}, {"name": "x", "type": $INT}], "result": $INT,
+      "lifted": {"parent": "adder", "captures": ["k"]},
+      "body": {"kind": "bin", "op": "add", "left": {"kind": "var", "name": "x"}, "right": {"kind": "var", "name": "k"}}},
+    {"name": "adder", "params": [{"name": "k", "type": $INT}], "result": $FN,
+      "body": {"kind": "closure", "fn": "adder__lambda1", "captures": ["k"]}},
+    {"name": "addAll", "params": [{"name": "k", "type": $INT}, {"name": "xs", "type": {"kind": "array", "element": $INT}}],
+      "result": {"kind": "array", "element": $INT},
+      "body": {"kind": "map", "array": {"kind": "var", "name": "xs"}, "item": "x",
+        "body": {"kind": "apply", "fn": {"kind": "call", "fn": "adder", "args": [{"kind": "var", "name": "k"}]}, "args": [{"kind": "var", "name": "x"}]}}},
+    {"name": "applyRule", "params": [{"name": "r", "type": {"kind": "record", "name": "Rule"}}, {"name": "x", "type": $INT}], "result": $INT,
+      "body": {"kind": "bin", "op": "add",
+        "left": {"kind": "apply", "fn": {"kind": "field", "record": {"kind": "var", "name": "r"}, "name": "adjust"}, "args": [{"kind": "var", "name": "x"}]},
+        "right": {"kind": "field", "record": {"kind": "var", "name": "r"}, "name": "rate"}}}]}"#
+
+-- `FunctionTests` proves no theorem for its lifted lambdas; these state them like any function.
+namespace Functions
+
+open Semantics FunctionTests
+
+theorem sumBy__correct : type_of% @FunctionTests.sumBy__correct := @FunctionTests.sumBy__correct
+
+theorem amountTotal__lambda1__correct (r : Item) :
+    Returns FunctionTests.table "amountTotal__lambda1" [encode r] (encode (amountTotal__lambda1 r)) :=
+  limit_ok.mp (amountTotal__lambda1__limit r)
+
+theorem amountTotal__correct : type_of% @FunctionTests.amountTotal__correct := @FunctionTests.amountTotal__correct
+
+theorem adder__lambda1__correct (k : Int) (x : Int) :
+    Returns FunctionTests.table "adder__lambda1" [encode k, encode x] (encode (adder__lambda1 k x)) :=
+  limit_ok.mp (adder__lambda1__limit k x)
+
+theorem adder__correct : type_of% @FunctionTests.adder__correct := @FunctionTests.adder__correct
+
+theorem addAll__correct : type_of% @FunctionTests.addAll__correct := @FunctionTests.addAll__correct
+
+theorem applyRule__correct : type_of% @FunctionTests.applyRule__correct := @FunctionTests.applyRule__correct
+
+end Functions
+
+-- A generic function with a function parameter, a function result, a record holding a function, and lifted lambdas.
+#eval show MetaM Unit from do
+  expectVerdicts "function values" (← checkModule (← decodeAst functionsJson) `FunctionTests `StatementCheck.Tests.Functions)
+    (["sumBy", "amountTotal__lambda1", "amountTotal", "adder__lambda1", "adder", "addAll", "applyRule"].map proven)
+
+private def recursionJson : String := fill r#"{"version": 5, "source": "recursion.theorem.ts",
+  "types": [{"kind": "union", "name": "Tier", "tag": "kind", "variants": [
+    {"fields": [{"name": "kind", "type": {"kind": "literal", "value": "flat"}}, {"name": "rate", "type": $INT}]},
+    {"fields": [{"name": "kind", "type": {"kind": "literal", "value": "split"}}, {"name": "first", "type": $TIER}, {"name": "rest", "type": $TIER}]}]}],
+  "functions": [
+    {"name": "tierTotal", "params": [{"name": "t", "type": $TIER}], "result": $INT, "recursion": {"kind": "union", "param": "t"},
+      "body": {"kind": "match", "on": "t", "union": "Tier", "arms": [{"tag": "flat", "body": {"kind": "field", "record": {"kind": "var", "name": "t"}, "name": "rate"}}],
+        "default": {"kind": "bin", "op": "add",
+          "left": {"kind": "call", "fn": "tierTotal", "args": [{"kind": "field", "record": {"kind": "var", "name": "t"}, "name": "first"}]},
+          "right": {"kind": "call", "fn": "tierTotal", "args": [{"kind": "field", "record": {"kind": "var", "name": "t"}, "name": "rest"}]}}}},
+    {"name": "sumAll", "params": [{"name": "xs", "type": {"kind": "array", "element": $INT}}], "result": $INT, "recursion": {"kind": "uncons", "param": "xs"},
+      "body": {"kind": "let", "name": "u", "type": {"kind": "nullable", "inner": {"kind": "uncons", "element": $INT}},
+        "value": {"kind": "uncons", "array": {"kind": "var", "name": "xs"}},
+        "body": {"kind": "ifNull", "value": {"kind": "var", "name": "u"}, "then": {"kind": "int", "value": "0"},
+          "else": {"kind": "bin", "op": "add", "left": {"kind": "field", "record": {"kind": "var", "name": "u"}, "name": "head"},
+            "right": {"kind": "call", "fn": "sumAll", "args": [{"kind": "field", "record": {"kind": "var", "name": "u"}, "name": "tail"}]}}}}},
+    {"name": "triangle", "params": [{"name": "n", "type": $INT}], "result": $INT, "recursion": {"kind": "countdown", "param": "n"},
+      "body": {"kind": "if", "cond": {"kind": "cmp", "op": "le", "left": {"kind": "var", "name": "n"}, "right": {"kind": "int", "value": "0"}},
+        "then": {"kind": "int", "value": "0"},
+        "else": {"kind": "bin", "op": "add", "left": {"kind": "var", "name": "n"},
+          "right": {"kind": "call", "fn": "triangle", "args": [{"kind": "bin", "op": "sub", "left": {"kind": "var", "name": "n"}, "right": {"kind": "int", "value": "1"}}]}}}},
+    {"name": "tierTotals", "params": [{"name": "ts", "type": {"kind": "array", "element": $TIER}}], "result": {"kind": "array", "element": $INT},
+      "body": {"kind": "map", "array": {"kind": "var", "name": "ts"}, "item": "t", "body": {"kind": "call", "fn": "tierTotal", "args": [{"kind": "var", "name": "t"}]}}}]}"#
+
+#eval show MetaM Unit from do
+  expectVerdicts "recursion" (← checkModule (← decodeAst recursionJson) `RecursionTests `RecursionTests)
+    (["tierTotal", "sumAll", "triangle", "tierTotals"].map proven)
+
+/-- A recursive union whose `Encode` instance drops the tail: a statement over it would range over every chain
+while relating only its first link to the value the table receives. -/
+inductive Chain.Chain where
+  | done
+  | link (rest : Chain.Chain)
+
+def Chain.Chain.toValue : Chain.Chain → Semantics.Value
+  | .done => .record [("kind", .str "done")]
+  | .link _ => .record [("kind", .str "link"), ("rest", .null)]
+
+instance : Semantics.Encode Chain.Chain := ⟨Chain.Chain.toValue⟩
+
+def Chain.zero (_ : Chain.Chain) : Int := 0
+
+def Chain.zero__ast : Semantics.FunDecl where
+  name := "zero"
+  params := ["c"]
+  body := .int 0
+
+def Chain.table : Semantics.Table := [Chain.zero__ast]
+
+open Semantics in
+theorem Chain.zero__limit (c : Chain.Chain) : limit Chain.table "zero" [encode c] = .ok (encode (Chain.zero c)) := by
+  translation_call Chain.zero__ast [Chain.zero__ast, Chain.zero]
+
+open Semantics in
+theorem Chain.zero__correct (c : Chain.Chain) : Returns Chain.table "zero" [encode c] (encode (Chain.zero c)) :=
+  limit_ok.mp (Chain.zero__limit c)
+
+private def chainAst : Ast.Module where
+  version := 5
+  source := "chain.theorem.ts"
+  types := [.union "Chain" "kind" [[{ name := "kind", type := .literal (.str "done") }],
+    [{ name := "kind", type := .literal (.str "link") }, { name := "rest", type := .union "Chain" }]]]
+  functions := [{ name := "zero", params := [{ name := "c", type := .union "Chain" }], result := .int, body := .int 0 }]
+
+-- Fails if a recursive union's encoder were taken from its `Encode` instance without the kernel checking each constructor.
+#eval show MetaM Unit from do
+  unless (← getEnv).find? ``StatementCheck.Tests.Chain.zero__correct matches some (.thmInfo _) do
+    throwError "chain: Lean did not accept zero__correct"
+  expectVerdicts "recursive encoder" (← checkModule chainAst `StatementCheck.Tests.Chain `StatementCheck.Tests.Chain)
+    [rejected "zero" ["the Encode instance of Chain does not encode StatementCheck.Tests.Chain.Chain.link as the AST's fields do"]]
+
+/-- A record holding a function whose `Rep` leaves the function unrelated: a statement over it would hold for every
+function value at all. -/
+structure LooseRep.Rule where
+  rate : Int
+  adjust : Int → Int
+
+def LooseRep.Rule.Rep (_ : Semantics.Table) (v : Semantics.Value) (r : LooseRep.Rule) : Prop :=
+  ∃ fv, v = .record [("rate", Semantics.encode r.rate), ("adjust", fv)]
+
+def LooseRep.rateOf (r : LooseRep.Rule) : Int := r.rate
+
+def LooseRep.rateOf__ast : Semantics.FunDecl where
+  name := "rateOf"
+  params := ["r"]
+  body := .field (.var "r") "rate"
+
+def LooseRep.table : Semantics.Table := [LooseRep.rateOf__ast]
+
+open Semantics in
+theorem LooseRep.rateOf__correct (rv : Value) (r : LooseRep.Rule) (hr : LooseRep.Rule.Rep LooseRep.table rv r) :
+    Returns LooseRep.table "rateOf" [rv] (encode (LooseRep.rateOf r)) := by
+  obtain ⟨fv, rfl⟩ := hr
+  have h : limit LooseRep.table "rateOf" [.record [("rate", encode r.rate), ("adjust", fv)]] = .ok (encode (LooseRep.rateOf r)) := by
+    translation_call LooseRep.rateOf__ast [LooseRep.rateOf__ast, LooseRep.rateOf]
+  exact limit_ok.mp h
+
+private def rateOfAst : Ast.Module where
+  version := 5
+  source := "looseRep.theorem.ts"
+  types := [.record "Rule" [{ name := "rate", type := .int }, { name := "adjust", type := .function [.int] .int }]]
+  functions := [{ name := "rateOf", params := [{ name := "r", type := .record "Rule" }], result := .int, body := .field (.var "r") "rate" }]
+
+#eval show MetaM Unit from do
+  unless (← getEnv).find? ``StatementCheck.Tests.LooseRep.rateOf__correct matches some (.thmInfo _) do
+    throwError "loose Rep: Lean did not accept rateOf__correct"
+  expectVerdicts "loose Rep" (← checkModule rateOfAst `StatementCheck.Tests.LooseRep `StatementCheck.Tests.LooseRep)
+    [rejected "rateOf" ["StatementCheck.Tests.LooseRep.Rule.Rep differs from the relation the AST's fields give"]]
+
+private def importsJson (module : String) : String := (fill r#"{"version": 5, "source": "imports.theorem.ts",
+  "imports": [{"source": "functions.theorem.ts", "module": "$MODULE", "types": [$DECL_ITEM, $DECL_RULE],
+    "functions": [{"name": "sumBy", "typeParams": ["T"], "params": [{"name": "xs", "type": {"kind": "array", "element": $TVAR}},
+      {"name": "f", "type": {"kind": "function", "params": [$TVAR], "result": $INT}}], "result": $INT}]}],
+  "types": [],
+  "functions": [
+    {"name": "doubledTotal__lambda1", "params": [{"name": "r", "type": $ONE_ITEM}], "result": $INT,
+      "lifted": {"parent": "doubledTotal", "captures": []},
+      "body": {"kind": "bin", "op": "mul", "left": {"kind": "field", "record": {"kind": "var", "name": "r"}, "name": "amount"}, "right": {"kind": "int", "value": "2"}}},
+    {"name": "doubledTotal", "params": [{"name": "items", "type": $ITEMS}], "result": $INT,
+      "body": {"kind": "call", "fn": "sumBy", "args": [{"kind": "var", "name": "items"}, {"kind": "closure", "fn": "doubledTotal__lambda1", "captures": []}]}}]}"#).replace
+  "$MODULE" module
+
+namespace Imports
+
+open Semantics
+
+theorem doubledTotal__lambda1__correct (r : FunctionTests.Item) :
+    Returns ImportTests.table "doubledTotal__lambda1" [encode r] (encode (ImportTests.doubledTotal__lambda1 r)) :=
+  limit_ok.mp (ImportTests.doubledTotal__lambda1__limit r)
+
+theorem doubledTotal__correct : type_of% @ImportTests.doubledTotal__correct := @ImportTests.doubledTotal__correct
+
+end Imports
+
+-- The control names the module that declares Item; naming another one rejects, so the import's namespace is the one used.
+#eval show MetaM Unit from do
+  expectVerdicts "imports" (← checkModule (← decodeAst (importsJson "FunctionTests")) `ImportTests `StatementCheck.Tests.Imports)
+    [proven "doubledTotal__lambda1", proven "doubledTotal"]
+  let notStructure (n : String) := s!"structure RecursionTests.{n} differs from the AST: it is not a structure"
+  expectVerdicts "imported types in another namespace"
+    (← checkModule (← decodeAst (importsJson "RecursionTests")) `ImportTests `StatementCheck.Tests.Imports)
+    (["doubledTotal__lambda1", "doubledTotal"].map (rejected · [notStructure "Item", notStructure "Rule"]))
+
+-- A table without the import's functions in front of the module's own is another program.
+#eval show MetaM Unit from do
+  let ast ← decodeAst (importsJson "FunctionTests")
+  expectVerdicts "table without its import" (← checkModule { ast with imports := [] } `ImportTests `StatementCheck.Tests.Imports)
+    (["doubledTotal__lambda1", "doubledTotal"].map (rejected · ["ImportTests.table differs from the frontend's functions"]))
+
+private def keepAst5 : Ast.Module where
+  version := 5
+  source := "missingApplies.theorem.ts"
+  types := []
+  functions := [{
+    name := "keep", params := [{ name := "x", type := .int }, { name := "f", type := .function [.int] .int }], result := .int
+    body := .var "x" }]
+
+open Semantics CheckFixtures.MissingApplies in
+theorem MissingAppliesControl.keep__correct (x : Int) (fv : Value) (f : Int → Int)
+    (_ : ∀ y : Int, Applies table fv [encode y] (encode (f y))) : Returns table "keep" [encode x, fv] (encode (keep x f)) :=
+  CheckFixtures.MissingApplies.keep__correct x fv f
+
+-- The control states the hypothesis and passes, so only its absence rejects the fixture.
+#eval show MetaM Unit from do
+  expectVerdicts "function parameter with its hypothesis"
+    (← checkModule keepAst5 `CheckFixtures.MissingApplies `StatementCheck.Tests.MissingAppliesControl) [proven "keep"]
+  expectVerdicts "function parameter without its hypothesis"
+    (← checkModule keepAst5 `CheckFixtures.MissingApplies `CheckFixtures.MissingApplies) [rejected "keep" [differs]]
+
+private def adderAst : Ast.Module where
+  version := 5
+  source := "weakResult.theorem.ts"
+  types := []
+  functions := [
+    { name := "adder__lambda1", params := [{ name := "k", type := .int }, { name := "x", type := .int }], result := .int
+      body := .bin .add (.var "x") (.var "k"), lifted := some { parent := "adder", captures := ["k"] } },
+    { name := "adder", params := [{ name := "k", type := .int }], result := .function [.int] .int, body := .closure "adder__lambda1" ["k"] }]
+
+theorem WeakResultControl.adder__lambda1__correct : type_of% @CheckFixtures.WeakResult.adder__lambda1__correct :=
+  @CheckFixtures.WeakResult.adder__lambda1__correct
+
+open Semantics CheckFixtures.WeakResult in
+theorem WeakResultControl.adder__correct (k : Int) :
+    ∃ v, Returns table "adder" [encode k] v ∧ ∀ x : Int, Applies table v [encode x] (encode (adder k x)) := by
+  obtain ⟨v, hv, hap⟩ := adder__limit k
+  exact ⟨v, limit_ok.mp hv, fun x => limit_apply.mp (hap x)⟩
+
+#eval show MetaM Unit from do
+  expectVerdicts "function result that applies"
+    (← checkModule adderAst `CheckFixtures.WeakResult `StatementCheck.Tests.WeakResultControl)
+    [proven "adder__lambda1", proven "adder"]
+  expectVerdicts "function result without Applies" (← checkModule adderAst `CheckFixtures.WeakResult `CheckFixtures.WeakResult)
+    [proven "adder__lambda1", rejected "adder" [differs]]
+
+private def countAst5 : Ast.Module where
+  version := 5
+  source := "genericNoEncode.theorem.ts"
+  types := []
+  functions := [{
+    name := "count", typeParams := ["T"], params := [{ name := "xs", type := .array (.typeVar "T") }], result := .int
+    body := .length (.var "xs") }]
+
+open Semantics CheckFixtures.GenericNoEncode in
+theorem GenericControl.count__correct {T : Type} [Encode T] (xs : List T) :
+    Returns table "count" [encode xs] (encode (count xs)) :=
+  limit_ok.mp (count__limit xs)
+
+#eval show MetaM Unit from do
+  expectVerdicts "type parameter with Encode"
+    (← checkModule countAst5 `CheckFixtures.GenericNoEncode `StatementCheck.Tests.GenericControl) [proven "count"]
+  expectVerdicts "type parameter without Encode"
+    (← checkModule countAst5 `CheckFixtures.GenericNoEncode `CheckFixtures.GenericNoEncode) [rejected "count" [differs]]
+
+-- A function type whose parameter is itself a function has no statement form: the checker throws, never passes.
+#eval show MetaM Unit from do
+  let ast := { keepAst5 with functions := keepAst5.functions.map fun f =>
+    { f with params := [{ name := "x", type := .int }, { name := "f", type := .function [.function [.int] .int] .int }] } }
+  let threw ← try discard (checkModule ast `CheckFixtures.MissingApplies `StatementCheck.Tests.MissingAppliesControl); pure false
+    catch _ => pure true
+  unless threw do throwError "higher-order function parameter: the checker returned verdicts instead of failing"
+
+/-- The credit wallet's four modules, each with every function of its AST, in AST order. -/
+private def walletModules : List (String × Name × List String) :=
+  [("Golden/CreditWallet/Money.ast.json", `Golden.CreditWallet.Money, ["maxAmount", "isAmount", "sumBy"]),
+    ("Golden/CreditWallet/Rules.ast.json", `Golden.CreditWallet.Rules,
+      ["ruleGrant", "isValidRule", "withGrantRule", "spendFloor", "isValidLastDay"]),
+    ("Golden/CreditWallet/Wallet.ast.json", `Golden.CreditWallet.Wallet,
+      ["maxCycleLength", "maxSpends", "isValidSpend", "isValid", "proratedGrant", "carriedOver", "spendAmount",
+        "sumAmounts", "countsAgainstCarry", "onOrBefore__lambda1", "onOrBefore", "spentThrough", "unspentCarry",
+        "expiredAmount", "closeCycle", "withSpend", "canSpend"]),
+    ("Golden/CreditWallet/Cycles.ast.json", `Golden.CreditWallet.Cycles, ["nextCycle", "closeCycles"])]
+
+#eval show MetaM Unit from do
+  let mut failures : List String := []
+  for (file, module, functions) in walletModules do
+    let actual ← checkModule (← Ast.Module.load file) module module
+    unless actual == functions.map proven do
+      failures := failures ++ [s!"{module}: {repr (actual.filter (·.status != "proven"))}, verdicts for {actual.map (·.name)}"]
+  unless failures.isEmpty do throwError "credit wallet: {String.intercalate "\n" failures}"
 
 end StatementCheck.Tests

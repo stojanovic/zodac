@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test } from 'vitest'
+import type { AstTypeDecl } from '../src/ast.ts'
 import { type AstExpr, type AstModule, type CompileResult, compileFile, formatDiagnostic } from '../src/index.ts'
 
 // The directory sits inside the package so that @zodac/stdlib resolves through the package's own dependencies.
@@ -68,7 +69,7 @@ const rejections: readonly { readonly code: string; readonly line: number; reado
   { code: 'S110', line: 2, source: lines('export function f(a: bigint): bigint {', '  return a / 2n', '}') },
   { code: 'S111', line: 2, source: lines('export type R = {', '  a: bigint', '}') },
   { code: 'S112', line: 2, source: lines('export function f(a: bigint): bigint {', '  return a ** 2n', '}') },
-  { code: 'S113', line: 1, source: lines("import type { T } from './lib.js'", 'export function f(a: bigint): bigint {', '  return a', '}') },
+  { code: 'S113', line: 1, source: lines("import type { T } from './lib.ts'", 'export function f(a: bigint): bigint {', '  return a', '}') },
   {
     code: 'S114',
     line: 6,
@@ -399,8 +400,8 @@ test('a statement after a full if/else is S120', () => {
   expect(found(compileSource(source))).toContain('S120:7')
 })
 
-test('a function calling itself is S108', () => {
-  expect(found(compileSource(lines('export function f(a: bigint): bigint {', '  return f(a)', '}')))).toStrictEqual(['S108:2'])
+test('a function calling itself with an argument that does not decrease is S131 at the call', () => {
+  expect(foundAt(compileSource(lines('export function f(a: bigint): bigint {', '  return f(a)', '}')))).toStrictEqual(['S131:2:10'])
 })
 
 test('=== on records is S107', () => {
@@ -419,13 +420,11 @@ test.each([
   expect(found(compileSource(source))).toStrictEqual(['S112:3'])
 })
 
-test.each([
-  [8, []],
-  [9, ['S128:28']],
-])('a loop body with %i sequential ifs gives %j', (count, expected) => {
+// Writing the rest of the body into both branches would double the ifs per if; joining writes each if once.
+test.each([9, 20])('a loop body with %i sequential ifs compiles, with each if written once', (count) => {
   const ifs = Array.from({ length: count }, (_, i) => `    if (t > ${i}n) {\n      s += t\n    }`)
   const source = lines('export function f(ts: readonly bigint[]): bigint {', '  let s = 0n', '  for (const t of ts) {', ...ifs, '  }', '  return s', '}')
-  expect(found(compileSource(source))).toStrictEqual(expected)
+  expect(JSON.stringify(bodyOf(source, 'f')).match(/"kind":"if"/g)).toHaveLength(count)
 })
 
 test('an element access on a record is S112, since S127 names the array wrappers', () => {
@@ -433,32 +432,14 @@ test('an element access on a record is S112, since S127 names the array wrappers
   expect(foundAt(compileSource(source))).toStrictEqual(['S112:6:10'])
 })
 
-test('a const declared inside a loop branch is out of scope after the branch, so the same name may follow', () => {
-  const source = lines(
-    'export function f(ts: readonly bigint[]): bigint {',
-    '  let s = 0n',
-    '  for (const t of ts) {',
-    '    if (t > 0n) {',
-    '      const d = t * 2n',
-    '      s += d',
-    '    }',
-    '    const d = t + 1n',
-    '    s += d',
-    '  }',
-    '  return s',
-    '}',
-  )
-  expect(found(compileSource(source))).toStrictEqual([])
-})
-
 test('reading .length of an array is S127', () => {
   expect(found(compileSource(lines('export function f(xs: readonly bigint[]): number {', '  return xs.length', '}')))).toStrictEqual(['S101:1', 'S127:2'])
 })
 
-test('a spread or computed key in an object literal is S114', () => {
+test('a lone spread of a value of the record type is an update with no fields, and a computed key is S114', () => {
   const spread = lines(point.trimEnd(), 'export function f(p: Point): Point {', '  return { ...p }', '}')
   const computed = lines(point.trimEnd(), 'export function f(p: Point): Point {', "  return { ['x']: p.x, y: p.y }", '}')
-  expect(found(compileSource(spread))).toStrictEqual(['S114:6'])
+  sameJson(bodyOf(spread, 'f'), { kind: 'update', record: { kind: 'var', name: 'p' }, type: 'Point', fields: [] })
   expect(found(compileSource(computed))).toContain('S114:6')
 })
 
@@ -484,8 +465,8 @@ test('a this parameter is S112 rather than an extra argument', () => {
   expect(found(compileSource(source))).toContain('S112:5')
 })
 
-test('a record type that refers to itself is S119', () => {
-  expect(found(compileSource(lines('export type Chain = {', '  readonly next: Chain', '}')))).toStrictEqual(['S119:2'])
+test('a record type that refers to itself is S131', () => {
+  expect(foundAt(compileSource(lines('export type Chain = {', '  readonly next: Chain', '}')))).toStrictEqual(['S131:2:18'])
 })
 
 test('a mutable array type is S111', () => {
@@ -1416,6 +1397,38 @@ const accepted: readonly { readonly name: string; readonly source: string; reado
     source: collection('xs: readonly bigint[]): readonly (bigint | null)[]', 'xs.map((x) => null)'),
     body: { kind: 'map', array: xs, item: 'x', body: { kind: 'null' } },
   },
+  {
+    name: 'a map callback that is a function name, bound once and applied to a generated item',
+    source: collection('xs: readonly bigint[]): readonly bigint[]', 'xs.map(g)', ['export function g(a: bigint): bigint {', '  return a', '}']),
+    body: {
+      kind: 'let',
+      name: 'callback__1',
+      type: { kind: 'function', params: [{ kind: 'int' }], result: { kind: 'int' } },
+      value: { kind: 'closure', fn: 'g', captures: [] },
+      body: {
+        kind: 'map',
+        array: xs,
+        item: 'item__1',
+        body: { kind: 'apply', fn: { kind: 'var', name: 'callback__1' }, args: [{ kind: 'var', name: 'item__1' }] },
+      },
+    },
+  },
+  {
+    name: 'a sortBy key that is a function name',
+    source: collection('xs: readonly bigint[]): readonly bigint[]', 'sortBy(xs, g)', ['export function g(a: bigint): bigint {', '  return a', '}']),
+    body: {
+      kind: 'let',
+      name: 'callback__1',
+      type: { kind: 'function', params: [{ kind: 'int' }], result: { kind: 'int' } },
+      value: { kind: 'closure', fn: 'g', captures: [] },
+      body: {
+        kind: 'sortBy',
+        array: xs,
+        item: 'item__1',
+        key: { kind: 'apply', fn: { kind: 'var', name: 'callback__1' }, args: [{ kind: 'var', name: 'item__1' }] },
+      },
+    },
+  },
 ]
 
 // The JSON text, not only the structure: the Lean reader takes the keys in the order the schema gives them.
@@ -1435,11 +1448,6 @@ const collectionRejections: readonly { readonly name: string; readonly source: s
     diagnostics: ['S108:7:10'],
   },
   {
-    name: 'S108 for a callback that is not an inline arrow',
-    source: collection('xs: readonly bigint[]): readonly bigint[]', 'xs.map(g)', ['export function g(a: bigint): bigint {', '  return a', '}']),
-    diagnostics: ['S108:10:10'],
-  },
-  {
     name: 'S108 for a map callback that takes the index',
     source: collection('xs: readonly bigint[]): readonly bigint[]', 'xs.map((x, i) => x)'),
     diagnostics: ['S108:7:10'],
@@ -1448,11 +1456,6 @@ const collectionRejections: readonly { readonly name: string; readonly source: s
     name: 'S108 for a filter callback with a type predicate',
     source: collection('xs: readonly (bigint | null)[]): readonly bigint[]', 'xs.filter((x): x is bigint => x !== null)'),
     diagnostics: ['S108:7:10'],
-  },
-  {
-    name: 'S108 for a sortBy key that is not an inline arrow',
-    source: collection('xs: readonly bigint[]): readonly bigint[]', 'sortBy(xs, g)', ['export function g(a: bigint): bigint {', '  return a', '}']),
-    diagnostics: ['S108:10:10'],
   },
   {
     name: 'S106 for a filter body that is not a boolean',
@@ -1541,7 +1544,14 @@ function freeReads(node: unknown, names: ReadonlySet<string>): readonly string[]
   const kind = at('kind')
   const name = at('name')
   if (kind === 'var' && typeof name === 'string') return names.has(name) ? [name] : []
-  const binders = kind === 'let' ? [name] : kind === 'fold' ? [at('acc'), at('item')] : ['map', 'filter', 'sortBy'].includes(String(kind)) ? [at('item')] : []
+  const binders =
+    kind === 'let'
+      ? [name]
+      : kind === 'fold'
+        ? [at('acc'), at('item')]
+        : ['map', 'filter', 'sortBy', 'every', 'some'].includes(String(kind))
+          ? [at('item')]
+          : []
   const inner = new Set([...names].filter((candidate) => !binders.includes(candidate)))
   return entries.flatMap(([key, child]) => freeReads(child, key === 'body' || (key === 'key' && kind === 'sortBy') ? inner : names))
 }
@@ -1763,6 +1773,144 @@ test('with one accumulator, an if testing it for null is ifNull on the fold accu
   sameJson(bodyOf(source, 'f'), letOf('top', nullableInt, { kind: 'null' })(letOf('top', nullableInt, fold)(top)))
 })
 
+const tRead = named('t')
+const tsRead = named('ts')
+const tAbove = (bound: string) => ({ kind: 'cmp', op: 'gt', left: tRead, right: int(bound) })
+
+test('with one accumulator, an if followed by statements is a let of the accumulator joining both branches, and the rest is written once', () => {
+  const source = lines(
+    'export function f(ts: readonly bigint[]): bigint {',
+    '  let s = 0n',
+    '  for (const t of ts) {',
+    '    if (t > 0n) {',
+    '      s += t',
+    '    }',
+    '    s = s * 2n',
+    '  }',
+    '  return s',
+    '}',
+  )
+  const body = letOf('s', intType, { kind: 'if', cond: tAbove('0'), then: bin('add', s, tRead), else: s })(bin('mul', s, int('2')))
+  const fold = { kind: 'fold', array: tsRead, init: s, acc: 's', item: 't', body }
+  sameJson(bodyOf(source, 'f'), letOf('s', intType, int('0'))(letOf('s', intType, fold)(s)))
+})
+
+test('with several accumulators, an if followed by statements joins into a loop record that is unpacked once before the rest', () => {
+  const source = lines(
+    'export function f(ts: readonly bigint[]): bigint {',
+    '  let s = 0n',
+    '  let n = 0n',
+    '  for (const t of ts) {',
+    '    if (t > 0n) {',
+    '      s += t',
+    '    } else {',
+    '      n = n + 1n',
+    '    }',
+    '    s = s + n',
+    '  }',
+    '  return s + n',
+    '}',
+  )
+  const n = named('n')
+  const state = named('loop1__state')
+  const join = named('loop1__join1')
+  const loopType = { kind: 'record', name: 'f__loop1' }
+  const record = (sum: unknown, count: unknown) => ({
+    kind: 'record',
+    type: 'f__loop1',
+    fields: [
+      { name: 's__loop1', value: sum },
+      { name: 'n__loop1', value: count },
+    ],
+  })
+  const unpack = (from: unknown, rest: unknown) => letOf('s', intType, fieldOf(from, 's__loop1'))(letOf('n', intType, fieldOf(from, 'n__loop1'))(rest))
+  const joined = {
+    kind: 'if',
+    cond: tAbove('0'),
+    then: record(bin('add', fieldOf(state, 's__loop1'), tRead), fieldOf(state, 'n__loop1')),
+    else: record(fieldOf(state, 's__loop1'), bin('add', fieldOf(state, 'n__loop1'), int('1'))),
+  }
+  const body = letOf('loop1__join1', loopType, joined)(unpack(join, record(bin('add', s, n), n)))
+  const fold = { kind: 'fold', array: tsRead, init: record(s, n), acc: 'loop1__state', item: 't', body }
+  const module = moduleOf(source)
+  sameJson(
+    module.functions[0]?.body,
+    letOf('s', intType, int('0'))(letOf('n', intType, int('0'))(letOf('loop1__state', loopType, fold)(unpack(state, bin('add', s, n))))),
+  )
+  expectNoFreeAccumulatorReads(module)
+})
+
+test('joins are numbered per loop in source order, counting only the ifs that statements follow', () => {
+  const source = lines(
+    'export function f(ts: readonly bigint[]): bigint {',
+    '  let s = 0n',
+    '  let n = 0n',
+    '  for (const t of ts) {',
+    '    if (t > 0n) {',
+    '      if (t > 1n) {',
+    '        s += t',
+    '      }',
+    '      n = n + 1n',
+    '    } else {',
+    '      if (t < 0n) {',
+    '        n = n - 1n',
+    '      }',
+    '    }',
+    '    if (t > 2n) {',
+    '      n = n + 2n',
+    '    }',
+    '    s = s + n',
+    '  }',
+    '  return s + n',
+    '}',
+  )
+  const module = moduleOf(source)
+  const joins = [...JSON.stringify(module.functions[0]?.body).matchAll(/"name":"(loop\d+__join\d+)","type"/g)].map((match) => match[1])
+  expect(joins).toStrictEqual(['loop1__join1', 'loop1__join2', 'loop1__join3'])
+  expectNoFreeAccumulatorReads(module)
+})
+
+test('a const declared inside a loop branch stays inside it, so the same name may follow the join', () => {
+  const source = lines(
+    'export function f(ts: readonly bigint[]): bigint {',
+    '  let s = 0n',
+    '  for (const t of ts) {',
+    '    if (t > 0n) {',
+    '      const d = t * 2n',
+    '      s += d',
+    '    }',
+    '    const d = t + 1n',
+    '    s += d',
+    '  }',
+    '  return s',
+    '}',
+  )
+  const d = named('d')
+  const joined = { kind: 'if', cond: tAbove('0'), then: letOf('d', intType, bin('mul', tRead, int('2')))(bin('add', s, d)), else: s }
+  const body = letOf('s', intType, joined)(letOf('d', intType, bin('add', tRead, int('1')))(bin('add', s, d)))
+  const fold = { kind: 'fold', array: tsRead, init: s, acc: 's', item: 't', body }
+  sameJson(bodyOf(source, 'f'), letOf('s', intType, int('0'))(letOf('s', intType, fold)(s)))
+})
+
+// TypeScript narrows top to bigint after the if, as both branches assign one; the rest sees the join's nullable top, so it is rejected.
+test('a narrowing made inside a branch does not hold after the join', () => {
+  const source = lines(
+    'export function f(ts: readonly bigint[]): bigint | null {',
+    '  let top: bigint | null = null',
+    '  for (const t of ts) {',
+    '    if (top === null) {',
+    '      top = t',
+    '    } else {',
+    '      top = top + t',
+    '    }',
+    '    top = top + 1n',
+    '  }',
+    '  return top',
+    '}',
+  )
+  expect(found(compileSource(source))).toStrictEqual(['S112:9'])
+})
+
 const sumLoop = (...body: readonly string[]) =>
   lines('export function f(xs: readonly bigint[], a: bigint): bigint {', '  let sum = 0n', '  for (const x of xs) {', ...body, '  }', '  return sum', '}')
 
@@ -1854,10 +2002,956 @@ test.each([
     diagnostics: ['S112:6:9'],
   },
   {
-    name: 'a statement after an if in a loop body is reported once, though both branches compile it',
+    name: 'a statement after an if in a loop body is reported once',
     source: sumLoop('    if (x > 0n) {', '      sum = sum + x', '    }', '    sum %= 2n'),
     diagnostics: ['S112:7:5'],
   },
 ])('$name', ({ source, diagnostics }) => {
   expect(foundAt(compileSource(source))).toStrictEqual(diagnostics)
+})
+
+const typeVar = (name: string) => ({ kind: 'typeVar', name }) as const
+const fnType = (params: readonly unknown[], result: unknown) => ({ kind: 'function', params, result })
+const apply = (fn: unknown, args: readonly unknown[]) => ({ kind: 'apply', fn, args })
+const closure = (fn: string, captured: readonly string[]) => ({ kind: 'closure', fn, captures: captured })
+const intToInt = fnType([intType], intType)
+
+test('a generic function declares its type parameters, and a call infers them from the arguments', () => {
+  const source = lines(
+    'export function firstOr<T>(xs: readonly T[], fallback: T): T {',
+    '  return xs.reduce((acc, x) => acc, fallback)',
+    '}',
+    'export function f(xs: readonly bigint[]): bigint {',
+    '  return firstOr(xs, 0n)',
+    '}',
+  )
+  const fold = { kind: 'fold', array: xs, init: named('fallback'), acc: 'acc', item: 'x', body: named('acc') }
+  sameJson(moduleOf(source).functions, [
+    {
+      name: 'firstOr',
+      typeParams: ['T'],
+      params: [
+        { name: 'xs', type: { kind: 'array', element: typeVar('T') } },
+        { name: 'fallback', type: typeVar('T') },
+      ],
+      result: typeVar('T'),
+      body: fold,
+    },
+    {
+      name: 'f',
+      params: [{ name: 'xs', type: { kind: 'array', element: intType } }],
+      result: intType,
+      body: { kind: 'call', fn: 'firstOr', args: [xs, int('0')] },
+    },
+  ])
+})
+
+test('a type argument that two arguments infer differently is S112, as Lean has no subtyping to reconcile them', () => {
+  const source = lines(
+    "import type { Brand } from '@zodac/stdlib'",
+    "export type Id = Brand<bigint, 'Id'>",
+    'export function firstOr<T>(xs: readonly T[], fallback: T): T {',
+    '  return xs.reduce((acc, x) => acc, fallback)',
+    '}',
+    'export function f(xs: readonly bigint[], id: Id): bigint {',
+    '  return firstOr(xs, id)',
+    '}',
+  )
+  expect(foundAt(compileSource(source))).toStrictEqual(['S112:7:10'])
+})
+
+test('calling a parameter, a const or the result of a call is apply', () => {
+  const source = lines(
+    'export function twice(f: (x: bigint) => bigint, a: bigint): bigint {',
+    '  return f(f(a))',
+    '}',
+    'export function inc(a: bigint): bigint {',
+    '  return a + 1n',
+    '}',
+    'export function pick(a: bigint): (x: bigint) => bigint {',
+    '  return inc',
+    '}',
+    'export function g(a: bigint): bigint {',
+    '  const h = inc',
+    '  return h(pick(a)(a))',
+    '}',
+  )
+  const [twice, , pick, g] = moduleOf(source).functions
+  sameJson(twice?.body, apply(named('f'), [apply(named('f'), [a])]))
+  sameJson(pick?.body, closure('inc', []))
+  sameJson(g?.body, letOf('h', intToInt, closure('inc', []))(apply(named('h'), [apply({ kind: 'call', fn: 'pick', args: [a] }, [a])])))
+})
+
+test('an arrow is lifted before its parent, its captures in first-use order and then its own parameters', () => {
+  const source = lines('export function adder(a: bigint, b: bigint): (x: bigint) => bigint {', '  const c = a + b', '  return (x) => x + c + a', '}')
+  sameJson(moduleOf(source).functions, [
+    {
+      name: 'adder__lambda1',
+      params: [
+        { name: 'c', type: intType },
+        { name: 'a', type: intType },
+        { name: 'x', type: intType },
+      ],
+      result: intType,
+      lifted: { parent: 'adder', captures: ['c', 'a'] },
+      body: bin('add', bin('add', x, named('c')), a),
+    },
+    {
+      name: 'adder',
+      params: [
+        { name: 'a', type: intType },
+        { name: 'b', type: intType },
+      ],
+      result: intToInt,
+      body: letOf('c', intType, bin('add', a, b))(closure('adder__lambda1', ['c', 'a'])),
+    },
+  ])
+})
+
+test('an arrow inside a lifted arrow has that lambda as its parent and is listed first', () => {
+  const source = lines(
+    'export function curry(a: bigint): (x: bigint) => (y: bigint) => bigint {',
+    '  return (x) => (y) => a + x + y',
+    '}',
+    'export function both(a: bigint): bigint {',
+    '  const f = (x: bigint) => x + a',
+    '  const g = (y: bigint) => y * a',
+    '  return f(g(a))',
+    '}',
+  )
+  const functions = moduleOf(source).functions
+  expect(functions.map((fn) => [fn.name, fn.lifted?.parent, fn.lifted?.captures])).toStrictEqual([
+    ['curry__lambda1__lambda1', 'curry__lambda1', ['a', 'x']],
+    ['curry__lambda1', 'curry', ['a']],
+    ['curry', undefined, undefined],
+    ['both__lambda1', 'both', ['a']],
+    ['both__lambda2', 'both', ['a']],
+    ['both', undefined, undefined],
+  ])
+  sameJson(functions[1]?.body, closure('curry__lambda1__lambda1', ['a', 'x']))
+  expect(functions[1]?.result).toStrictEqual(intToInt)
+})
+
+test('a reduce callback that is a function name applies it to generated acc and item names', () => {
+  const source = lines(
+    'export function add(a: bigint, b: bigint): bigint {',
+    '  return a + b',
+    '}',
+    'export function total(xs: readonly bigint[]): bigint {',
+    '  return xs.reduce(add, 0n)',
+    '}',
+  )
+  const fold = {
+    kind: 'fold',
+    array: xs,
+    init: int('0'),
+    acc: 'acc__1',
+    item: 'item__1',
+    body: apply(named('callback__1'), [named('acc__1'), named('item__1')]),
+  }
+  sameJson(bodyOf(source, 'total'), letOf('callback__1', fnType([intType, intType], intType), closure('add', []))(fold))
+})
+
+test('a callback binding stays inside the callback or the narrowed arm whose names its value reads', () => {
+  const source = lines(
+    shape.trimEnd(),
+    'export function above(n: bigint): (x: bigint) => boolean {',
+    '  return (x) => x > n',
+    '}',
+    'export function f(s: Figure, xs: readonly bigint[]): readonly bigint[] {',
+    "  return s.kind === 'circle' ? xs.filter(above(s.r)) : xs",
+    '}',
+    'export function g(xss: readonly (readonly bigint[])[]): readonly (readonly bigint[])[] {',
+    '  return xss.map((ys) => ys.filter(above(0n))).map((zs) => zs.filter(above(1n)))',
+    '}',
+  )
+  const toBool = fnType([intType], { kind: 'bool' })
+  const filtered = (array: unknown, n: number) => ({
+    kind: 'filter',
+    array,
+    item: `item__${n}`,
+    body: apply(named(`callback__${n}`), [named(`item__${n}`)]),
+  })
+  const call = (arg: unknown) => ({ kind: 'call', fn: 'above', args: [arg] })
+  sameJson(bodyOf(source, 'f'), {
+    kind: 'match',
+    on: 's',
+    union: 'Figure',
+    arms: [{ tag: 'circle', body: letOf('callback__1', toBool, call(fieldOf(s, 'r')))(filtered(xs, 1)) }],
+    default: xs,
+  })
+  const mapped = (array: unknown, item: string, n: number) => ({
+    kind: 'map',
+    array,
+    item,
+    body: letOf(`callback__${n}`, toBool, call(int(String(n - 1))))(filtered(named(item), n)),
+  })
+  sameJson(bodyOf(source, 'g'), mapped(mapped(named('xss'), 'ys', 1), 'zs', 2))
+})
+
+const loopWith = (...body: readonly string[]) =>
+  lines(
+    "import { length } from '@zodac/stdlib'",
+    'export function above(n: bigint): (x: bigint) => boolean {',
+    '  return (x) => x > n',
+    '}',
+    'export function f(xs: readonly bigint[], step: (a: bigint, b: bigint) => bigint): bigint {',
+    ...body,
+    '}',
+  )
+
+test('with one accumulator, an apply and a callback binding in a loop body read the fold accumulator', () => {
+  const source = loopWith('  let sum = 0n', '  for (const x of xs) {', '    sum = step(sum, length(xs.filter(above(sum))))', '  }', '  return sum')
+  const filtered = { kind: 'filter', array: xs, item: 'item__1', body: apply(named('callback__1'), [named('item__1')]) }
+  const body = letOf('callback__1', fnType([intType], { kind: 'bool' }), { kind: 'call', fn: 'above', args: [named('sum')] })(
+    apply(named('step'), [named('sum'), { kind: 'length', array: filtered }]),
+  )
+  const fold = { kind: 'fold', array: xs, init: named('sum'), acc: 'sum', item: 'x', body }
+  sameJson(bodyOf(source, 'f'), letOf('sum', intType, int('0'))(letOf('sum', intType, fold)(named('sum'))))
+})
+
+// Rejecting the loop is the safe outcome; compiling it is right only if no accumulator read inside an apply, a closure or a
+// callback binding still names the value from before the loop.
+test.each([
+  ['an apply', '    sum = step(sum, x)', '    count = count + 1n'],
+  ['a callback binding', '    sum = sum + x', '    count = count + length(xs.filter(above(sum + count)))'],
+])('with two accumulators, %s never reads an accumulator from before the loop', (_, first, second) => {
+  const result = compileSource(loopWith('  let count = 0n', '  let sum = 0n', '  for (const x of xs) {', first, second, '  }', '  return sum + count'))
+  const folds = result.ok ? result.module.functions.flatMap((fn) => stateFolds(fn.body)) : []
+  expect(folds.flatMap((fold) => freeReads(fold.body, fold.names))).toStrictEqual([])
+})
+
+test.each([
+  {
+    name: 'S132 for an arrow that reads a let',
+    source: lines(
+      'export function f(xs: readonly bigint[]): bigint {',
+      '  let sum = 0n',
+      '  const g = (y: bigint): bigint => y + sum',
+      '  for (const x of xs) {',
+      '    sum = g(x)',
+      '  }',
+      '  return sum',
+      '}',
+    ),
+    diagnostics: ['S132:3:40'],
+  },
+  {
+    name: 'S133 for a type parameter with a constraint',
+    source: lines('export function f<T extends bigint>(x: T): T {', '  return x', '}'),
+    diagnostics: ['S133:1:19'],
+  },
+  {
+    name: 'S133 for a type parameter with a default',
+    source: lines('export type Box<T = bigint> = {', '  readonly v: T', '}'),
+    diagnostics: ['S133:1:17'],
+  },
+  {
+    name: 'S133 for a generic function used as a value',
+    source: lines(
+      'export function id<T>(x: T): T {',
+      '  return x',
+      '}',
+      'export function f(xs: readonly bigint[]): readonly bigint[] {',
+      '  return xs.map(id)',
+      '}',
+    ),
+    diagnostics: ['S133:5:17'],
+  },
+  {
+    name: 'S133 for a generic arrow',
+    source: lines('export function f(a: bigint): bigint {', '  const g = <T>(x: T): T => x', '  return a', '}'),
+    diagnostics: ['S133:2:13'],
+  },
+  {
+    name: 'S112 for equals on function values',
+    source: lines(
+      "import { equals } from '@zodac/stdlib'",
+      'export function f(g: (x: bigint) => bigint, h: (x: bigint) => bigint): boolean {',
+      '  return equals(g, h)',
+      '}',
+    ),
+    diagnostics: ['S112:3:10'],
+  },
+  {
+    name: 'S112 for a lambda reading a field of a variant narrowed outside it, as the lifted function takes the plain union',
+    source: lines(
+      shape.trimEnd(),
+      'export function f(s: Figure): (x: bigint) => bigint {',
+      "  if (s.kind !== 'circle') {",
+      '    return (x) => x',
+      '  }',
+      '  return (x) => x + s.r',
+      '}',
+    ),
+    diagnostics: ['S112:8:21'],
+  },
+  {
+    name: 'S108 for a function value that takes fewer parameters than the combinator passes',
+    source: lines(
+      'export function always(): boolean {',
+      '  return true',
+      '}',
+      'export function f(xs: readonly bigint[]): readonly bigint[] {',
+      '  return xs.filter(always)',
+      '}',
+    ),
+    diagnostics: ['S108:5:20'],
+  },
+])('$name', ({ source, diagnostics }) => {
+  expect(foundAt(compileSource(source))).toStrictEqual(diagnostics)
+})
+
+const rule = lines(
+  'export type Rule =',
+  "  | { readonly kind: 'flat'; readonly amount: bigint }",
+  "  | { readonly kind: 'plus'; readonly bonus: bigint; readonly inner: Rule }",
+)
+const ruleType = { kind: 'union', name: 'Rule' } as const
+const ruleVar = named('rule')
+const unconsImport = lines("import { type Uncons, max, min, uncons } from '@zodac/stdlib'")
+
+test('a self call on a field of the narrowed variant is union recursion on that parameter', () => {
+  const source = lines(
+    rule.trimEnd(),
+    'export function total(rule: Rule): bigint {',
+    '  switch (rule.kind) {',
+    "    case 'flat':",
+    '      return rule.amount',
+    "    case 'plus':",
+    '      return rule.bonus + total(rule.inner)',
+    '  }',
+    '}',
+  )
+  sameJson(moduleOf(source).functions, [
+    {
+      name: 'total',
+      params: [{ name: 'rule', type: ruleType }],
+      result: intType,
+      recursion: { kind: 'union', param: 'rule' },
+      body: {
+        kind: 'match',
+        on: 'rule',
+        union: 'Rule',
+        arms: [
+          { tag: 'flat', body: fieldOf(ruleVar, 'amount') },
+          { tag: 'plus', body: bin('add', fieldOf(ruleVar, 'bonus'), { kind: 'call', fn: 'total', args: [fieldOf(ruleVar, 'inner')] }) },
+        ],
+        default: null,
+      },
+    },
+  ])
+})
+
+test('a self call on the tail of uncons(param) where it is not null is uncons recursion, with head and tail read as fields', () => {
+  const source = lines(
+    unconsImport.trimEnd(),
+    'export function sum(xs: readonly bigint[]): bigint {',
+    '  const next = uncons(xs)',
+    '  if (next === null) return 0n',
+    '  return next.head + sum(next.tail)',
+    '}',
+  )
+  const next = named('next')
+  sameJson(moduleOf(source).functions, [
+    {
+      name: 'sum',
+      params: [{ name: 'xs', type: { kind: 'array', element: intType } }],
+      result: intType,
+      recursion: { kind: 'uncons', param: 'xs' },
+      body: letOf(
+        'next',
+        { kind: 'nullable', inner: { kind: 'uncons', element: intType } },
+        { kind: 'uncons', array: xs },
+      )({
+        kind: 'ifNull',
+        value: next,
+        then: int('0'),
+        else: bin('add', fieldOf(next, 'head'), { kind: 'call', fn: 'sum', args: [fieldOf(next, 'tail')] }),
+      }),
+    },
+  ])
+})
+
+test('a self call on param - 1n below a guard if (param <= c) is countdown recursion', () => {
+  const n = named('n')
+  const source = lines('export function fact(n: bigint): bigint {', '  if (n <= 0n) return 1n', '  return n * fact(n - 1n)', '}')
+  sameJson(moduleOf(source).functions, [
+    {
+      name: 'fact',
+      params: [{ name: 'n', type: intType }],
+      result: intType,
+      recursion: { kind: 'countdown', param: 'n' },
+      body: {
+        kind: 'if',
+        cond: { kind: 'cmp', op: 'le', left: n, right: int('0') },
+        then: int('1'),
+        else: bin('mul', n, { kind: 'call', fn: 'fact', args: [bin('sub', n, int('1'))] }),
+      },
+    },
+  ])
+})
+
+test.each([
+  {
+    name: 'a tag test with !== and the recursive parameter second',
+    source: lines(
+      rule.trimEnd(),
+      'export function depth(n: bigint, rule: Rule): bigint {',
+      "  if (rule.kind !== 'plus') return n",
+      '  return depth(n + 1n, rule.inner)',
+      '}',
+    ),
+    recursion: { kind: 'union', param: 'rule' },
+  },
+  {
+    name: 'two self calls on the same field',
+    source: lines(
+      rule.trimEnd(),
+      'export function twice(rule: Rule): bigint {',
+      "  return rule.kind !== 'plus' ? 0n : twice(rule.inner) + twice(rule.inner)",
+      '}',
+    ),
+    recursion: { kind: 'union', param: 'rule' },
+  },
+  {
+    name: 'a generic uncons recursion',
+    source: lines(
+      unconsImport.trimEnd(),
+      'export function count<T>(xs: readonly T[]): bigint {',
+      '  const next: Uncons<T> | null = uncons(xs)',
+      '  return next === null ? 0n : 1n + count(next.tail)',
+      '}',
+    ),
+    recursion: { kind: 'uncons', param: 'xs' },
+  },
+  {
+    name: 'a countdown in the false branch of ?:',
+    source: lines('export function fib(n: bigint): bigint {', '  return n <= 1n ? n : fib(n - 1n) + fib(n - 1n)', '}'),
+    recursion: { kind: 'countdown', param: 'n' },
+  },
+  {
+    name: 'a countdown in an else block',
+    source: lines('export function f(n: bigint): bigint {', '  if (n <= 0n) {', '    return 0n', '  } else {', '    return f(n - 1n)', '  }', '}'),
+    recursion: { kind: 'countdown', param: 'n' },
+  },
+  {
+    name: 'a countdown after a const that follows the guard',
+    source: lines(
+      'export function f(n: bigint): bigint {',
+      '  const m = n * 2n',
+      '  if (n <= 1n) return m',
+      '  const k = m + 1n',
+      '  return f(n - 1n) + k',
+      '}',
+    ),
+    recursion: { kind: 'countdown', param: 'n' },
+  },
+  {
+    name: 'a countdown inside an inline callback below the guard',
+    source: lines(
+      'export function f(xs: readonly bigint[], n: bigint): bigint {',
+      '  if (n <= 0n) return 0n',
+      '  return xs.reduce((acc, x) => acc + x + f(xs, n - 1n), 0n)',
+      '}',
+    ),
+    recursion: { kind: 'countdown', param: 'n' },
+  },
+])('$name is accepted with its recursion', ({ source, recursion }) => {
+  const [fn] = moduleOf(source).functions
+  expect(fn?.recursion).toStrictEqual(recursion)
+})
+
+test('a function that never calls itself has no recursion key', () => {
+  const source = lines('export function f(n: bigint): bigint {', '  return n', '}')
+  expect(Object.keys(moduleOf(source).functions[0] ?? {})).toStrictEqual(['name', 'params', 'result', 'body'])
+})
+
+test.each([
+  {
+    name: 'a field every variant has, read outside a narrowing arm',
+    source: lines(
+      'export type Loop =',
+      "  | { readonly kind: 'a'; readonly next: Loop }",
+      "  | { readonly kind: 'b'; readonly next: Loop }",
+      'export function f(l: Loop): bigint {',
+      '  return f(l.next)',
+      '}',
+    ),
+    diagnostics: ['S131:5:10'],
+  },
+  {
+    name: 'a field of another parameter at the position of the union parameter',
+    source: lines(rule.trimEnd(), 'export function f(a: Rule, b: Rule): bigint {', "  if (b.kind === 'flat') return b.amount", '  return f(b.inner, b)', '}'),
+    diagnostics: ['S131:6:10'],
+  },
+  {
+    name: 'the tail of uncons of another array',
+    source: lines(
+      unconsImport.trimEnd(),
+      'export function f(xs: readonly bigint[], ys: readonly bigint[]): bigint {',
+      '  const next = uncons(ys)',
+      '  if (next === null) return 0n',
+      '  return f(next.tail, ys)',
+      '}',
+    ),
+    diagnostics: ['S131:5:10'],
+  },
+  {
+    name: 'the tail of uncons of a tail',
+    source: lines(
+      unconsImport.trimEnd(),
+      'export function f(xs: readonly bigint[]): bigint {',
+      '  const next = uncons(xs)',
+      '  if (next === null) return 0n',
+      '  const after = uncons(next.tail)',
+      '  if (after === null) return 0n',
+      '  return f(after.tail)',
+      '}',
+    ),
+    diagnostics: ['S131:7:10'],
+  },
+  {
+    name: 'a countdown without a guard',
+    source: lines('export function f(n: bigint): bigint {', '  return n + f(n - 1n)', '}'),
+    diagnostics: ['S131:2:14'],
+  },
+  {
+    name: 'a guard with a negative bound',
+    source: lines('export function f(n: bigint): bigint {', '  if (n <= -1n) return 0n', '  return f(n - 1n)', '}'),
+    diagnostics: ['S131:3:10'],
+  },
+  {
+    name: 'a guard with <',
+    source: lines('export function f(n: bigint): bigint {', '  if (n < 1n) return 0n', '  return f(n - 1n)', '}'),
+    diagnostics: ['S131:3:10'],
+  },
+  {
+    name: 'a step of 2n',
+    source: lines('export function f(n: bigint): bigint {', '  if (n <= 0n) return 0n', '  return f(n - 2n)', '}'),
+    diagnostics: ['S131:3:10'],
+  },
+  {
+    name: 'a call in the then branch of the guard',
+    source: lines('export function f(n: bigint): bigint {', '  if (n <= 0n) return f(n - 1n)', '  return 0n', '}'),
+    diagnostics: ['S131:2:23'],
+  },
+  {
+    name: 'a guard on another parameter',
+    source: lines('export function f(n: bigint, m: bigint): bigint {', '  if (m <= 0n) return 0n', '  return f(n - 1n, m)', '}'),
+    diagnostics: ['S131:3:10'],
+  },
+  {
+    name: 'a guard in a loop body, whose then branch does not return',
+    source: lines(
+      'export function f(xs: readonly bigint[], n: bigint): bigint {',
+      '  let s = 0n',
+      '  for (const x of xs) {',
+      '    if (n <= 0n) {',
+      '      s += x',
+      '    }',
+      '    s += f(xs, n - 1n)',
+      '  }',
+      '  return s',
+      '}',
+    ),
+    diagnostics: ['S131:7:10'],
+  },
+  {
+    name: 'a self call inside a lifted arrow',
+    source: lines('export function f(n: bigint): (x: bigint) => bigint {', '  if (n <= 0n) return (x) => x', '  return (x) => f(n - 1n)(x)', '}'),
+    diagnostics: ['S131:3:17'],
+  },
+  {
+    name: 'the function used as a value inside itself',
+    source: lines('export function f(a: bigint): bigint {', '  const g = f', '  return a', '}'),
+    diagnostics: ['S131:2:13'],
+  },
+  {
+    name: 'a generic self call at another type argument',
+    source: lines('export function f<T>(n: bigint, x: T): bigint {', '  if (n <= 0n) return 0n', '  return f(n - 1n, [x])', '}'),
+    diagnostics: ['S131:3:10'],
+  },
+  {
+    name: 'two self calls that decrease different parameters',
+    source: lines(
+      rule.trimEnd(),
+      'export function f(rule: Rule, n: bigint): bigint {',
+      '  if (n <= 0n) return 0n',
+      '  switch (rule.kind) {',
+      "    case 'flat':",
+      '      return f(rule, n - 1n)',
+      "    case 'plus':",
+      '      return f(rule.inner, n)',
+      '  }',
+      '}',
+    ),
+    diagnostics: ['S131:10:14'],
+  },
+])('S131 for $name', ({ source, diagnostics }) => {
+  expect(foundAt(compileSource(source))).toStrictEqual(diagnostics)
+})
+
+const pointer = lines(point.trimEnd(), 'export function g(p: Point): Point {', '  return p', '}')
+
+test('{ ...p, y: a } is update on p with the overridden fields in declared order', () => {
+  const source = lines(pointer.trimEnd(), 'export function f(p: Point, a: bigint): Point {', '  return { ...p, y: a, x: a }', '}')
+  sameJson(bodyOf(source, 'f'), {
+    kind: 'update',
+    record: named('p'),
+    type: 'Point',
+    fields: [
+      { name: 'x', value: a },
+      { name: 'y', value: a },
+    ],
+  })
+})
+
+test('a spread source that is not a variable is bound first as update__N, counted per function', () => {
+  const source = lines(
+    pointer.trimEnd(),
+    'export type Two = {',
+    '  readonly a: Point',
+    '  readonly b: Point',
+    '}',
+    'export function f(p: Point, n: bigint): Two {',
+    '  return { a: { ...g(p), x: n }, b: { ...g(p), y: n } }',
+    '}',
+  )
+  const call = { kind: 'call', fn: 'g', args: [named('p')] }
+  const pointType = { kind: 'record', name: 'Point' }
+  const update = (name: string, field: string) => ({ kind: 'update', record: named(name), type: 'Point', fields: [{ name: field, value: named('n') }] })
+  sameJson(bodyOf(source, 'f'), {
+    kind: 'record',
+    type: 'Two',
+    fields: [
+      { name: 'a', value: letOf('update__1', pointType, call)(update('update__1', 'x')) },
+      { name: 'b', value: letOf('update__2', pointType, call)(update('update__2', 'y')) },
+    ],
+  })
+})
+
+test.each([
+  {
+    name: 'two spreads',
+    source: lines(point.trimEnd(), 'export function f(p: Point, q: Point): Point {', '  return { ...p, ...q }', '}'),
+    diagnostics: ['S114:6:10'],
+  },
+  {
+    name: 'a spread of another record type with the same fields',
+    source: lines(
+      point.trimEnd(),
+      'export type Other = {',
+      '  readonly x: bigint',
+      '  readonly y: bigint',
+      '}',
+      'export function f(o: Other): Point {',
+      '  return { ...o, x: 1n }',
+      '}',
+    ),
+    diagnostics: ['S114:10:10'],
+  },
+  {
+    name: 'a spread in a union literal',
+    source: lines(shape.trimEnd(), 'export function f(s: Figure): Figure {', '  return { ...s }', '}'),
+    diagnostics: ['S114:5:10'],
+  },
+])('S114 for $name', ({ source, diagnostics }) => {
+  expect(foundAt(compileSource(source))).toStrictEqual(diagnostics)
+})
+
+// Rejecting the loop is the safe outcome; compiling it is right only if no accumulator read inside the new forms still names the
+// value from before the loop.
+test.each([
+  ['an update of an accumulator', '    q = { ...q, x: n }'],
+  ['an array literal holding an accumulator', '    q = { x: n, y: length([n, q.y]) }'],
+  ['every over an accumulator', '    q = { x: n, y: [q.x].every((z) => z > n) ? 1n : 0n }'],
+  ['min of an accumulator', '    q = { x: min(n, q.x), y: q.y }'],
+])('with two accumulators, %s never reads an accumulator from before the loop', (_, line) => {
+  const source = lines(
+    "import { length, min } from '@zodac/stdlib'",
+    point.trimEnd(),
+    'export function f(xs: readonly bigint[], p: Point): Point {',
+    '  let q = p',
+    '  let n = 0n',
+    '  for (const x of xs) {',
+    '    n = n + x',
+    line,
+    '  }',
+    '  return q',
+    '}',
+  )
+  expectNoFreeAccumulatorReads(moduleOf(source))
+})
+
+test('a lifted arrow captures the names it reads inside an array literal, an update, every and uncons', () => {
+  const source = lines(
+    unconsImport.trimEnd(),
+    point.trimEnd(),
+    'export function f(c: bigint, p: Point, ys: readonly bigint[]): (x: bigint) => readonly bigint[] {',
+    '  return (x) => [x, c]',
+    '}',
+    'export function g(c: bigint, p: Point, ys: readonly bigint[]): (x: bigint) => Point {',
+    '  return (x) => ({ ...p, x: ys.every((y) => y > c) ? x : 0n })',
+    '}',
+    'export function h(ys: readonly bigint[]): (x: bigint) => bigint {',
+    '  return (x) => {',
+    '    const next = uncons(ys)',
+    '    return next === null ? x : next.head',
+    '  }',
+    '}',
+  )
+  const captured = moduleOf(source)
+    .functions.filter((fn) => fn.lifted !== undefined)
+    .map((fn) => [fn.name, fn.lifted?.captures])
+  expect(captured).toStrictEqual([
+    ['f__lambda1', ['c']],
+    ['g__lambda1', ['p', 'ys', 'c']],
+    ['h__lambda1', ['ys']],
+  ])
+})
+
+test('with one accumulator, an update of it reads the fold accumulator', () => {
+  const source = lines(
+    point.trimEnd(),
+    'export function f(xs: readonly bigint[], p: Point): Point {',
+    '  let q = p',
+    '  for (const x of xs) {',
+    '    q = { ...q, x: x }',
+    '  }',
+    '  return q',
+    '}',
+  )
+  const pointType = { kind: 'record', name: 'Point' }
+  const fold = {
+    kind: 'fold',
+    array: xs,
+    init: named('q'),
+    acc: 'q',
+    item: 'x',
+    body: { kind: 'update', record: named('q'), type: 'Point', fields: [{ name: 'x', value: x }] },
+  }
+  sameJson(bodyOf(source, 'f'), letOf('q', pointType, named('p'))(letOf('q', pointType, fold)(named('q'))))
+})
+
+const arrays: readonly { readonly name: string; readonly value: string; readonly body: unknown }[] = [
+  { name: '[]', value: '[]', body: { kind: 'array', items: [] } },
+  { name: '[a, b]', value: '[a, b]', body: { kind: 'array', items: [a, b] } },
+  { name: '[...xs, a]', value: '[...xs, a]', body: { kind: 'concat', left: xs, right: { kind: 'array', items: [a] } } },
+  { name: '[a, ...xs]', value: '[a, ...xs]', body: { kind: 'concat', left: { kind: 'array', items: [a] }, right: xs } },
+  { name: '[...xs, ...ys]', value: '[...xs, ...ys]', body: { kind: 'concat', left: xs, right: ys } },
+  {
+    name: 'runs joined left to right',
+    value: '[...xs, a, b, ...ys]',
+    body: { kind: 'concat', left: { kind: 'concat', left: xs, right: { kind: 'array', items: [a, b] } }, right: ys },
+  },
+  { name: '[...xs]', value: '[...xs]', body: xs },
+]
+
+test.each(arrays)('the array literal $name compiles to array and concat', ({ value, body }) => {
+  const source = lines('export function f(xs: readonly bigint[], ys: readonly bigint[], a: bigint, b: bigint): readonly bigint[] {', `  return ${value}`, '}')
+  sameJson(bodyOf(source, 'f'), body)
+})
+
+test.each([
+  { name: 'an empty array literal without an expected type', value: 'length([])', diagnostics: ['S112:3:17'] },
+  { name: 'an array literal of a bigint and a boolean', value: 'length([a, true])', diagnostics: ['S112:3:17'] },
+])('S112 for $name', ({ value, diagnostics }) => {
+  const source = lines("import { length } from '@zodac/stdlib'", 'export function f(a: bigint): bigint {', `  return ${value}`, '}')
+  expect(foundAt(compileSource(source))).toStrictEqual(diagnostics)
+})
+
+test.each([
+  { method: 'every', kind: 'every' },
+  { method: 'some', kind: 'some' },
+])('$method with an inline arrow is $kind, and with a function name it applies a bound callback', ({ method, kind }) => {
+  const inline = lines('export function f(xs: readonly bigint[]): boolean {', `  return xs.${method}((x) => x > 0n)`, '}')
+  sameJson(bodyOf(inline, 'f'), { kind, array: xs, item: 'x', body: { kind: 'cmp', op: 'gt', left: x, right: int('0') } })
+  const byName = lines(
+    'export function big(a: bigint): boolean {',
+    '  return a > 9n',
+    '}',
+    'export function f(xs: readonly bigint[]): boolean {',
+    `  return xs.${method}(big)`,
+    '}',
+  )
+  sameJson(
+    bodyOf(byName, 'f'),
+    letOf(
+      'callback__1',
+      fnType([intType], { kind: 'bool' }),
+      closure('big', []),
+    )({
+      kind,
+      array: xs,
+      item: 'item__1',
+      body: apply(named('callback__1'), [named('item__1')]),
+    }),
+  )
+})
+
+test.each([
+  { method: 'every', column: 26 },
+  { method: 'some', column: 25 },
+])('S106 for a $method body that is not a boolean', ({ method, column }) => {
+  const source = lines('export function f(xs: readonly bigint[]): boolean {', `  return xs.${method}((x) => x)`, '}')
+  expect(foundAt(compileSource(source))).toStrictEqual([`S106:2:${column}`])
+})
+
+test('min and max are bin with op min and max', () => {
+  const source = lines(unconsImport.trimEnd(), 'export function f(a: bigint, b: bigint): bigint {', '  return min(a, max(a, b))', '}')
+  sameJson(bodyOf(source, 'f'), bin('min', a, bin('max', a, b)))
+})
+
+test('equals on a recursive union, or on a record holding one, is S112', () => {
+  const source = lines(
+    "import { equals } from '@zodac/stdlib'",
+    rule.trimEnd(),
+    'export type Box = {',
+    '  readonly rule: Rule',
+    '}',
+    'export function f(a: Rule, b: Rule): boolean {',
+    '  return equals(a, b)',
+    '}',
+    'export function g(a: Box, b: Box): boolean {',
+    '  return equals(a, b)',
+    '}',
+  )
+  expect(foundAt(compileSource(source))).toStrictEqual(['S112:9:10', 'S112:12:10'])
+})
+
+const repoRoot = path.join(import.meta.dirname, '../../..')
+const walletSources = path.join(repoRoot, 'examples/golden/src/credit-wallet')
+
+// The erasure the Lean reader's Expr.erase performs, written as the Lean constants are, so a body can be compared with them as text.
+function erase(e: AstExpr, decls: ReadonlyMap<string, AstTypeDecl>): string {
+  const arg = (inner: AstExpr): string => `(${erase(inner, decls)})`
+  const list = (items: readonly AstExpr[]): string => `[${items.map((item) => erase(item, decls)).join(', ')}]`
+  const record = (fields: readonly (readonly [string, string])[]): string =>
+    `.record [${fields.map(([name, value]) => `(${JSON.stringify(name)}, ${value})`).join(', ')}]`
+  const quote = (text: string): string => JSON.stringify(text)
+  switch (e.kind) {
+    case 'int':
+      return `.int ${e.value}`
+    case 'bool':
+      return `.bool ${e.value}`
+    case 'str':
+      return `.str ${quote(e.value)}`
+    case 'null':
+      return '.null'
+    case 'var':
+      return `.var ${quote(e.name)}`
+    case 'bin':
+    case 'cmp':
+      return `.bin .${e.op} ${arg(e.left)} ${arg(e.right)}`
+    case 'and':
+    case 'or':
+      return `.${e.kind} ${arg(e.left)} ${arg(e.right)}`
+    case 'if':
+      return `.ite ${arg(e.cond)} ${arg(e.then)} ${arg(e.else)}`
+    case 'ifNull':
+      return `.ite (.bin .eq ${arg(e.value)} (.null)) ${arg(e.then)} ${arg(e.else)}`
+    case 'let':
+      return `.let_ ${quote(e.name)} ${arg(e.value)} ${arg(e.body)}`
+    case 'cast':
+      return erase(e.value, decls)
+    case 'record':
+      return record(e.fields.map((field) => [field.name, erase(field.value, decls)]))
+    case 'update': {
+      const decl = decls.get(e.type)
+      const fields = decl?.kind === 'record' ? decl.fields : []
+      return record(
+        fields.map((field) => {
+          const override = e.fields.find((candidate) => candidate.name === field.name)
+          return [field.name, override === undefined ? `.field (.var ${quote(e.record.name)}) ${quote(field.name)}` : erase(override.value, decls)]
+        }),
+      )
+    }
+    case 'field':
+      return `.field ${arg(e.record)} ${quote(e.name)}`
+    case 'call':
+      return `.call ${quote(e.fn)} ${list(e.args)}`
+    case 'closure':
+      return `.closure ${quote(e.fn)} [${e.captures.map(quote).join(', ')}]`
+    case 'apply':
+      return `.apply ${arg(e.fn)} ${list(e.args)}`
+    case 'filter':
+      return `.filter ${arg(e.array)} ${quote(e.item)} ${arg(e.body)}`
+    case 'every':
+      return `.every ${arg(e.array)} ${quote(e.item)} ${arg(e.body)}`
+    case 'some':
+      return `.any ${arg(e.array)} ${quote(e.item)} ${arg(e.body)}`
+    case 'length':
+      return `.length ${arg(e.array)}`
+    case 'uncons':
+      return `.uncons ${arg(e.array)}`
+    case 'concat':
+      return `.concat ${arg(e.left)} ${arg(e.right)}`
+    case 'array': {
+      const [first, ...rest] = e.items
+      if (first === undefined || rest.length === 0) return `.array ${list(e.items)}`
+      return `.concat (.array [${erase(first, decls)}]) (${erase({ kind: 'array', items: rest }, decls)})`
+    }
+    case 'match': {
+      const decl = decls.get(e.union)
+      const tag = decl?.kind === 'union' ? decl.tag : ''
+      const value = (t: string | boolean): string => (typeof t === 'string' ? `.str ${quote(t)}` : `.bool ${t}`)
+      const tested = e.default === null ? e.arms.slice(0, -1) : e.arms
+      const last = e.default ?? e.arms.at(-1)?.body
+      const otherwise = last === undefined ? '' : erase(last, decls)
+      return tested.reduceRight(
+        (rest, armCase) => `.ite (.bin .eq (.field (.var ${quote(e.on)}) ${quote(tag)}) (${value(armCase.tag)})) ${arg(armCase.body)} (${rest})`,
+        otherwise,
+      )
+    }
+    default:
+      return `<${e.kind}>`
+  }
+}
+
+// Each `<name>__ast` constant of a Lean file: its params list and its body, with whitespace collapsed.
+function leanConstants(file: string): ReadonlyMap<string, { readonly params: string; readonly body: string }> {
+  const text = fs.readFileSync(path.join(repoRoot, 'lean/Golden/CreditWallet', file), 'utf8')
+  const constants = [...text.matchAll(/def (\w+)__ast : FunDecl where\n {2}name := "\w+"\n {2}params := (\[.*?\])\n {2}body :=([\s\S]*?)\n\n/g)]
+  return new Map(constants.map((match) => [match[1] ?? '', { params: match[2] ?? '', body: (match[3] ?? '').replace(/\s+/g, ' ').trim() }]))
+}
+
+function compileWallet(): ReadonlyMap<string, AstModule> {
+  const modules = Object.fromEntries(
+    ['money', 'rules', 'wallet', 'cycles'].map((name) => [`${name}.lean.ts`, `Golden.CreditWallet.${name[0]?.toUpperCase()}${name.slice(1)}`]),
+  )
+  return new Map(
+    ['rules', 'wallet', 'cycles'].map((name) => {
+      const result = compileFile(path.join(walletSources, `${name}.lean.ts`), { sourceRoot: walletSources, modules })
+      if (!result.ok) throw new Error(result.diagnostics.map(formatDiagnostic).join('\n'))
+      return [name, result.module] as const
+    }),
+  )
+}
+
+test('the credit wallet compiles, and each erased body is the Lean AST constant of its golden module', () => {
+  const modules = compileWallet()
+  const recursions: Record<string, unknown> = {}
+  for (const [name, file] of [
+    ['rules', 'Rules.lean'],
+    ['wallet', 'Wallet.lean'],
+    ['cycles', 'Cycles.lean'],
+  ] as const) {
+    const module = modules.get(name)
+    const decls = new Map([...(module?.imports ?? []).flatMap((imported) => imported.types), ...(module?.types ?? [])].map((decl) => [decl.name, decl]))
+    const erased = new Map(
+      (module?.functions ?? []).map((fn) => [
+        fn.name,
+        { params: `[${fn.params.map((param) => JSON.stringify(param.name)).join(', ')}]`, body: erase(fn.body, decls) },
+      ]),
+    )
+    expect(erased).toStrictEqual(leanConstants(file))
+    for (const fn of module?.functions ?? []) if (fn.recursion !== undefined) recursions[fn.name] = fn.recursion
+  }
+  expect(recursions).toStrictEqual({
+    ruleGrant: { kind: 'union', param: 'rule' },
+    isValidRule: { kind: 'union', param: 'rule' },
+    unspentCarry: { kind: 'uncons', param: 'spends' },
+    closeCycles: { kind: 'countdown', param: 'n' },
+  })
 })

@@ -1,0 +1,14 @@
+{
+  "sourceRoot": ".",
+  "lean": "lean",
+  "modules": [
+    { "file": "examples/golden/src/purchase.theorem.ts", "module": "Golden.Purchase", "mustProve": true },
+    { "file": "examples/golden/src/decision.theorem.ts", "module": "Golden.Decision", "mustProve": true },
+    { "file": "examples/golden/src/ledger.theorem.ts", "module": "Golden.Ledger", "mustProve": true },
+    { "file": "examples/golden/fixtures/refactored.theorem.ts", "module": "Acceptance.Refactored", "mustProve": false },
+    { "file": "examples/golden/src/credit-wallet/money.lean.ts", "module": "Golden.CreditWallet.Money", "mustProve": true },
+    { "file": "examples/golden/src/credit-wallet/rules.lean.ts", "module": "Golden.CreditWallet.Rules", "mustProve": true },
+    { "file": "examples/golden/src/credit-wallet/wallet.lean.ts", "module": "Golden.CreditWallet.Wallet", "mustProve": true },
+    { "file": "examples/golden/src/credit-wallet/cycles.lean.ts", "module": "Golden.CreditWallet.Cycles", "mustProve": true }
+  ]
+}

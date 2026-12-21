@@ -13,10 +13,14 @@ def addHundred__ast : FunDecl where
   params := ["x"]
   body := .bin .add (.var "x") (.int 100)
 
-def table__addHundred : Calls := extend noCalls addHundred__ast
+def table : Table := [addHundred__ast]
+
+theorem addHundred__limit (x : Int) :
+    limit table "addHundred" [encode x] = .ok (encode (addHundred x)) := by
+  translation_call addHundred__ast [addHundred__ast, addHundred]
 
 theorem addHundred__correct (x : Int) :
-    table__addHundred "addHundred" [encode x] = .ok (encode (addHundred x)) := by
-  translation_equiv [table__addHundred, addHundred__ast, addHundred]
+    Returns table "addHundred" [encode x] (encode (addHundred x)) :=
+  limit_ok.mp (addHundred__limit x)
 
 end CheckFixtures.Literal

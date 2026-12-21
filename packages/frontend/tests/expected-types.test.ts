@@ -67,6 +67,29 @@ const accepted: readonly { readonly name: string; readonly source: readonly stri
     name: 'a literal passed to take inside an int fold',
     source: ['export function f(xs: readonly bigint[]): bigint {', '  return xs.reduce((acc, v) => acc + take({ x: v }), 0n)', '}'],
   },
+  {
+    name: 'an arrow bound to a const of function type',
+    source: ['export function f(a: bigint): bigint {', '  const g: (p: P) => bigint = (p) => p.x + a', '  return g({ x: a })', '}'],
+  },
+  {
+    name: 'an arrow passed for a parameter of function type',
+    source: [
+      'export function call(g: (p: P) => bigint, p: P): bigint {',
+      '  return g(p)',
+      '}',
+      'export function f(a: bigint): bigint {',
+      '  return call((p) => p.x + a, { x: a })',
+      '}',
+    ],
+  },
+  {
+    name: 'an arrow returned for a function result, its literal body typed by the result',
+    source: ['export function f(a: bigint): (p: P) => P {', '  return (p) => ({ x: p.x + a })', '}'],
+  },
+  { name: 'an array literal item', source: ['export function f(a: bigint): readonly P[] {', '  return [{ x: a }, { x: 0n }]', '}'] },
+  { name: 'an item after an array spread', source: ['export function f(ps: readonly P[], a: bigint): readonly P[] {', '  return [...ps, { x: a }]', '}'] },
+  { name: 'an override after a record spread', source: ['export function f(q: Q, a: bigint): Q {', '  return { ...q, p: { x: a } }', '}'] },
+  { name: 'a spread source', source: ['export function f(a: bigint): P {', '  return { ...{ x: a } }', '}'] },
 ]
 
 test.each(accepted)('$name takes its record type from the expected type', ({ source }) => {
@@ -97,6 +120,75 @@ const rejected: readonly { readonly name: string; readonly source: readonly stri
 ]
 
 test.each(rejected)('$name has no expected type, so its literal is S114', ({ source, diagnostics }) => {
+  expect(found(compileCase(...source))).toStrictEqual(diagnostics)
+})
+
+test('an arrow in a record field takes the field type, and calling the field is apply', () => {
+  const result = compileCase(
+    'export type R = {',
+    '  readonly test: (p: P) => boolean',
+    '  readonly n: bigint',
+    '}',
+    'export function make(a: bigint): R {',
+    '  return { test: (p) => p.x > a, n: a }',
+    '}',
+    'export function check(r: R, p: P): boolean {',
+    '  return r.test(p)',
+    '}',
+  )
+  const functions = result.ok ? result.module.functions : []
+  const a = { kind: 'var', name: 'a' }
+  const p = { kind: 'var', name: 'p' }
+  expect(JSON.stringify(functions.slice(1))).toBe(
+    JSON.stringify([
+      {
+        name: 'make__lambda1',
+        params: [
+          { name: 'a', type: { kind: 'int' } },
+          { name: 'p', type: { kind: 'record', name: 'P' } },
+        ],
+        result: { kind: 'bool' },
+        lifted: { parent: 'make', captures: ['a'] },
+        body: { kind: 'cmp', op: 'gt', left: { kind: 'field', record: p, name: 'x' }, right: a },
+      },
+      {
+        name: 'make',
+        params: [{ name: 'a', type: { kind: 'int' } }],
+        result: { kind: 'record', name: 'R' },
+        body: {
+          kind: 'record',
+          type: 'R',
+          fields: [
+            { name: 'test', value: { kind: 'closure', fn: 'make__lambda1', captures: ['a'] } },
+            { name: 'n', value: a },
+          ],
+        },
+      },
+      {
+        name: 'check',
+        params: [
+          { name: 'r', type: { kind: 'record', name: 'R' } },
+          { name: 'p', type: { kind: 'record', name: 'P' } },
+        ],
+        result: { kind: 'bool' },
+        body: { kind: 'apply', fn: { kind: 'field', record: { kind: 'var', name: 'r' }, name: 'test' }, args: [p] },
+      },
+    ]),
+  )
+})
+
+test.each([
+  {
+    name: 'a block-bodied arrow with no result type and no expected type is S118',
+    source: ['export function f(a: bigint): bigint {', '  const g = (x: bigint) => {', '    return x', '  }', '  return g(a)', '}'],
+    diagnostics: ['S118:12:13'],
+  },
+  {
+    name: 'an arrow taking fewer parameters than its expected function type is S112, as the Lean types would differ',
+    source: ['export function f(a: bigint): bigint {', '  const g: (x: bigint) => bigint = () => a', '  return g(a)', '}'],
+    diagnostics: ['S112:12:36'],
+  },
+])('$name', ({ source, diagnostics }) => {
   expect(found(compileCase(...source))).toStrictEqual(diagnostics)
 })
 

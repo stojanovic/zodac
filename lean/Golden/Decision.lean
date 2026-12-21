@@ -162,55 +162,42 @@ def cents__ast : FunDecl where
   params := ["n"]
   body := .ite (.bin .gt (.var "n") (.int 0)) (.var "n") (.null)
 
-def table__cents : Calls := extend noCalls cents__ast
-
 def validate__ast : FunDecl where
   name := "validate"
   params := ["raw"]
   body := .let_ "amount" (.call "cents" [.field (.var "raw") "amount"]) (.ite (.bin .eq (.var "amount") (.null)) (.record [("ok", .bool false), ("error", .record [("kind", .str "nonPositiveAmount"), ("amount", .field (.var "raw") "amount")])]) (.record [("ok", .bool true), ("value", .record [("id", .field (.var "raw") "id"), ("amount", .var "amount"), ("waived", .field (.var "raw") "waived")])]))
-
-def table__validate : Calls := extend table__cents validate__ast
 
 def decide__ast : FunDecl where
   name := "decide"
   params := ["limits", "totals", "request"]
   body := .let_ "after" (.bin .add (.bin .add (.field (.var "totals") "approved") (.field (.var "totals") "escalated")) (.field (.var "request") "amount")) (.let_ "overAutoApprove" (.and (.bin .gt (.var "after") (.field (.var "limits") "autoApprove")) (.not (.field (.var "request") "waived"))) (.ite (.not (.var "overAutoApprove")) (.record [("kind", .str "approved"), ("amount", .field (.var "request") "amount")]) (.ite (.bin .le (.var "after") (.field (.var "limits") "hard")) (.record [("kind", .str "escalated"), ("amount", .field (.var "request") "amount")]) (.record [("kind", .str "rejected"), ("amount", .field (.var "request") "amount"), ("excess", .bin .sub (.var "after") (.field (.var "limits") "hard"))]))))
 
-def table__decide : Calls := extend table__validate decide__ast
-
 def apply__ast : FunDecl where
   name := "apply"
   params := ["totals", "decision"]
   body := .ite (.bin .eq (.field (.var "decision") "kind") (.str "approved")) (.record [("approved", .bin .add (.field (.var "totals") "approved") (.field (.var "decision") "amount")), ("escalated", .field (.var "totals") "escalated"), ("rejected", .field (.var "totals") "rejected")]) (.ite (.bin .eq (.field (.var "decision") "kind") (.str "escalated")) (.record [("approved", .field (.var "totals") "approved"), ("escalated", .bin .add (.field (.var "totals") "escalated") (.field (.var "decision") "amount")), ("rejected", .field (.var "totals") "rejected")]) (.record [("approved", .field (.var "totals") "approved"), ("escalated", .field (.var "totals") "escalated"), ("rejected", .bin .add (.field (.var "totals") "rejected") (.field (.var "decision") "amount"))]))
-
-def table__apply : Calls := extend table__decide apply__ast
 
 def largestRejected__ast : FunDecl where
   name := "largestRejected"
   params := ["largest", "decision"]
   body := .ite (.bin .eq (.field (.var "decision") "kind") (.str "rejected")) (.let_ "current" (.ite (.bin .eq (.var "largest") (.null)) (.field (.var "decision") "amount") (.var "largest")) (.ite (.bin .gt (.field (.var "decision") "amount") (.var "current")) (.field (.var "decision") "amount") (.var "current"))) (.var "largest")
 
-def table__largestRejected : Calls := extend table__apply largestRejected__ast
-
 def budgetUsedBasisPoints__ast : FunDecl where
   name := "budgetUsedBasisPoints"
   params := ["limits", "totals"]
   body := .bin .div (.bin .mul (.bin .add (.field (.var "totals") "approved") (.field (.var "totals") "escalated")) (.int 10000)) (.field (.var "limits") "hard")
-
-def table__budgetUsedBasisPoints : Calls := extend table__largestRejected budgetUsedBasisPoints__ast
 
 def averageAmount__ast : FunDecl where
   name := "averageAmount"
   params := ["total", "count"]
   body := .ite (.bin .eq (.var "count") (.int 0)) (.record [("ok", .bool false), ("error", .record [("kind", .str "divisionByZero")])]) (.record [("ok", .bool true), ("value", .bin .div (.var "total") (.var "count"))])
 
-def table__averageAmount : Calls := extend table__budgetUsedBasisPoints averageAmount__ast
-
 def requestAmount__ast : FunDecl where
   name := "requestAmount"
   params := ["result"]
   body := .ite (.field (.var "result") "ok") (.field (.field (.var "result") "value") "amount") (.int 0)
 
-def table__requestAmount : Calls := extend table__averageAmount requestAmount__ast
+/-- Every function of this module. -/
+def table : Table := [cents__ast, validate__ast, decide__ast, apply__ast, largestRejected__ast, budgetUsedBasisPoints__ast, averageAmount__ast, requestAmount__ast]
 
 end Golden.Decision

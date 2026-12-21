@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 import { type Command, parseArgs } from './args.ts'
 import { compile } from './compile.ts'
-import { drt } from './drt.ts'
+import { loadConfig } from './config.ts'
+import { drt, drtProject } from './drt.ts'
 import { semantics } from './semantics.ts'
-import { verify } from './verify.ts'
+import { verify, verifyProject } from './verify.ts'
 
 const HELP = `usage:
+  zodac compile|verify|drt --config <zodac.config.json> [--runs <n>] [--seed <n>]
+      Run the command on every module the config lists, in its order (docs/config.md). verify writes
+      <Module/Path>.report.json per module and prints a summary; it exits 1 only when a mustProve module has an
+      unproven function, and warns about the others. --runs and --seed apply to drt.
   zodac compile <file> --module <Module.Name> [--lean-project <dir>] [--out <dir>]
       Check a theorem file, write its AST JSON and generate the Lean definitions and equivalence theorems.
       --lean-project defaults to lean; --out defaults to the lean project.
@@ -22,7 +27,20 @@ const HELP = `usage:
   zodac help
       Print this text.`
 
+async function runProject(command: Extract<Command, { command: 'project' }>): Promise<number> {
+  const config = await loadConfig(command.config)
+  if (command.action === 'verify') return verifyProject(config)
+  if (command.action === 'drt') return drtProject(config, command)
+  for (const entry of config.modules) {
+    // Stops at the first failure: a later module may import this one.
+    const code = await compile({ command: 'compile', file: entry.file, module: entry.module, leanProject: config.lean, out: config.lean }, config)
+    if (code !== 0) return code
+  }
+  return 0
+}
+
 function run(command: Command): Promise<number> {
+  if (command.command === 'project') return runProject(command)
   if (command.command === 'compile') return compile(command)
   if (command.command === 'verify') return verify(command)
   if (command.command === 'drt') return drt(command)

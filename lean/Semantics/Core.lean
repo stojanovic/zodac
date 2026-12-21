@@ -16,10 +16,13 @@ inductive Value where
   | array (items : List Value)
   | str (s : String)
   | null
+  /-- A function value: the table function `f` with the values it captured, which `apply` passes before
+  its own arguments. A lambda is lifted to a table function whose parameters are its captures, then its own. -/
+  | closure (f : String) (captured : List Value)
   deriving Repr, Inhabited
 
 inductive BinOp where
-  | add | sub | mul | div | mod | lt | le | gt | ge | eq | ne
+  | add | sub | mul | div | mod | lt | le | gt | ge | eq | ne | min | max
   deriving Repr, DecidableEq
 
 /-- What `equals` compares, read from the AST type of its operands: records field by field by name,
@@ -62,6 +65,16 @@ inductive Expr where
   | mapGet (m k : Expr)
   | mapSet (m k v : Expr)
   | mapRemove (m k : Expr)
+  /-- A function value of table function `f`, capturing the named variables in scope. -/
+  | closure (f : String) (captures : List String)
+  /-- Applies a function value to arguments. -/
+  | apply (fn : Expr) (args : List Expr)
+  | every (xs : Expr) (item : String) (body : Expr)
+  | any (xs : Expr) (item : String) (body : Expr)
+  /-- `uncons(xs)`: `null` for an empty array, else `{ head, tail }`. -/
+  | uncons (xs : Expr)
+  /-- An array literal `[a, b]`: its items in order. -/
+  | array (items : List Expr)
   deriving Repr, Inhabited
 
 abbrev Env := List (String × Value)
@@ -105,6 +118,8 @@ def binop : BinOp → Value → Value → Result
   | .le, .int a, .int b => .ok (.bool (decide (a ≤ b)))
   | .gt, .int a, .int b => .ok (.bool (decide (a > b)))
   | .ge, .int a, .int b => .ok (.bool (decide (a ≥ b)))
+  | .min, .int a, .int b => .ok (.int (Min.min a b))
+  | .max, .int a, .int b => .ok (.int (Max.max a b))
   | _, _, _ => .error "type error in binop"
 
 /-- The branch an `if` takes. Branches are thunks, so only the chosen one is evaluated. -/
@@ -176,6 +191,44 @@ def keepIf (p : Value → Result) (acc : List Value) (v : Value) : Except String
 def filterValues (p : Value → Result) : Value → Result
   | .array vs => do pure (.array (← vs.foldlM (keepIf p) []))
   | _ => .error "type error in filter"
+
+/-- `every` stops at the first `false`, as JavaScript does: later callbacks never run. -/
+def everyStep (p : Value → Result) : Bool → Value → Except String Bool
+  | false, _ => pure false
+  | true, v => do
+    match ← p v with
+    | .bool b => pure b
+    | _ => throw "type error in every"
+
+def everyValues (p : Value → Result) : Value → Result
+  | .array vs => do pure (.bool (← vs.foldlM (everyStep p) true))
+  | _ => .error "type error in every"
+
+/-- `some` stops at the first `true`. -/
+def anyStep (p : Value → Result) : Bool → Value → Except String Bool
+  | true, _ => pure true
+  | false, v => do
+    match ← p v with
+    | .bool b => pure b
+    | _ => throw "type error in some"
+
+def anyValues (p : Value → Result) : Value → Result
+  | .array vs => do pure (.bool (← vs.foldlM (anyStep p) false))
+  | _ => .error "type error in some"
+
+def unconsValue : Value → Result
+  | .array [] => .ok .null
+  | .array (h :: t) => .ok (.record [("head", h), ("tail", .array t)])
+  | _ => .error "type error in uncons"
+
+/-- Calls a function value: the captured values come first, then the arguments. -/
+def applyValue (calls : Calls) : Value → List Value → Result
+  | .closure f captured, args => calls f (captured ++ args)
+  | _, _ => .error "type error in apply"
+
+def captureValues (env : Env) : List String → Except String (List Value)
+  | [] => .ok []
+  | x :: rest => do pure ((← lookup env x) :: (← captureValues env rest))
 
 def keyed (key : Value → Result) (acc : List (Int × Value)) (v : Value) : Except String (List (Int × Value)) := do
   match ← key v with
@@ -298,6 +351,12 @@ def eval (calls : Calls) : Expr → Env → Result
   | .mapGet m k, env => do mapGetValue (← eval calls m env) (← eval calls k env)
   | .mapSet m k v, env => do mapSetValue (← eval calls m env) (← eval calls k env) (← eval calls v env)
   | .mapRemove m k, env => do mapRemoveValue (← eval calls m env) (← eval calls k env)
+  | .closure f caps, env => do pure (.closure f (← captureValues env caps))
+  | .apply fn args, env => do applyValue calls (← eval calls fn env) (← evalArgs calls args env)
+  | .every xs item body, env => do everyValues (fun v => eval calls body ((item, v) :: env)) (← eval calls xs env)
+  | .any xs item body, env => do anyValues (fun v => eval calls body ((item, v) :: env)) (← eval calls xs env)
+  | .uncons xs, env => do unconsValue (← eval calls xs env)
+  | .array items, env => do pure (.array (← evalArgs calls items env))
 def evalFields (calls : Calls) : List (String × Expr) → Env → Except String (List (String × Value))
   | [], _ => .ok []
   | (n, e) :: rest, env => do pure ((n, ← eval calls e env) :: (← evalFields calls rest env))
@@ -311,14 +370,33 @@ structure FunDecl where
   params : List String
   body : Expr
 
+/-- No functions at all: for evaluating expressions that call none. -/
 def noCalls : Calls := fun f _ => .error s!"unknown function {f}"
 
-/-- Adds one function to the functions it may call. Calls reach only functions added earlier,
-so recursion cannot be expressed and every evaluation terminates. -/
-def extend (rest : Calls) (d : FunDecl) : Calls := fun f args =>
-  if f == d.name then
-    if args.length == d.params.length then eval rest d.body (d.params.zip args) else .error "arity"
-  else rest f args
+/-- Every function of a module and of the modules it imports, looked up by name. -/
+abbrev Table := List FunDecl
+
+def Table.find (t : Table) (f : String) : Option FunDecl := t.find? (·.name == f)
+
+/-- Calls with `fuel` frames of stack. Each call, and each application of a function value, uses one;
+with none left the call fails, as JavaScript throws `RangeError` when its stack runs out. -/
+def run : Nat → Table → Calls
+  | 0, _ => fun _ _ => .error "stack exhausted"
+  | n + 1, t => fun f args =>
+    match t.find f with
+    | some d => if args.length == d.params.length then eval (run n t) d.body (d.params.zip args) else .error "arity"
+    | none => .error s!"unknown function {f}"
+
+/-- `P` holds for every fuel from some point on. -/
+def Eventually (P : Nat → Prop) : Prop := ∃ n, ∀ m, n ≤ m → P m
+
+/-- What an equivalence theorem states: with enough stack, calling `f` returns `v`. -/
+def Returns (t : Table) (f : String) (args : List Value) (v : Value) : Prop :=
+  Eventually fun m => run m t f args = .ok v
+
+/-- Applying a function value returns `v` with enough stack. -/
+def Applies (t : Table) (fn : Value) (args : List Value) (v : Value) : Prop :=
+  Eventually fun m => applyValue (run m t) fn args = .ok v
 
 class Encode (α : Type) where
   encode : α → Value
@@ -509,6 +587,9 @@ theorem sortValues_encode {α : Type} [Encode α] (key : Value → Result) (k : 
     concatValues (encode xs) (encode ys) = .ok (encode (xs ++ ys)) := by
   simp [concatValues, encode_list]
 
+/-- An array literal of one item, so `[...xs, x]` meets `concatValues_encode`. -/
+@[translation_simp] theorem array_encode_single [Encode α] (a : α) : Value.array [encode a] = encode [a] := rfl
+
 @[translation_simp] theorem lengthValue_encode [Encode α] (xs : List α) :
     lengthValue (encode xs) = .ok (encode (xs.length : Int)) := by
   simp [lengthValue, encode_list]; rfl
@@ -532,6 +613,77 @@ theorem slice_map (f : α → β) (xs : List α) (s e : Int) : slice (xs.map f) 
 
 @[translation_simp] theorem rangeValue_encode (s e : Int) :
     rangeValue (encode s) (encode e) = .ok (encode (range s e)) := rfl
+
+attribute [translation_simp] captureValues
+
+@[translation_simp] theorem applyValue_closure (calls : Calls) (f : String) (caps args : List Value) :
+    applyValue calls (.closure f caps) args = calls f (caps ++ args) := rfl
+
+@[translation_simp] theorem binop_min (a b : Int) : binop .min (encode a) (encode b) = .ok (encode (Min.min a b)) := rfl
+@[translation_simp] theorem binop_max (a b : Int) : binop .max (encode a) (encode b) = .ok (encode (Max.max a b)) := rfl
+
+/-- What the standard library's `uncons` returns for a non-empty array. -/
+structure Uncons (α : Type) where
+  head : α
+  tail : List α
+
+instance [Encode α] : Encode (Uncons α) := ⟨fun u => .record [("head", encode u.head), ("tail", encode u.tail)]⟩
+
+def uncons : List α → Option (Uncons α)
+  | [] => none
+  | x :: xs => some ⟨x, xs⟩
+
+@[translation_simp] theorem uncons_nil : uncons ([] : List α) = none := rfl
+@[translation_simp] theorem uncons_cons (x : α) (xs : List α) : uncons (x :: xs) = some ⟨x, xs⟩ := rfl
+
+@[translation_simp] theorem unconsValue_encode [Encode α] (xs : List α) :
+    unconsValue (encode xs) = .ok (encode (uncons xs)) := by
+  cases xs <;> rfl
+
+@[translation_simp] theorem Uncons.field__head [Encode α] (u : Uncons α) : getField (encode u) "head" = .ok (encode u.head) := rfl
+@[translation_simp] theorem Uncons.field__tail [Encode α] (u : Uncons α) : getField (encode u) "tail" = .ok (encode u.tail) := rfl
+
+/-- `every` over encoded values is `List.all` when its callback agrees on every element. -/
+theorem everyValues_encode {α : Type} [Encode α] (p : Value → Result) (g : α → Bool)
+    (h : ∀ a, p (encode a) = .ok (.bool (g a))) (xs : List α) :
+    everyValues p (encode xs) = .ok (encode (xs.all g)) := by
+  have step : ∀ (ys : List α) (b : Bool),
+      (ys.map encode).foldlM (everyStep p) b = .ok (b && ys.all g) := by
+    intro ys
+    induction ys with
+    | nil => intro b; simp; rfl
+    | cons y ys ih =>
+      intro b
+      cases b
+      · simp only [List.map_cons, List.foldlM_cons, everyStep]
+        show (Except.ok false >>= _ : Except String Bool) = _
+        simp only [bind, Except.bind]
+        rw [ih]; simp
+      · simp only [List.map_cons, List.foldlM_cons, everyStep, h, bind, Except.bind, pure, Except.pure]
+        rw [ih]; simp
+  show (do pure (.bool (← (xs.map encode).foldlM (everyStep p) true)) : Result) = _
+  rw [step]; rfl
+
+/-- `some` over encoded values is `List.any` when its callback agrees on every element. -/
+theorem anyValues_encode {α : Type} [Encode α] (p : Value → Result) (g : α → Bool)
+    (h : ∀ a, p (encode a) = .ok (.bool (g a))) (xs : List α) :
+    anyValues p (encode xs) = .ok (encode (xs.any g)) := by
+  have step : ∀ (ys : List α) (b : Bool),
+      (ys.map encode).foldlM (anyStep p) b = .ok (b || ys.any g) := by
+    intro ys
+    induction ys with
+    | nil => intro b; simp; rfl
+    | cons y ys ih =>
+      intro b
+      cases b
+      · simp only [List.map_cons, List.foldlM_cons, anyStep, h, bind, Except.bind, pure, Except.pure]
+        rw [ih]; simp
+      · simp only [List.map_cons, List.foldlM_cons, anyStep]
+        show (Except.ok true >>= _ : Except String Bool) = _
+        simp only [bind, Except.bind]
+        rw [ih]; simp
+  show (do pure (.bool (← (xs.map encode).foldlM (anyStep p) false)) : Result) = _
+  rw [step]; rfl
 
 /-! `equals`: `EqualsEncode α s` says that comparing two encodings by shape `s` is `decide (a = b)`.
 Instance search builds it for brands, lists, entries, options and results from their parts. A generated
@@ -567,6 +719,18 @@ theorem valueEq_int (a b : Int) : valueEq .scalar (encode a) (encode b) = some (
     binop .eq (encode a) .null = .ok (encode false) := by
   have := EncodeNotNull.ne_null a
   cases h : encode a <;> simp_all [binop, same] <;> rfl
+
+/-- `x === null` on a `T | null` value that has not been narrowed yet. -/
+@[translation_simp] theorem binop_eq_null_option [Encode α] [EncodeNotNull α] (o : Option α) :
+    binop .eq (encode o) .null = .ok (encode o.isNone) := by
+  cases o
+  · rfl
+  · simp only [encode_some, binop_eq_null, Option.isNone_some]
+
+/-- An operator applied to a value chosen by a condition: the condition is decided before the operator. -/
+@[translation_simp] theorem binop_ite_left (op : BinOp) (c : Prop) [Decidable c] (a b v : Value) :
+    binop op (if c then a else b) v = if c then binop op a v else binop op b v := by
+  split <;> rfl
 
 instance : EqualsEncode Int .scalar := ⟨valueEq_int⟩
 instance : EqualsEncode Bool .scalar := ⟨valueEq_bool⟩
@@ -625,6 +789,7 @@ instance [Encode V] : EncodeNotNull (Int × V) := ⟨fun _ => nofun⟩
 instance [Encode α] {p : α → Prop} [EncodeNotNull α] : EncodeNotNull (Subtype p) := ⟨fun a => EncodeNotNull.ne_null a.val⟩
 instance [Encode ε] [Encode α] : EncodeNotNull (Except ε α) := ⟨fun a => by cases a <;> nofun⟩
 instance : EncodeNotNull DivisionByZero := ⟨fun a => by cases a; nofun⟩
+instance [Encode α] : EncodeNotNull (Uncons α) := ⟨fun _ => nofun⟩
 
 @[translation_simp] theorem field_key [Encode V] (e : Int × V) : getField (encode e) "key" = .ok (encode e.1) := rfl
 @[translation_simp] theorem field_value [Encode V] (e : Int × V) : getField (encode e) "value" = .ok (encode e.2) := rfl

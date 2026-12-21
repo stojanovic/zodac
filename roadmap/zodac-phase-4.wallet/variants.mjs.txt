@@ -1,0 +1,47 @@
+// Each variant is the port with one realistic bug, applied to one TypeScript module and the matching
+// generated Lean module. `caughtBy` names the theorem (and TS property test) that must fail; for
+// last-day-not-counted only a golden case may catch it.
+export const VARIANTS = [
+  {
+    name: 'round-proration',
+    bug: 'Rounds the prorated grant up instead of down, so a partial cycle can grant more than it earned.',
+    ts: ['wallet.lean.ts', 'return (grant * (cycleLength - activeFrom)) / days', 'return (grant * (cycleLength - activeFrom) + cycleLength - 1n) / days'],
+    lean: ['Wallet.lean', '(grant * (cycleLength - activeFrom)).tdiv days.val', '(grant * (cycleLength - activeFrom) + cycleLength - 1).tdiv days.val'],
+    caughtBy: 'proratedGrant_never_exceeds_share',
+  },
+  {
+    name: 'capped-debt',
+    bug: 'Applies the carry-over cap to debt as well, silently forgiving part of it.',
+    ts: ['wallet.lean.ts', '  if (previousBalance <= 0n) return previousBalance\n  return min(previousBalance, cap)', '  return max(-cap, min(previousBalance, cap))'],
+    lean: ['Wallet.lean', '  if previousBalance ≤ 0 then\n    previousBalance\n  else\n    min previousBalance cap', '  max (0 - cap) (min previousBalance cap)'],
+    caughtBy: 'carried_le_cap / carried_le_previous / debt_carries_in_full',
+  },
+  {
+    name: 'expires-on-last-day',
+    bug: 'Treats the last day as exclusive when deciding whether expiry has happened.',
+    ts: ['wallet.lean.ts', '  if (i.today <= lastDay) return 0n', '  if (i.today < lastDay) return 0n'],
+    lean: ['Wallet.lean', '    if i.today ≤ lastDay then', '    if i.today < lastDay then'],
+    caughtBy: 'nothing_expires_without_last_day / nothing_expires_through_last_day',
+  },
+  {
+    name: 'grant-spent-first',
+    bug: 'Spends consume the new grant before carried credit, so carried credit expires even when it was used.',
+    ts: ['wallet.lean.ts', '  return unspentCarry(carried, i.spends, lastDay)', '  return max(0n, carried - max(0n, spentThrough(i.spends, lastDay) - i.rules.cycleGrant))'],
+    lean: ['Wallet.lean', '      unspentCarry carried i.spends lastDay', '      max 0 (carried - max 0 (spentThrough i.spends lastDay - i.rules.cycleGrant))'],
+    caughtBy: 'only_spent_carry_survives',
+  },
+  {
+    name: 'checks-balance-before-spend',
+    bug: 'canSpend checks the balance before the new spend instead of after it.',
+    ts: ['wallet.lean.ts', 'closeCycle(withSpend(i, { day: i.today, amount })).balance >= spendFloor(i.rules)', 'closeCycle(i).balance >= spendFloor(i.rules)'],
+    lean: ['Wallet.lean', '(closeCycle (withSpend i { day := i.today, amount := amount })).balance ≥ spendFloor i.rules', '(closeCycle i).balance ≥ spendFloor i.rules'],
+    caughtBy: 'canSpend_positive / no_overdraft_without_permission / overdraft_is_bounded',
+  },
+  {
+    name: 'last-day-not-counted',
+    bug: 'A spend on the last day no longer uses carried credit (off by one in the comparison).',
+    ts: ['wallet.lean.ts', '  return s.day <= lastDay', '  return s.day < lastDay'],
+    lean: ['Wallet.lean', '  s.day ≤ lastDay\n', '  s.day < lastDay\n'],
+    caughtBy: 'a spend on the last day still counts against carried credit',
+  },
+]

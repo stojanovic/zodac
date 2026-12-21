@@ -1,0 +1,58 @@
+{
+  "note": "Changes to packages/frontend/src/diagnostics.ts (DIAGNOSTICS), docs/diagnostics.md and the lint plugin's FRONTEND_CODES. Texts are exact. Codes are never reused: S128 stays in DIAGNOSTICS with the retired text once the shared loop tail lands (step s18), and until then keeps its phase 3 text. STDLIB_NAMES (S116) gains uncons, min, max and Uncons.",
+  "reworded": {
+    "S108": {
+      "construct": "a call to a function not declared above in the same file or imported, or a method call other than reduce, map, filter, concat, every or some",
+      "reason": "Calls reach earlier functions of the file, functions imported from other theorem files, the function itself through structural recursion, and function values.",
+      "rewrite": "Declare the function above its first use or import it, and call a function value through a parameter, const or field of function type."
+    },
+    "S112": {
+      "reason": "The subset has bigint and boolean values, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min and max from @zodac/stdlib.",
+      "rewrite": "Rewrite it with the constructs listed in the reason."
+    },
+    "S113": {
+      "construct": "an import other than named imports from @zodac/stdlib or from a relative theorem file, a default or namespace import, or a re-export",
+      "reason": "Theorem files import only @zodac/stdlib and other theorem files (.theorem.ts, .zodac.ts or .lean.ts), by name, with the file's real extension.",
+      "rewrite": "Write import { name } from './other.lean.ts' or from '@zodac/stdlib'."
+    },
+    "S114": {
+      "construct": "an object literal that does not list exactly the fields of a declared record type, other than one leading spread of a value of that type",
+      "reason": "A record value names every field of its declared type once, or spreads one value of that type first and overrides some of its fields.",
+      "rewrite": "Write every field of the declared record type, or { ...value, field: newValue } with value of the same type."
+    }
+  },
+  "retiredAfterSharedTail": {
+    "S128": {
+      "construct": "retired in phase 4: a loop body's ifs share the rest of the body",
+      "reason": "A loop body may hold any number of if statements.",
+      "rewrite": "No rewrite needed."
+    }
+  },
+  "added": {
+    "S129": {
+      "construct": "an import cycle between theorem files",
+      "reason": "Each theorem file becomes a Lean module, and Lean modules cannot import each other in a cycle.",
+      "rewrite": "Move the shared declarations into a third file that both import."
+    },
+    "S130": {
+      "construct": "two theorem files with the same name apart from their suffix in one directory",
+      "reason": ".theorem.ts, .zodac.ts and .lean.ts mark the same kind of file, and both files would become the same Lean module.",
+      "rewrite": "Rename one of the files."
+    },
+    "S131": {
+      "construct": "recursion that is not structural, mutual recursion, or a record type that contains itself",
+      "reason": "A recursive call must pass a smaller value: a field of a variant of the parameter's recursive union, the tail from uncons(param), or param - 1n below a guard if (param <= c) with c >= 0, so Lean accepts that it ends.",
+      "rewrite": "Recurse on a union variant's field, on uncons(xs).tail, or on n - 1n after if (n <= 0n) return ..., or use a for...of loop or a fold."
+    },
+    "S132": {
+      "construct": "a function value that reads a let variable",
+      "reason": "JavaScript captures the variable, which later assignments change, while the Lean translation captures its value.",
+      "rewrite": "Copy the variable into a const first and use the const in the function."
+    },
+    "S133": {
+      "construct": "a type parameter with a constraint or default, or a generic function used as a value",
+      "reason": "Type parameters are unbounded and become Lean type variables, and a function value has one concrete type.",
+      "rewrite": "Remove the extends or default, and wrap a generic function in an arrow with concrete types before passing it."
+    }
+  }
+}

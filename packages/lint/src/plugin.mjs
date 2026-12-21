@@ -24,8 +24,9 @@ const DIAGNOSTICS = {
     rewrite: 'Use === or !== on bigint, boolean, tag or null values.',
   },
   S108: {
-    reason: 'Calls reach only earlier functions in the same file, and never recursively.',
-    rewrite: 'Declare the function above its first use, or inline it.',
+    reason:
+      'Calls reach earlier functions of the file, functions imported from other theorem files, the function itself through structural recursion, and function values.',
+    rewrite: 'Declare the function above its first use or import it, and call a function value through a parameter, const or field of function type.',
   },
   S109: {
     reason: 'The only assignment is to a let accumulator, inside the for...of loop that updates it.',
@@ -37,12 +38,16 @@ const DIAGNOSTICS = {
   },
   S112: {
     reason:
-      'The subset has bigint and boolean values, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, const, if, ?:, switch, calls to earlier functions, reduce, map, filter, concat, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size and entries from @zodac/stdlib.',
+      'The subset has bigint and boolean values, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min and max from @zodac/stdlib.',
     rewrite: 'Rewrite it with the constructs listed in the reason.',
   },
   S113: {
-    reason: 'Theorem files import only @zodac/stdlib.',
-    rewrite: 'Copy the needed function into this file, or import it from @zodac/stdlib.',
+    reason: "Theorem files import only @zodac/stdlib and other theorem files (.theorem.ts, .zodac.ts or .lean.ts), by name, with the file's real extension.",
+    rewrite: "Write import { name } from './other.lean.ts' or from '@zodac/stdlib'.",
+  },
+  S114: {
+    reason: 'A record value names every field of its declared type once, or spreads one value of that type first and overrides some of its fields.',
+    rewrite: 'Write every field of the declared record type, or { ...value, field: newValue } with value of the same type.',
   },
   S115: {
     reason: "A string is allowed only as a union's tag value.",
@@ -71,11 +76,17 @@ const DIAGNOSTICS = {
     reason: "An array's length and index are number in JavaScript, and xs[i] is undefined past the end.",
     rewrite: 'Use length(xs) or elementAt(xs, i) from @zodac/stdlib.',
   },
-  S128: {
-    reason: 'A loop body may pass at most 8 if statements along any path: each if copies the rest of the body into both branches.',
-    rewrite: 'Split the loop body: move part of it into a function and call it from the loop.',
+  S132: {
+    reason: 'JavaScript captures the variable, which later assignments change, while the Lean translation captures its value.',
+    rewrite: 'Copy the variable into a const first and use the const in the function.',
+  },
+  S133: {
+    reason: 'Type parameters are unbounded and become Lean type variables, and a function value has one concrete type.',
+    rewrite: 'Remove the extends or default, and wrap a generic function in an arrow with concrete types before passing it.',
   },
 }
+
+export const THEOREM_SUFFIXES = ['.theorem.ts', '.zodac.ts', '.lean.ts']
 
 function rule(code, visitors) {
   const { reason, rewrite } = DIAGNOSTICS[code]
@@ -86,7 +97,7 @@ function rule(code, visitors) {
         const construct = text.slice(0, 40)
         context.report({ node, message: `${code} ${construct}: ${reason} Rewrite: ${rewrite}` })
       }
-      return visitors(report)
+      return visitors(report, context)
     },
   }
 }
@@ -121,12 +132,15 @@ function loopFunction(write) {
   return null
 }
 
+// The function whose statement list, or an if block in it, declares this let: the frontend's statement tails.
 function letFunction(declaration) {
-  const block = declaration.parent
-  const fn = block?.parent
-  const direct = block?.type === 'BlockStatement' && fn !== null && fn !== undefined && FUNCTIONS.has(fn.type) && fn.body === block
   const named = declaration.declarations.every((d) => d.id.type === 'Identifier')
-  return declaration.kind === 'let' && direct && named ? fn : null
+  if (declaration.kind !== 'let' || !named || declaration.parent?.type !== 'BlockStatement') return null
+  for (let child = declaration.parent, at = child.parent; at; child = at, at = at.parent) {
+    if (FUNCTIONS.has(at.type)) return at.body === child ? at : null
+    if (at.type !== 'BlockStatement' && at.type !== 'IfStatement') return null
+  }
+  return null
 }
 
 function accumulators(declarations, writes) {
@@ -136,7 +150,8 @@ function accumulators(declarations, writes) {
     const fn = letFunction(declaration)
     if (fn === null) continue
     const names = declaration.declarations.map((d) => d.id.name)
-    const own = writes.filter((w) => target(w).type === 'Identifier' && names.includes(target(w).name) && isWithin(w, fn))
+    const block = declaration.parent
+    const own = writes.filter((w) => target(w).type === 'Identifier' && names.includes(target(w).name) && isWithin(w, block))
     const updated = names.every((name) => own.some((w) => target(w).name === name))
     if (updated && own.every((w) => loopFunction(w) === fn)) {
       lets.add(declaration)
@@ -183,36 +198,16 @@ const loopVisitors = (report) => {
     BreakStatement: exit,
     ContinueStatement: exit,
     'Program:exit'() {
-      for (const node of forOfs) if (exited.has(node) || !isConstOf(node)) report(node)
+      for (const node of forOfs) if (exited.has(node) || !isConstOf(node) || isInCallbackInLoop(node)) report(node)
     },
   }
 }
 
-const MAX_BRANCHES = 8
-
 const statementsOf = (node) => (node === null || node === undefined ? [] : node.type === 'BlockStatement' ? node.body : [node])
-
-// The frontend writes the statements after an if into both of its branches, so every if a path passes counts, nested
-// or in sequence. Returns the count at the end of the deepest path, or undefined once a report has stopped the path.
-function branchDepth(statements, depth, report) {
-  let at = depth
-  for (const statement of statements) {
-    if (statement.type !== 'IfStatement') continue
-    if (at >= MAX_BRANCHES) {
-      report(statement)
-      return undefined
-    }
-    const then = branchDepth(statementsOf(statement.consequent), at + 1, report)
-    const otherwise = branchDepth(statementsOf(statement.alternate), at + 1, report)
-    if (then === undefined || otherwise === undefined) return undefined
-    at = Math.max(then, otherwise)
-  }
-  return at
-}
 
 export const RESERVED_NAMES = new Set(JSON.parse(readFileSync(new URL('./reserved-names.json', import.meta.url), 'utf8')))
 
-const STDLIB_TYPES = new Set(['Brand', 'Checked', 'Result', 'NonZero', 'DivisionByZero', 'Entry', 'OrderedMap'])
+const STDLIB_TYPES = new Set(['Brand', 'Checked', 'Result', 'NonZero', 'DivisionByZero', 'Entry', 'OrderedMap', 'Uncons'])
 
 // The library calls the frontend compiles; an imported stdlib type called as a function is S108.
 const STDLIB_FUNCTIONS = new Set([
@@ -233,13 +228,16 @@ const STDLIB_FUNCTIONS = new Set([
   'remove',
   'size',
   'entries',
+  'uncons',
+  'min',
+  'max',
 ])
 
 export const STDLIB_NAMES = new Set([...STDLIB_TYPES, ...STDLIB_FUNCTIONS])
 
 const NAME = /^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$/
 const ITERATIONS = new Set(['ForStatement', 'ForInStatement', 'ForOfStatement', 'WhileStatement', 'DoWhileStatement'])
-const METHODS = new Set(['reduce', 'map', 'filter', 'concat'])
+const METHODS = new Set(['reduce', 'map', 'filter', 'concat', 'every', 'some'])
 const LIBRARY_TYPE_ARGUMENTS = new Map([
   ['Result', 2],
   ['NonZero', 0],
@@ -253,10 +251,12 @@ const CALLBACKS = new Map([
   ['reduce', { index: 0, arity: 2, params: 2 }],
   ['map', { index: 0, arity: 1, params: 1 }],
   ['filter', { index: 0, arity: 1, params: 1 }],
+  ['every', { index: 0, arity: 1, params: 1 }],
+  ['some', { index: 0, arity: 1, params: 1 }],
   ['sortBy', { index: 1, arity: 2, params: 1 }],
 ])
 
-const FRONTEND_CODES = ['S108', 'S111', 'S116', 'S118', 'S119', 'S120', 'S125', 'S126']
+const FRONTEND_CODES = ['S108', 'S111', 'S116', 'S118', 'S119', 'S120', 'S125', 'S126', 'S129', 'S130', 'S131', 'S132', 'S133']
 
 const absent = (value) => value === null || value === undefined
 const startOf = (node) => node.range[0]
@@ -293,7 +293,6 @@ const isTagSubject = (node) =>
 const isCallback = (node, params) =>
   node?.type === 'ArrowFunctionExpression' &&
   node.async !== true &&
-  absent(node.typeParameters) &&
   node.returnType?.typeAnnotation?.type !== 'TSTypePredicate' &&
   node.params.length === params &&
   node.params.every((param) => param.type === 'Identifier' && param.optional !== true)
@@ -317,13 +316,19 @@ function checkReference(a, node) {
   if (name === 'ReadonlyArray' && args.length === 1) checkType(a, args[0])
   else if (name === 'Array') flag(a, 'S111', node)
   else if (a.env.stdlib.has(name) && LIBRARY_TYPE_ARGUMENTS.get(name) === args.length) for (const arg of args) checkType(a, arg)
-  else if (a.env.stdlib.has(name) || args.length > 0 || !a.env.types.has(name)) flag(a, 'S119', node)
+  else if (a.env.stdlib.has(name) || !a.env.types.has(name)) flag(a, 'S119', node)
+  else for (const arg of args) checkType(a, arg)
 }
 
+const typeParameterNames = (node) => (node.typeParameters?.params ?? []).map((param) => (typeof param.name === 'string' ? param.name : param.name.name))
+
+const withTypeParameters = (a, node) => ({ ...a, env: { ...a.env, types: new Set([...a.env.types, ...typeParameterNames(node)]) } })
+
+// The frontend registers a type's name before its body: a union may name itself, and a record that does is S131, not S119.
 function checkTypeAlias(a, node) {
   checkName(a, node.id)
-  if (absent(node.typeParameters) && node.declare !== true) checkAliasBody(a, node)
   a.env.types.add(node.id.name)
+  if (node.declare !== true) checkAliasBody(withTypeParameters(a, node), node)
 }
 
 function checkAliasBody(a, alias) {
@@ -355,6 +360,7 @@ function checkVariants(a, members) {
 function checkFields(a, literal, tag) {
   for (const member of literal.members) {
     if (member.type !== 'TSPropertySignature' || memberName(member) === '') continue
+    a.env.fields.add(member.key.name)
     checkName(a, member.key)
     if (member.readonly !== true) flag(a, 'S111', member)
     const type = annotation(member)
@@ -375,28 +381,48 @@ function checkBrand(a, alias) {
   if (kind === 'Checked' && base.type === 'TSBigIntKeyword') a.env.brands.add(alias.id.name)
 }
 
+const isTheoremPath = (source) => /^\.\.?\//.test(source) && THEOREM_SUFFIXES.some((suffix) => source.endsWith(suffix))
+
+const isNamedImport = (node) =>
+  (node.source.value === '@zodac/stdlib' || isTheoremPath(node.source.value)) && node.specifiers.every((specifier) => specifier.type === 'ImportSpecifier')
+
+// import {} from 'x' and import 'x' both have no specifiers; only the braces tell them apart.
+const hasBraces = (context, node) =>
+  context.sourceCode
+    .getText(node)
+    .slice(0, startOf(node.source) - startOf(node))
+    .includes('{')
+
 function checkImport(a, node) {
-  if (node.source.value !== '@zodac/stdlib' || node.specifiers.some((specifier) => specifier.type !== 'ImportSpecifier')) return
-  for (const { imported, local } of node.specifiers) {
-    // `x as x` is a rename the frontend rejects, so only a specifier whose two names are one token binds the stdlib name.
-    if (startOf(imported) === startOf(local) && STDLIB_NAMES.has(local.name)) a.env.stdlib.add(local.name)
+  if (!isNamedImport(node)) return
+  for (const specifier of node.specifiers) {
+    const { imported, local } = specifier
+    // `x as x` is a rename the frontend rejects, so only a specifier whose two names are one token binds the name.
+    if (startOf(imported) !== startOf(local)) continue
+    if (node.source.value === '@zodac/stdlib') {
+      if (STDLIB_NAMES.has(local.name)) a.env.stdlib.add(local.name)
+      continue
+    }
+    a.env.types.add(local.name)
+    if (node.importKind !== 'type' && specifier.importKind !== 'type') a.env.functions.add(local.name)
   }
 }
 
 function checkFunction(a, node) {
   if (absent(node.id)) return
   checkName(a, node.id)
+  const inner = withTypeParameters(a, node)
   for (const param of node.params) {
     if (param.type !== 'Identifier' || param.name === 'this') continue
     checkName(a, param, param.name)
     const type = annotation(param)
     if (type === undefined) flag(a, 'S118', param)
-    else checkType(a, type)
+    else checkType(inner, type)
   }
   const result = node.returnType?.typeAnnotation
   if (result === undefined) flag(a, 'S118', node.id)
-  else checkType(a, result)
-  const env = { ...a.env, types: new Set(a.env.types), stdlib: new Set(a.env.stdlib), functions: new Set(a.env.functions) }
+  else checkType(inner, result)
+  const env = { ...inner.env, stdlib: new Set(a.env.stdlib), functions: new Set([...a.env.functions, node.id.name]) }
   a.envs.set(node, env)
   if (!isBrandConstructor(a, node)) checkTail({ ...a, env }, { statements: node.body.body, owner: node.body })
   a.env.functions.add(node.id.name)
@@ -513,6 +539,16 @@ function isInsideLoop(statement) {
   return false
 }
 
+// A loop directly inside another is reported at the outer loop; across a callback the frontend reaches the inner one on its own.
+function isInCallbackInLoop(statement) {
+  let crossed = false
+  for (let at = statement.parent; at; at = at.parent) {
+    if (FUNCTIONS.has(at.type)) crossed = true
+    else if (crossed && ITERATIONS.has(at.type)) return true
+  }
+  return false
+}
+
 function loopItem(statement) {
   const list = statement.left
   if (statement.await === true || list.type !== 'VariableDeclaration' || list.kind !== 'const') return undefined
@@ -550,22 +586,52 @@ function callbackOf(a, call) {
   return imported ? CALLBACKS.get('sortBy') : undefined
 }
 
+// Only an arrow must be an inline callback; any other argument there is a function value the frontend binds and applies.
 function callbackFits(a, call) {
   const callback = callbackOf(a, call)
-  return callback === undefined || (call.arguments.length === callback.arity && isCallback(call.arguments[callback.index], callback.params))
+  if (callback === undefined) return true
+  const argument = call.arguments[callback.index]
+  return call.arguments.length === callback.arity && (argument.type !== 'ArrowFunctionExpression' || isCallback(argument, callback.params))
 }
 
-// S108 as far as syntax decides it; a method's receiver must also be an array, which needs types.
+const FUNCTION_VALUES = new Set(['FunctionExpression', 'ArrowFunctionExpression'])
+
+const isNamed = (node, name) => node.type === 'Identifier' && node.name === name
+
+function declaredIn(scope, child, name) {
+  if (FUNCTIONS.has(scope.type)) return scope.params.some((param) => isNamed(param, name)) ? 'param' : undefined
+  if (scope.type === 'ForOfStatement') return scope.body === child && loopItem(scope)?.name === name ? 'const' : undefined
+  const statements = scope.type === 'BlockStatement' ? scope.body : scope.type === 'SwitchCase' ? scope.consequent : []
+  const declaration = statements.find((s) => s.type === 'VariableDeclaration' && s.declarations.some((d) => isNamed(d.id, name)))
+  return declaration?.kind
+}
+
+// The nearest declaration of name inside a function around node, and whether a function value lies between the two.
+function bindingOf(node, name) {
+  let crossed = false
+  for (let child = node, at = node.parent; at; child = at, at = at.parent) {
+    const kind = declaredIn(at, child, name)
+    if (kind !== undefined) return { kind, crossed }
+    if (FUNCTION_VALUES.has(at.type)) crossed = true
+  }
+  return undefined
+}
+
+const isFunctionValue = (call) => ['param', 'const'].includes(bindingOf(call, call.callee.name)?.kind)
+
+// S108 as far as syntax decides it; a method's receiver must also be an array, which needs types. Without types, a call
+// of a name some record of this file declares as a field is taken as a field call.
 function isUnknownCall(a, call) {
   const callee = call.callee
   if (call.optional === true || callee.optional === true) return false
   if (startOf(callee) !== startOf(call)) return true
   if (isMethod(callee) && METHODS.has(callee.property.name)) return !callbackFits(a, call)
+  if (isMethod(callee)) return !a.env.fields.has(callee.property.name)
   if (callee.type !== 'Identifier') return true
   if (a.env.stdlib.has(callee.name) && STDLIB_FUNCTIONS.has(callee.name)) {
     return callee.name === 'sortBy' && call.arguments.length === 2 && !callbackFits(a, call)
   }
-  return !a.env.functions.has(callee.name)
+  return !a.env.functions.has(callee.name) && !isFunctionValue(call)
 }
 
 const rejectsArguments = (a, call) => call.optional === true || call.callee.optional === true || isUnknownCall(a, call)
@@ -597,8 +663,10 @@ function enclosingEnv(a, node) {
 // Arrows arrive outer first, so a callback inside another callback's block body is checked after that body's roots exist.
 function checkCallbacks(a, arrows) {
   for (const arrow of arrows) {
-    const at = { ...a, env: enclosingEnv(a, arrow) }
-    if (at.env === undefined || !isCompiledCallback(at, arrow) || !isReached(at, arrow)) continue
+    const env = enclosingEnv(a, arrow)
+    if (env === undefined) continue
+    const at = withTypeParameters({ ...a, env }, arrow)
+    if (!isCompiledCallback(at, arrow) || !isReached(at, arrow)) continue
     for (const param of arrow.params) checkName(at, param, param.name)
     if (arrow.params.length === 2) checkType(at, typeArguments(arrow.parent)[0])
     if (arrow.body.type === 'BlockStatement') checkTail(at, { statements: arrow.body.body, owner: arrow.body })
@@ -618,7 +686,7 @@ function analyse({ program, calls, arrows }) {
     out: Object.fromEntries(FRONTEND_CODES.map((code) => [code, []])),
     roots: new Set(),
     envs: new Map(),
-    env: { types: new Set(), stdlib: new Set(), functions: new Set(), brands: new Set() },
+    env: { types: new Set(), stdlib: new Set(), functions: new Set(), brands: new Set(), fields: new Set() },
   }
   for (const statement of program.body) {
     const node = declarationOf(statement)
@@ -632,6 +700,17 @@ function analyse({ program, calls, arrows }) {
     if (at.env !== undefined && isReached(at, call) && isUnknownCall(at, call)) flag(a, 'S108', call)
   }
   return a.out
+}
+
+const TYPE_EXPRESSIONS = new Set(['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'TSTypeAssertion', 'TSInstantiationExpression'])
+
+// A value read: not a key, a type name or the target of a plain assignment. A shorthand property reads through its value.
+function isRead(node) {
+  const parent = node.parent
+  if (parent.type === 'Property' && parent.shorthand) return parent.value === node
+  if (isKey(node)) return false
+  if (parent.type === 'AssignmentExpression' && parent.left === node && parent.operator === '=') return false
+  return !parent.type.startsWith('TS') || TYPE_EXPRESSIONS.has(parent.type)
 }
 
 const frontendRule = (code) =>
@@ -670,11 +749,6 @@ const rules = {
     }),
   ),
   'no-loops': rule('S103', loopVisitors),
-  'max-loop-branches': rule('S128', (report) => ({
-    ForOfStatement(node) {
-      branchDepth(statementsOf(node.body), 0, report)
-    },
-  })),
   'no-length-index': rule('S127', (report) => ({
     MemberExpression(node) {
       if (node.computed || (node.property.type === 'Identifier' && node.property.name === 'length')) report(node)
@@ -709,9 +783,25 @@ const rules = {
     },
   })),
   'no-string': rule('S115', (report) => ({ TemplateLiteral: report })),
-  'no-imports': rule('S113', (report) => ({
+  'leading-spread': rule('S114', (report) => ({
+    ObjectExpression(node) {
+      if (node.properties.some((property, index) => property.type === 'SpreadElement' && index > 0)) report(node)
+    },
+  })),
+  'no-let-capture': rule('S132', (report) => ({
+    Identifier(node) {
+      const binding = isRead(node) ? bindingOf(node, node.name) : undefined
+      if (binding?.kind === 'let' && binding.crossed) report(node)
+    },
+  })),
+  'unbounded-generics': rule('S133', (report) => ({
+    TSTypeParameter(node) {
+      if (node.parent?.type === 'TSTypeParameterDeclaration' && (!absent(node.constraint) || !absent(node.default))) report(node)
+    },
+  })),
+  'no-imports': rule('S113', (report, context) => ({
     ImportDeclaration(node) {
-      if (node.source.value !== '@zodac/stdlib') report(node)
+      if (!isNamedImport(node) || (node.specifiers.length === 0 && !hasBraces(context, node))) report(node)
     },
     ExportAllDeclaration: report,
     ExportNamedDeclaration(node) {

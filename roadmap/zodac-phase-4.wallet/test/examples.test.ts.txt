@@ -1,0 +1,106 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import type { CycleInput } from '../src/wallet.lean.ts'
+import { cycles, rules, w } from './impl.ts'
+
+const { canSpend, carriedOver, closeCycle, isValid, proratedGrant } = w
+
+const base: CycleInput = {
+  rules: { cycleGrant: 10_000n, carryOverCap: 5_000n, carryOverLastDay: 9n, overdraftAllowed: false, overdraftLimit: 0n },
+  previousBalance: 8_000n,
+  cycleLength: 30n,
+  activeFrom: 0n,
+  spends: [],
+  today: 20n,
+}
+
+test('full cycle gets the full grant', () => {
+  assert.equal(proratedGrant(10_000n, 30n, 0n), 10_000n)
+})
+
+test('proration rounds down, never up', () => {
+  assert.equal(proratedGrant(10_000n, 30n, 1n), 9_666n)
+  assert.equal(proratedGrant(1n, 3n, 1n), 0n)
+})
+
+test('bigint division truncates toward zero, unlike Math.floor', () => {
+  assert.equal(-7n / 2n, -3n)
+  assert.equal(Math.floor(-7 / 2), -4)
+  assert.equal(-7n % 2n, -1n) // JS remainder keeps the sign; Lean's Int.emod gives 1, Int.tmod gives -1
+})
+
+test('carry-over is capped, debt is not', () => {
+  assert.equal(carriedOver(8_000n, 5_000n), 5_000n)
+  assert.equal(carriedOver(3_000n, 5_000n), 3_000n)
+  assert.equal(carriedOver(-7_000n, 5_000n), -7_000n)
+  assert.equal(carriedOver(0n, 5_000n), 0n)
+})
+
+test('unspent carried credit expires after the last day', () => {
+  const r = closeCycle({ ...base, spends: [{ day: 2n, amount: 1_000n }] })
+  assert.deepEqual(r, { carried: 5_000n, grant: 10_000n, spent: 1_000n, expired: 4_000n, balance: 10_000n })
+})
+
+test('a spend on the last day still counts against carried credit', () => {
+  const r = closeCycle({ ...base, spends: [{ day: 9n, amount: 5_000n }] })
+  assert.equal(r.expired, 0n)
+  assert.equal(r.balance, 10_000n)
+})
+
+test('a spend the day after does not rescue carried credit', () => {
+  const r = closeCycle({ ...base, spends: [{ day: 10n, amount: 5_000n }] })
+  assert.equal(r.expired, 5_000n)
+  assert.equal(r.balance, 5_000n)
+})
+
+test('nothing expires while today is on or before the last day', () => {
+  assert.equal(closeCycle({ ...base, today: 9n }).expired, 0n)
+  assert.equal(closeCycle({ ...base, today: 10n }).expired, 5_000n)
+})
+
+test('nothing expires without a last day', () => {
+  const r = closeCycle({ ...base, rules: { ...base.rules, carryOverLastDay: null } })
+  assert.equal(r.expired, 0n)
+  assert.equal(r.balance, 15_000n)
+})
+
+test('debt never expires', () => {
+  const r = closeCycle({ ...base, previousBalance: -2_000n })
+  assert.deepEqual(r, { carried: -2_000n, grant: 10_000n, spent: 0n, expired: 0n, balance: 8_000n })
+})
+
+test('overdraft is only allowed when the plan allows it', () => {
+  const tight: CycleInput = { ...base, previousBalance: 0n, spends: [{ day: 1n, amount: 10_000n }] }
+  assert.equal(canSpend(tight, 1n), false)
+  const loose: CycleInput = { ...tight, rules: { ...tight.rules, overdraftAllowed: true, overdraftLimit: 500n } }
+  assert.equal(canSpend(loose, 500n), true)
+  assert.equal(canSpend(loose, 501n), false)
+})
+
+test('zero and negative spends are refused', () => {
+  assert.equal(canSpend(base, 0n), false)
+  assert.equal(canSpend(base, -1n), false)
+})
+
+test('validation rejects out-of-range amounts and days', () => {
+  assert.equal(isValid(base), true)
+  assert.equal(isValid({ ...base, today: 30n }), false)
+  assert.equal(isValid({ ...base, spends: [{ day: 1n, amount: -1n }] }), false)
+  assert.equal(isValid({ ...base, rules: { ...base.rules, cycleGrant: 2n ** 53n } }), false)
+  assert.equal(isValid({ ...base, rules: { ...base.rules, carryOverLastDay: 30n } }), false)
+})
+
+test('tiered grant rules: bonus on top, cap over a tier', () => {
+  const rule = { kind: 'capped', cap: 12_000n, inner: { kind: 'plus', bonus: 5_000n, inner: { kind: 'flat', amount: 10_000n } } } as const
+  assert.equal(rules.ruleGrant(rule), 12_000n)
+  assert.equal(rules.withGrantRule(base.rules, rule).cycleGrant, 12_000n)
+})
+
+test('closing three cycles carries each balance into the next', () => {
+  const one = closeCycle(base)
+  const two = closeCycle(cycles.nextCycle(base, one))
+  const three = closeCycle(cycles.nextCycle(cycles.nextCycle(base, one), two))
+  assert.deepEqual(cycles.closeCycles(base, 1n), one)
+  assert.deepEqual(cycles.closeCycles(base, 3n), three)
+  assert.deepEqual(cycles.closeCycles(base, 0n), one)
+})

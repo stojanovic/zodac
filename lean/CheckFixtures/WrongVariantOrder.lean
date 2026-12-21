@@ -31,9 +31,12 @@ def size__ast : FunDecl where
   params := ["s"]
   body := .ite (.bin .eq (.field (.var "s") "kind") (.str "circle")) (.field (.var "s") "r") (.field (.var "s") "side")
 
-def table__size : Calls := extend noCalls size__ast
+def table : Table := [size__ast]
 
-theorem size__correct (s : Shape) : table__size "size" [encode s] = .ok (encode (size s)) := by
-  cases s <;> translation_equiv [table__size, size__ast, size]
+theorem size__limit (s : Shape) : limit table "size" [encode s] = .ok (encode (size s)) := by
+  cases s <;> translation_call size__ast [size__ast, size]
+
+theorem size__correct (s : Shape) : Returns table "size" [encode s] (encode (size s)) :=
+  limit_ok.mp (size__limit s)
 
 end CheckFixtures.WrongVariantOrder

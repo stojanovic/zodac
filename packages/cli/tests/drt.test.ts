@@ -2,9 +2,47 @@ import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, test, vi } from 'vitest'
-import { drt } from '../src/drt.ts'
+import { parseConfig } from '../src/config.ts'
+import { drt, drtProject } from '../src/drt.ts'
 
 const root = resolve(import.meta.dirname, '../../..')
+
+function captured(stream: NodeJS.WriteStream) {
+  const spy = vi.spyOn(stream, 'write').mockImplementation(() => true)
+  return () => {
+    const printed = spy.mock.calls.map(([chunk]) => String(chunk)).join('')
+    spy.mockRestore()
+    return printed
+  }
+}
+
+test('drt --config compares a module that imports another, which the single-file form rejects', { timeout: 600_000 }, async () => {
+  const config = parseConfig(
+    {
+      sourceRoot: '.',
+      lean: 'lean',
+      modules: [
+        { file: 'examples/golden/src/credit-wallet/money.lean.ts', module: 'Golden.CreditWallet.Money', mustProve: true },
+        { file: 'examples/golden/src/credit-wallet/rules.lean.ts', module: 'Golden.CreditWallet.Rules', mustProve: true },
+      ],
+    },
+    root,
+  )
+  const rules = join(root, 'examples/golden/src/credit-wallet/rules.lean.ts')
+  const single = drt({ command: 'drt', file: rules, module: 'Golden.CreditWallet.Rules', leanProject: config.lean, runs: 5, seed: 1 })
+  await expect(single).rejects.toThrow('no Lean module configured')
+
+  const out = captured(process.stdout)
+  const err = captured(process.stderr)
+  const code = await drtProject(config, { runs: 5, seed: 1 })
+  const printed = out()
+  const errors = err()
+  expect(code, printed + errors).toBe(0)
+  const rulesOutput = printed.slice(printed.indexOf('module Golden.CreditWallet.Rules\n'))
+  expect(printed).toContain('module Golden.CreditWallet.Money\n')
+  expect(rulesOutput).toMatch(/^module Golden\.CreditWallet\.Rules\nseed 1\n(\w+: \d+ cases agree\n)+$/)
+  expect(existsSync(join(root, 'lean/Golden/CreditWallet/Rules.regressions.json'))).toBe(false)
+})
 
 test('drt agrees on the golden example and writes no regression file', { timeout: 600_000 }, async () => {
   const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
@@ -23,6 +61,36 @@ test('drt agrees on the golden example and writes no regression file', { timeout
   expect(printed).toMatch(/^decideRequest: \d+ cases agree$/m)
   expect(printed).toMatch(/^decideMonth: \d+ cases agree$/m)
   expect(existsSync(join(root, 'lean/Golden/Purchase.regressions.json'))).toBe(false)
+})
+
+test('drt --config compiles an import from its current source instead of reading an AST from the Lean project', { timeout: 600_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'zodac-drt-test-'))
+  writeFileSync(join(dir, 'base.lean.ts'), 'export function twice(a: bigint): bigint {\n  return a * 2n\n}\n')
+  writeFileSync(join(dir, 'top.lean.ts'), "import { twice } from './base.lean.ts'\nexport function four(a: bigint): bigint {\n  return twice(twice(a))\n}\n")
+  // No Tmp/Base.ast.json exists in the Lean project, so only an in-memory compile of base.lean.ts can supply it.
+  const modules = [
+    { file: 'base.lean.ts', module: 'Tmp.Base', mustProve: true },
+    { file: 'top.lean.ts', module: 'Tmp.Top', mustProve: true },
+  ]
+  const config = parseConfig({ sourceRoot: '.', lean: join(root, 'lean'), modules }, dir)
+  const stdout = captured(process.stdout)
+  const stderr = captured(process.stderr)
+  const code = await drtProject(config, { runs: 5, seed: 1 })
+  const printed = stdout() + stderr()
+  expect(code, printed).toBe(0)
+  expect(printed).toMatch(/^four: \d+ cases agree$/m)
+  expect(existsSync(join(root, 'lean/Tmp'))).toBe(false)
+})
+
+test('drt --config skips a module that declares only types and exits 0 for it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'zodac-drt-test-'))
+  writeFileSync(join(dir, 'pair.theorem.ts'), 'export type Pair = { readonly left: bigint; readonly right: bigint }\n')
+  const config = parseConfig({ sourceRoot: '.', lean: join(root, 'lean'), modules: [{ file: 'pair.theorem.ts', module: 'Pair', mustProve: true }] }, dir)
+  const stdout = captured(process.stdout)
+  const code = await drtProject(config, { runs: 5, seed: 1 })
+  const printed = stdout()
+  expect(code, printed).toBe(0)
+  expect(printed).toContain('Pair declares no functions, so there is nothing to compare')
 })
 
 test('drt refuses a file with no functions instead of reporting agreement on nothing', async () => {
