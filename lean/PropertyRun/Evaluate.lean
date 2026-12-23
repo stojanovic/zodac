@@ -42,7 +42,7 @@ def readRequests (path : String) : IO (Array Request) := do
 /-- The full names of the requested theorems, which must all be theorems that `belongs` accepts. -/
 def resolve (env : Environment) (ns : Name) (belongs : Name → Bool) (requests : Array Request) : IO (Array (Name × Request)) := do
   let isTheorem (n : Name) := belongs n && env.find? n matches some (.thmInfo _)
-  let found := requests.map fun r => ([ns ++ r.name, r.name].find? isTheorem, r)
+  let found := requests.map fun r => (some (ns ++ r.name) |>.filter isTheorem, r)
   let absent := found.filterMap fun (n, r) => if n.isNone then some r.name.toString else none
   unless absent.isEmpty do throw (.userError s!"no theorem of the module has this name: {", ".intercalate absent.toList}")
   return found.filterMap fun (n, r) => n.map (·, r)
@@ -79,7 +79,8 @@ private def step (c : Compiled) (each : Bool) (input : Array Json) (t : Tally) :
     note { t with notMet := bump t.notMet i } fun _ => outcome "no-premise" [("hypothesis", .str (c.hypotheses[i]?.getD ""))]
   | .ok (.checked []) => note { t with noPremise := t.noPremise + 1 } fun _ => outcome "no-premise"
   | .ok (.checked leaves@(first :: _)) =>
-    let t := { t with reached := leaves.foldl (fun r (l : Leaf) => bump r l.index) t.reached }
+    -- Each item of a list gives the same conjunct again.
+    let t := { t with reached := t.reached.mapIdx fun i n => if leaves.any (·.index == i) then n + 1 else n }
     match leaves.find? (fun (l : Leaf) => !l.held) with
     | none =>
       note { t with held := t.held + 1 } fun _ => outcome "held" (shown ((leaves.find? (·.sides () != "")).getD first))

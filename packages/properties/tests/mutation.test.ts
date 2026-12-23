@@ -8,7 +8,7 @@ import fc from 'fast-check'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import type { ModuleInputs } from '../src/inputs.ts'
 import { type SourceMutant, sourceMutants } from '../src/mutants.ts'
-import { BaselineError, changesTypes, checkFunctions, mutateModule, type MutationResult, type PropertyFile } from '../src/mutation.ts'
+import { BaselineError, changedTypes, checkFunctions, mutateModule, type MutationResult, type PropertyFile } from '../src/mutation.ts'
 import type { SourceModule } from '../src/project.ts'
 
 const LEAN_TIMEOUT = 600_000
@@ -175,7 +175,8 @@ test(
   async () => {
     const labels = ['drop isAmount(s.amount)', 'drop i.spends.every((s) => isValidSpend(i.cycleLength, s))']
     const mutants = sourceMutants('wallet.lean.ts', sourceOf(WALLET)).filter((mutant) => labels.includes(mutant.label))
-    const result = await mutateModule({ ...wallet, module: WALLET, runs: 3000, inputs: walletInputs, mutants })
+    const properties = [{ ...walletProperties, inputs: walletInputs }]
+    const result = await mutateModule({ ...wallet, properties, module: WALLET, runs: 3000, mutants })
     expect(result.scores.checks).toEqual({ killed: 2, survived: 0, notTested: 0, invalid: 0, rejected: 0 })
     expect(total(result)).toBe(2)
   },
@@ -192,6 +193,25 @@ test(
     const result = await mutateModule({ lean, module, modules, properties, checks: [], runs: 50, seed: SEED })
     expect(result.scores.rules.killed).toBeGreaterThan(0)
     expect(result.scores.rules.invalid).toBe(0)
+  },
+  LEAN_TIMEOUT,
+)
+
+test(
+  'a weaker check of a brand is tried on the values it newly lets through, also inside values an inputs file draws',
+  async () => {
+    const module = 'Golden.Decision'
+    const modules = compiled(repoRoot, { 'examples/golden/src/decision.theorem.ts': module })
+    const mutants = sourceMutants('decision.theorem.ts', fs.readFileSync(modules[0]?.file as string, 'utf8')).filter(
+      (mutant) => mutant.fn === 'cents' && mutant.label === '> -> >=',
+    )
+    const ones = fc.record({ id: fc.constant(1n), amount: fc.constant(1n), waived: fc.boolean() })
+    const drawn: readonly ModuleInputs[] = [{}, { [`${module}.Request`]: ones }]
+    for (const inputs of drawn) {
+      const properties = [{ module: `${module}.Properties`, covers: [module], theorems: ['validated_amount_positive'], inputs }]
+      const result = await mutateModule({ lean, module, modules, properties, checks: [], runs: 300, seed: SEED, mutants })
+      expect(result.scores.rules).toEqual({ killed: 1, survived: 0, notTested: 0, invalid: 0, rejected: 0 })
+    }
   },
   LEAN_TIMEOUT,
 )
@@ -278,9 +298,9 @@ test('a mutant that changes the check of a brand changes a type, one inside a fu
     const check = { param: 'n', predicate: { kind: 'bool', value } } as const
     return { version: 5, source: 'small.lean.ts', types: [{ kind: 'brand', name: 'Small', base: { kind: 'int' }, check }], functions: [] }
   }
-  expect(changesTypes(branded(false), branded(true))).toBe(true)
+  expect(changedTypes(branded(false), branded(true))).toEqual(['Small'])
   const small: AstFunction = { name: 'small', params: [], result: { kind: 'bool' }, body: { kind: 'bool', value: true } }
-  expect(changesTypes({ ...branded(true), functions: [small] }, branded(true))).toBe(false)
+  expect(changedTypes({ ...branded(true), functions: [small] }, branded(true))).toEqual([])
 })
 
 test('30 judged inputs are enough for a survivor, 29 or an unknown number are not', async () => {

@@ -91,11 +91,15 @@ export async function mutateProject(config: Config, options: Options): Promise<n
   const results = new Map<string, SavedMutation>()
   for (const module of covered) {
     const own = covering(files, module)
-    const properties = own.map(({ entry, registry }) => ({ module: entry.module, covers: entry.covers, theorems: registry.properties.map((p) => p.theorem) }))
+    const properties = []
+    for (const facts of own) {
+      const theorems = facts.registry.properties.map((p) => p.theorem)
+      properties.push({ module: facts.entry.module, covers: facts.entry.covers, theorems, inputs: await loadInputs(facts) })
+    }
     const checks = [...new Set(own.flatMap((file) => file.registry.checks))]
     let result
     try {
-      result = await mutateModule({ lean: config.lean, module, modules, properties, runs, seed, inputs: await loadInputs(own), checks })
+      result = await mutateModule({ lean: config.lean, module, modules, properties, runs, seed, checks })
     } catch (error) {
       if (!(error instanceof BaselineError)) throw error
       process.stderr.write(`zodac mutate: ${error.message}\n`)

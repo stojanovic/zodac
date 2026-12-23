@@ -1,7 +1,7 @@
 # Written by `zodac compile --config`. Do not edit: `zodac verify --config` recomputes every line.
 lock 1
 lean leanprover/lean4:v4.36.0
-zodac 5a86430c482a8e2394a796f709c6160e
+zodac c1390d67ed44662dd174791b88af9adc
 Acceptance.Refactored.committedSpend ast:1bdc7dee257b07ef6a07d99f93131789 definition:51174cda330c506af6c9ceb7a94aa4cc statement:846ef965710da6a1f6dd66ffb0ca4cae
 Acceptance.Refactored.decideMonth ast:80aa63ae5d41e3c066582fd8f9064f8b definition:ea4d6426379817594e1ed37a799b4cb3 statement:7750502ade7ba0d04615470475c483bc
 Acceptance.Refactored.decideRequest ast:33fc57e09bc4e3f24031c6681c1b27bf definition:46028449a56a7299ef8f8da58046ca93 statement:692014129481fd01ac10c1d959e31cbd

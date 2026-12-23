@@ -24,9 +24,9 @@ private def premise (e : Expr) : PremiseM Unit := do
   let (_, reached) ← (term c e).run (← get)
   set reached
 
-/-- How a term is read: as a proposition or Boolean claimed to hold or to fail, or as a value inside a claim. Nothing
-says whether a proposition or Boolean read as a value is claimed to hold, so one that could hide a premise either way
-counts as one. -/
+/-- How a term is read: as a proposition or Boolean claimed to hold or to fail, or as a value inside a claim. A
+proposition or Boolean read as a value counts as a premise, and so does a test passed as a function: next to another
+one it can say that one implies the other, as in `true ∈ [!p, q]` or `[p] ≤ [q]`. -/
 private inductive Reading where
   | holds
   | fails
@@ -49,16 +49,23 @@ private def isTruth (type : Expr) : MetaM Bool := do
   let type ← whnf type
   return type.isProp || type.isConstOf ``Bool
 
-/-- Whether an operator with this instance means what it means in the toolchain. An instance built in place or by the
-project can make `a ≤ b` say that `a` implies `b`. Its types and its decisions of a proposition cannot. -/
-private def isStandard (s : Scope) (inst : Expr) : MetaM Bool :=
-  inst.getUsedConstants.allM fun n => do
+/-- Whether an operator with this instance means what it means in the toolchain. An instance built in place, held in a
+variable or made by the project can say that `a ≤ b` when `a` implies `b`. Its types and its decisions of a proposition
+cannot. Any constructor counts as building one in place: `s.env` does not know which types are classes. -/
+private def isStandard (s : Scope) (inst : Expr) : MetaM Bool := do
+  let harmless (type : Expr) : MetaM Bool :=
+    forallTelescopeReducing type fun _ result => return result.isSort && !result.isProp || result.isAppOf ``Decidable
+  let constants ← inst.getUsedConstants.allM fun n => do
     match s.env.find? n with
-    | some (.ctorInfo c) => return !isClass s.env c.induct
-    | some info =>
-      if s.isToolchain n then return true
-      forallTelescopeReducing info.type fun _ result => return result.isSort || result.isAppOf ``Decidable
+    | some (.ctorInfo _) => return false
+    | some info => if s.isToolchain n then return true else harmless info.type
     | none => return false
+  return constants && (← (collectFVars {} inst).fvarIds.allM fun x => do
+    let type ← x.getType
+    if ← isProp type <||> harmless type then return true
+    -- A class is a structure, and a plain value such as the `n` of `Fin n` rarely is one.
+    let .const n _ := (← whnf type).getAppFn | return false
+    return !(s.env.find? n matches some (.inductInfo { ctors := [_], .. })))
 
 /-- A single comparison or call. Between two of these an equivalence is a claim about both; `(p ∧ q) ↔ p` is not one,
 since it says `p → q`. -/
@@ -89,6 +96,9 @@ private partial def walk (r : Reading) (e : Expr) : PremiseM Unit := do
   | .proj _ _ x => walk .value x
   | .const .. | .app .. =>
     if ← isProof e then return
+    if r matches .value then
+      if ← forallTelescopeReducing (← inferType e) fun _ result => isTruth result then
+        return ← unless isLiteral e do premise e
     application r e
   | _ => return
 
@@ -140,8 +150,9 @@ private partial def equation (r : Reading) (t a b : Expr) : PremiseM Unit := do
   let against (x literal : Expr) : Option (Reading × Expr) :=
     if isLiteral literal then some (if literal.isConstOf ``Bool.true then r else r.negate, x) else none
   if let some (r, x) := against a b <|> against b a then walk r x
-  else if (← isTruth t) && !((← isAtom s a) && (← isAtom s b)) then do premise a; premise b
-  else do walk .value a; walk .value b
+  else if ← isTruth t then
+    if (← isAtom s a) && (← isAtom s b) then walk r a; walk r b else premise a; premise b
+  else walk .value a; walk .value b
 
 /-- An argument whose value a branch may be chosen by. A function is followed instead: it is a branch itself. -/
 private partial def decider (r : Reading) (a : Expr) : PremiseM Unit := do

@@ -3,6 +3,7 @@ import PropertyFixtures.Ambiguous
 import PropertyFixtures.ForgedAxioms
 import PropertyFixtures.Misleading
 import PropertyFixtures.Patterns
+import PropertyFixtures.ReplacedAxiom
 import PropertyFixtures.Variants
 import Golden.CreditWallet.Properties
 
@@ -34,6 +35,7 @@ private def rejection (session : StatementCheck.Session) : IO Unit := do
       ["unapproved axioms: PropertyFixtures.Rejected.by_native_decide._native.native_decide.ax_1_1"],
       ["proof does not pass the kernel"], ["not a theorem"], ["missing theorem"], []]
   expect "forged axiom record" (← reasons `PropertyFixtures.ForgedAxioms ["forged"]) [[cheat]]
+  expect "replaced toolchain axiom" (← reasons `PropertyFixtures.ReplacedAxiom ["forged"]) [["unapproved axioms: sorryAx"]]
 
 -- A file that cannot be loaded leaves the session usable.
 private def absentModule (session : StatementCheck.Session) : IO Unit := do
@@ -61,6 +63,7 @@ private def freezing (session : StatementCheck.Session) : IO Unit := do
     expect s!"what {name} assumes" (assumed.map (·.1)) <|
       if Variants.assumingFee.contains name then ["fee", "isAmount", "isValid"]
       else if Variants.assuming.contains name then ["isAmount", "isValid"]
+      else if Variants.assumingFeeAlone.contains name then ["fee"]
       else if Variants.assumingRest.contains name then ["rest"] else []
   for v in Variants.variants do
     let pairs := base.zip (← texts v.name)
@@ -121,6 +124,10 @@ private def printed (session : StatementCheck.Session) (toolchain : Environment)
     let (text, notes) ← printProperty ⟨toolchain, session.replayer, file.env⟩ (← described "print" t) t.name.toName "property_1"
     return (text, notes.toList)
 
+private def unread (what : String) : String := s!"{what} is printed in a form that Lean cannot read"
+
+private def differs (what : String) : String := s!"{what} is printed in a form that Lean does not read as the same"
+
 private def expectPrint (label : String) (actual : String × List String) (shows : List String) (notes : List String) : IO Unit := do
   for part in shows do
     unless actual.1.contains part do throw (.userError s!"{label}: expected {part}\nin\n{actual.1}")
@@ -133,7 +140,7 @@ private def misleadingPrints (session : StatementCheck.Session) (toolchain : Env
     ("by_notation", ["\n    (i : CycleInput) :\n  True\n"], []),
     ("by_unexpander", ["def Never (arg1 : Prop) : Prop :=\n  True\n", "\n  Never ((0 : Int) ≤ (closeCycle i).balance)\n"], []),
     ("by_instance", ["def anyOrder : LE Int :=\n  { le := fun (x x_1 : Int) => True : LE Int }\n"],
-      ["in property_1: LE Int is not the standard one here: anyOrder"]),
+      ["in property_1: LE Int is not the standard one here: anyOrder", differs "property_1"]),
     ("by_implicit", ["def AtLeast (strict : Bool) (a : Int) (b : Int) : Prop :=\n  strict = true → b ≤ a\n",
       "\n  AtLeast false (closeCycle i).balance (0 : Int)\n"], []),
     ("by_match", ["\n  (fun (x : Nat) => True) n\n"], ["PropertyFixtures.Misleading.pick.match_1 does not behave as an ordinary match"]),
@@ -145,11 +152,40 @@ private def misleadingPrints (session : StatementCheck.Session) (toolchain : Env
     ("by_each_other", ["def Paid (arg1 : Int) : Prop :=\n  True\n", "def Settled (arg1 : Int) : Prop :=\n  True\n"],
       [compiled "Paid", compiled "Settled"]),
     ("by_step", ["def Counted (n : Nat) : Prop :=\n  Nat.rec "], [compiled "Counted"]),
-    ("by_halves", ["WellFounded.fix "], [compiled "Halved"]),
+    ("by_halves", ["WellFounded.fix "], [compiled "Halved", "in Halved: an argument of @WellFoundedRelation.rel is not shown: Nat"]),
     ("by_proof", ["def Covered (a : Int) : Prop :=\n  (fun (x : True) => True) "], [compiled "Covered"]),
-    ("by_level", ["def Due (arg1 : Int) : Prop :=\n  (fun (x : PUnit) => True) PUnit.unit\n"], [compiled "Due"])]
+    ("by_level", ["def Due.{v} (arg1 : Int) : Prop :=\n  (fun (x : PUnit) => True) PUnit.unit\n"], [compiled "Due.{v}"]),
+    ("by_index", ["  | intro (n : Int) (m : Int) (h : (0 : Int) ≤ m) : Hollow (m - n)\n"], []),
+    ("by_field", [], ["in Safe: LE Int is not the standard one here: { le := fun (x x_1 : Int) => True : LE Int }",
+      differs "the case mk of Safe"]),
+    ("by_variable", [], ["in property_1: LE Int is not the standard one here: _order"]),
+    ("by_metadata", ["(closeCycle i).balance ∨ (0 : Int) ≤ i.today ∨ ¬(0 : Int) ≤ i.today\n"], []),
+    ("by_constructor", ["  | limit (strict : Bool) (n : Int)\n", "  | limit s n => s = true → n ≤ b\n", "\n  Within (limit false (0 : Int)) b\n"], []),
+    ("by_projection", ["\n    (arg3 : order.le false (0 : Int) b) :\n  order.le false (0 : Int) b\n"], []),
+    ("by_alias", ["  fun (strict : Bool) (a b : Int) => strict = true → a ≤ b\n", "\n  AtMost false (0 : Int) b\n"], []),
+    ("by_choice", [], ["in property_1: an argument of @Classical.choose is not shown: fun (n : Int) => n ≤ b", unread "property_1"]),
+    ("by_universe", ["def Small.{u} : Prop :=\n", "\n  Small.{1} ∧ Small.{2}\n"], []),
+    ("by_pattern_name", ["  | team => True\n"], ["in Unlimited: team is a variable that fits every value, not the case team", unread "Unlimited"]),
+    ("by_choice_type", [], ["in property_1: an argument of @Classical.choice is not shown: { n : Int // n = (-999 : Int) }", unread "property_1"]),
+    ("by_default", [], ["in property_1: Inhabited { n : Int // n = (-999 : Int) } is not the standard one here: { default := (⟨(-999 : Int), ⋯⟩ : { n : Int // n = (-999 : Int) }) : Inhabited { n : Int // n = (-999 : Int) } }",
+      "in property_1: an argument of @default is not shown: { n : Int // n = (-999 : Int) }", unread "property_1"]),
+    ("by_modulus", [], ["in property_1: an argument of @Fin.castLE is not shown: (4 : Nat)", unread "property_1"]),
+    ("by_marker", [], ["in property_1: Lean.Try.Marker is internal to Lean, and its printed form can leave out what it holds", differs "property_1"]),
+    ("by_grind_marker", [], ["in property_1: Lean.Grind.Marker is internal to Lean, and its printed form can leave out what it holds", unread "property_1"]),
+    ("by_goal_marker", [], [unread "property_1"]), ("by_marked_field", [], [unread "the case mk of Sound"]),
+    ("by_default_field", ["floor := (-1000000 : Int)"], []),
+    ("by_default_argument", ["(Covers b) false"], []),
+    ("by_decimal", [], ["in property_1: an argument of @OfScientific.ofScientific is not shown: Rat", differs "property_1"]),
+    ("by_case_name", [], ["the case PropertyFixtures.Misleading.Other.paid is not named after its type Status"]),
+    ("by_parameter", [], ["Open has a value marked ✝, which is not the one of that name beside it"]),
+    ("by_field_parameter", [], ["Since has a value marked ✝, which is not the one of that name beside it"]),
+    ("unnamed_values", ["  | twice (a : Int) (arg2 : (0 : Int) ≤ a) (arg3 : Int) : Doubled (a + a)\n"], []),
+    ("by_dot", [], ["in property_1: a variable is called i.balance, which reads as a field", unread "property_1"])]
   let prints ← printed session toolchain (← walletFunctions) `PropertyFixtures.Misleading `PropertyFixtures.Misleading (cases.map (·.1))
   for ((name, shows, notes), print) in cases.zip prints do expectPrint name print shows notes
+  let refused ← try discard <| printed session toolchain (← walletFunctions) `PropertyFixtures.Misleading `PropertyFixtures.Misleading ["by_macro"]; pure ""
+    catch e => pure e.toString
+  unless refused.contains "nonNegative was made by a macro" do throw (.userError s!"by_macro: {refused}")
 
 -- Recursive helpers print as their source, by structural and by well-founded recursion, with one parameter and with two.
 private def recursivePrints (session : StatementCheck.Session) (toolchain : Environment) : IO Unit := do
@@ -166,7 +202,26 @@ private def matchPrints (session : StatementCheck.Session) (toolchain : Environm
     ("wildcard", "def isFree (arg1 : Plan) : Bool :=\n  match arg1 with\n  | free => true\n  | x => false\n", []),
     ("overlapping", "  match arg1, arg2 with\n  | false, x => false\n  | x, false => false\n  | x, x_1 => true\n", []),
     ("deep", "  | Nat.succ (Nat.succ (Nat.succ n)) => everyThird n + (1 : Nat)\n", []),
-    ("out_of_order", "", ["PropertyFixtures.Patterns.swapped.match_1 does not behave as an ordinary match"])]
+    ("out_of_order", "", ["PropertyFixtures.Patterns.swapped.match_1 does not behave as an ordinary match"]),
+    ("last_by_choice", "", ["PropertyFixtures.Patterns.flipped.match_1 does not behave as an ordinary match",
+      "in property_1: an argument of @Classical.choose is not shown: fun (x : (fun (x : Nat) => Prop) (Nat.succ x✝)) => x ≠ d", unread "property_1"]),
+    ("last_inexact", "", ["PropertyFixtures.Patterns.shifted.match_1 does not behave as an ordinary match",
+      "in property_1: an argument of @Eq.rec is not shown: n", unread "property_1"]),
+    ("last_by_parameter", "", ["PropertyFixtures.Patterns.twisted.match_1 does not behave as an ordinary match",
+      "in property_1: an argument of @Eq.rec is not shown: a", unread "property_1"]),
+    ("last_by_value", "", ["PropertyFixtures.Patterns.second.match_1 does not behave as an ordinary match"]),
+    ("last_extra", "", ["PropertyFixtures.Patterns.extra.match_1 does not behave as an ordinary match"]),
+    ("last_outer", "", ["PropertyFixtures.Patterns.outer.match_1 does not behave as an ordinary match"]),
+    ("pattern_number", "", ["PropertyFixtures.Patterns.free.match_1 does not behave as an ordinary match",
+      "in noSeats: an argument of @Eq.ndrec is not shown: seats", unread "noSeats"]),
+    ("pattern_constant", "", ["PropertyFixtures.Patterns.kept.match_1 does not behave as an ordinary match",
+      "in Kept: an argument of @Eq.ndrec is not shown: n", unread "Kept"]),
+    ("pattern_condition", "", [unread "free"]),
+    ("passed_on", "", ["in property_1: an argument of @Eq.ndrec is not shown: n", unread "property_1"]),
+    ("text_literal", "  | \"free\" => (0 : Int)\n  | \"team\" => (1 : Int)\n  | x => (2 : Int)\n", []),
+    ("number_literal", "  | (-1 : Int) => (0 : Int)\n  | (12 : Int) => (1 : Int)\n  | x => (2 : Int)\n", []),
+    ("character_literal", "  | 'x' => (0 : Int)\n  | x => (1 : Int)\n", []),
+    ("nested", "", []), ("as_pattern", "", []), ("with_proof", "", [unread "proven"]), ("alias", "", []), ("record_equality", "", [])]
   let prints ← printed session toolchain {} `PropertyFixtures.Patterns `PropertyFixtures.Patterns (cases.map (·.1))
   for ((name, text, notes), print) in cases.zip prints do expectPrint name print [text] notes
 

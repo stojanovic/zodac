@@ -228,9 +228,68 @@ test('a full round: awaiting, approved, a changed helper, one approval over two 
   expect(project.cli('verify').status).toBe(1)
   const deleted = await project.property({ run: 'retire', name: 'Fix.fee_table', key: owner.file }, later)
   expect(deleted.status, deleted.stdout + deleted.stderr).toBe(0)
+  expect(deleted.stdout).toContain('  Sentence: Telltale sentence of fee_table.\n  verify will no longer require this property.\n')
   expect(project.cli('verify').status).toBe(0)
   const twice = await project.property({ run: 'retire', name: 'Fix.fee_table', key: owner.file }, later)
   expect([twice.status, twice.stdout]).toEqual([1, 'Fix.fee_table is already retired. Nothing was signed.\n'])
+})
+
+const UNCONFIRMED = '  The property or its code changed after the approval, so this may not be the sentence that was approved.\n'
+
+test('retire takes a moved property from the file it left first, and the same text cannot be signed twice in a day', { timeout: 600_000 }, async () => {
+  const project = copy()
+  expect((await project.approve([], person('yes').session)).status).toBe(0)
+  // Approved here and not merged yet, so only this registry holds the approval.
+  const approved = project.registries()
+  project.edit(REGISTRIES[0], 'Telltale sentence of fee_table.', 'Nothing needs this.')
+  const unmerged = await project.property({ run: 'retire', name: 'Fix.fee_table', key: owner.file }, person('no').session)
+  expect(unmerged.stdout).toContain(`  Sentence: Nothing needs this.\n${UNCONFIRMED}`)
+  writeFileSync(project.path(REGISTRIES[0]), approved[0] ?? '')
+  project.commit()
+  const claim = MORE.slice(MORE.indexOf('theorem'), MORE.indexOf('end Fix'))
+  project.edit('lean/Fix/More.lean', claim, '')
+  project.edit('lean/Fix/Properties.lean', 'end Fix\n', `${claim}end Fix\n`)
+  const [stays, left] = [project.registry(0), project.registry(1)]
+  writeFileSync(project.path(REGISTRIES[0]), renderRegistry({ ...stays, properties: [...stays.properties, ...left.properties] }))
+  writeFileSync(project.path(REGISTRIES[1]), renderRegistry({ ...left, properties: [] }))
+  const signed = await project.approve(['Fix.limit_positive'], person('yes').session)
+  expect(signed.status, signed.stdout + signed.stderr).toBe(0)
+
+  const retire = { run: 'retire', name: 'Fix.limit_positive', key: owner.file } as const
+  const moved = await project.property(retire, person('yes').session)
+  expect(moved.status, moved.stdout + moved.stderr).toBe(0)
+  expect(moved.stdout).toContain('Retire: Fix.limit_positive (lean/Fix/More.lean)\n  It moved to Fix.Properties, where it stays required.\n')
+  expect(project.registry(0).properties.map((p) => p.theorem)).toContain('limit_positive')
+  const verified = project.cli('verify')
+  expect(verified.status, verified.stdout + verified.stderr).toBe(0)
+
+  // What is signed away is the approved property, so its approved sentence is shown, whatever this change made of it.
+  project.commit()
+  const others = project.registries()
+  project.edit(REGISTRIES[0], 'Telltale sentence of fee_table.', 'Nothing needs this.')
+  const edited = await project.property({ ...retire, name: 'Fix.fee_table' }, person('no').session)
+  expect(edited.stdout).toContain(
+    '  Sentence: Telltale sentence of fee_table.\n  The registry now has another sentence, which was not approved: Nothing needs this.\n',
+  )
+  expect(edited.stdout).not.toContain(UNCONFIRMED)
+  // Merged without an approval, the edited sentence is the base's own, and nothing says what was approved.
+  project.commit()
+  const merged = await project.property({ ...retire, name: 'Fix.fee_table' }, person('no').session)
+  expect(merged.stdout).toContain(`  Sentence: Nothing needs this.\n${UNCONFIRMED}`)
+  writeFileSync(project.path(REGISTRIES[0]), others[0] ?? '')
+  project.commit()
+
+  const now = project.registry(0)
+  const own = await project.property(retire, person('yes').session)
+  expect(own.stdout).toContain('Retire: Fix.limit_positive (lean/Fix/Properties.lean)\n')
+  expect(own.stdout).not.toContain('It moved to')
+  expect(project.registry(0).properties.map((p) => p.theorem)).not.toContain('limit_positive')
+  writeFileSync(project.path(REGISTRIES[0]), renderRegistry({ ...project.registry(0), properties: now.properties }))
+  const again = await project.approve(['Fix.limit_positive'], person('yes').session)
+  expect(again.status).toBe(1)
+  expect(again.stderr).toContain('The same text counts once a day (UTC): run the command again tomorrow.\n')
+  const nextDay = await project.approve(['Fix.limit_positive'], person('yes', { date: '2026-12-23' }).session)
+  expect(nextDay.status, nextDay.stderr).toBe(0)
 })
 
 test('nothing is written without a terminal, a yes, a signature and an approval that verify accepts', { timeout: 600_000 }, async () => {

@@ -16,6 +16,8 @@ export type InputOptions = {
   readonly inputs?: ModuleInputs
   /** The share, 0 to 1, of inputs with one int moved after the hypotheses were met. Only these reach a mutant of a validity check. */
   readonly nearMiss?: number
+  /** Leaves out ints far from 0, for a function that counts up to one and may have lost the bound that kept it small. */
+  readonly smallOnly?: boolean
 }
 
 export type SampleOptions = InputOptions & { readonly runs: number; readonly seed: number }
@@ -29,16 +31,22 @@ const naturals = (): fc.Arbitrary<bigint> =>
   )
 const ATTEMPTS = 24
 const ROUNDS = 40
+// Each try is kept in memory until the last input is drawn, so hypotheses nothing meets would fill it.
+const PATIENCE = 50
+// Tries for an input that Lean can evaluate, when none was found that meets the hypotheses.
+const SPARES = 8
 const MAX_DEPTH = 24
 const SHARES = 1000
 
-const smallInts = (): fc.Arbitrary<bigint> =>
+const intsUpTo = (large: bigint) => (): fc.Arbitrary<bigint> =>
   fc.oneof(
     { arbitrary: fc.bigInt({ min: -3n, max: 3n }), weight: 3 },
     { arbitrary: fc.bigInt({ min: 0n, max: 40n }), weight: 4 },
     { arbitrary: fc.bigInt({ min: -1000n, max: 1000n }), weight: 3 },
-    { arbitrary: fc.bigInt({ min: -(2n ** 70n), max: 2n ** 70n }), weight: 1 },
+    { arbitrary: fc.bigInt({ min: -large, max: large }), weight: 1 },
   )
+const mostlySmall = intsUpTo(2n ** 70n)
+const allSmall = intsUpTo(1000n)
 
 // Often 0, so bounds that share a variable are met together, and boundaries are drawn often.
 const slack = (): fc.Arbitrary<bigint> =>
@@ -57,6 +65,7 @@ type Place = { readonly get: () => Value; readonly set?: (value: Value) => void;
 type Scope = {
   readonly env: ReadonlyMap<string, Place>
   readonly g: <T>(arbitrary: () => fc.Arbitrary<T>) => T
+  readonly ints: () => fc.Arbitrary<bigint>
   readonly functions: ReadonlyMap<string, Known>
   readonly types: ReadonlyMap<string, AstTypeDecl>
   /** Each union's tag field, by the short name a function's body uses. */
@@ -186,6 +195,19 @@ function truthOrUnknown(term: Term, scope: Scope): boolean | undefined {
   }
 }
 
+/** Whether a hypothesis is too much to evaluate, by the ones Lean gets to: it stops at the first that is false. */
+function overflows(hypotheses: readonly Term[], scope: Scope): boolean {
+  for (const term of hypotheses) {
+    try {
+      if (!truth(term, scope)) return false
+    } catch (error) {
+      if (error instanceof RangeError) return true
+      if (!(error instanceof Unknown)) throw error
+    }
+  }
+  return false
+}
+
 const NEGATED: Record<string, string> = { lt: 'ge', le: 'gt', gt: 'le', ge: 'lt', eq: 'ne', ne: 'eq' }
 
 function pick<T>(scope: Scope, items: readonly T[]): T {
@@ -239,7 +261,7 @@ function repairComparison(term: Extract<Term, { kind: 'cmp' }>, op: string, scop
     const current = place.get()
     if (typeof current === 'boolean') return place.set(!current)
     if (typeof current !== 'bigint') throw new Unrepairable('ne')
-    return place.set(scope.g(smallInts))
+    return place.set(scope.g(scope.ints))
   }
   // Binders first: changing one leaves a record a module generator built as it was.
   const { set, isLeft } = pick(
@@ -379,12 +401,14 @@ function readable(value: Value, type: BinderType, scope: Scope): boolean {
   }
 }
 
-function drawBinder(type: BinderType, types: ReadonlyMap<string, AstTypeDecl>, inputs: ModuleInputs): fc.Arbitrary<Value> {
+type Drawn = { readonly types: ReadonlyMap<string, AstTypeDecl>; readonly inputs: ModuleInputs; readonly ints: Scope['ints'] }
+
+function drawBinder(type: BinderType, { types, inputs, ints }: Drawn): fc.Arbitrary<Value> {
   if (type.kind === 'nat') return naturals()
   const custom = (t: AstType) => ('name' in t ? inputs[t.name] : undefined)
   const items = type.kind === 'array' ? custom(type.element) : undefined
   if (items !== undefined) return fc.array(items, { maxLength: 6 })
-  return custom(type) ?? arbitraryFor(type, types, { ints: smallInts })
+  return custom(type) ?? arbitraryFor(type, types, { ints })
 }
 
 type Path = readonly string[]
@@ -429,28 +453,37 @@ function met(hypotheses: readonly Term[], scope: Scope): boolean {
 }
 
 /** Argument lists for one theorem. Lean decides which of them meet the hypotheses; this only tries to. */
-export function inputsFor(spec: Spec, { functions = new Map(), inputs = {}, nearMiss = 0 }: InputOptions = {}): fc.Arbitrary<Value[]> {
+export function inputsFor(spec: Spec, { functions = new Map(), inputs = {}, nearMiss = 0, smallOnly = false }: InputOptions = {}): fc.Arbitrary<Value[]> {
+  const ints = smallOnly ? allSmall : mostlySmall
   const types = new Map(spec.types.map((decl) => [decl.name, decl]))
   const tags = new Map(spec.types.flatMap((decl) => (decl.kind === 'union' ? [[shortName(decl.name), decl.tag] as const] : [])))
-  const base = fc.tuple(...spec.binders.map((binder) => drawBinder(binder.type, types, inputs)))
+  const base = fc.tuple(...spec.binders.map((binder) => drawBinder(binder.type, { types, inputs, ints })))
   if (spec.hypotheses.length === 0) return base
   const moved = Math.round(nearMiss * SHARES)
   const isNearMiss = fc.oneof({ arbitrary: fc.constant(true), weight: moved }, { arbitrary: fc.constant(false), weight: SHARES - moved })
   const bodies = new Map<string, AstExpr>()
+  let patience = PATIENCE
   return fc.gen().map((g) => {
-    for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-      const values: Value[] = [...g(() => base)]
+    const scopeOf = (values: Value[]): Scope => {
       const env = new Map(
         spec.binders.map(({ name }, k): [string, Place] => [name, { isBinder: true, get: () => values[k] as Value, set: (value) => void (values[k] = value) }]),
       )
-      const scope: Scope = { env, g, functions, types, tags, bodies, depth: 0 }
+      return { env, g, ints, functions, types, tags, bodies, depth: 0 }
+    }
+    for (let attempt = 0; attempt < ATTEMPTS && patience > 0; attempt += 1) {
+      const values: Value[] = [...g(() => base)]
+      const scope = scopeOf(values)
       const isReadable = (all: readonly Value[]) => spec.binders.every(({ type }, k) => readable(all[k] as Value, type, scope))
       if (!met(spec.hypotheses, scope) || !isReadable(values)) continue
+      patience = Infinity
       if (!g(() => isNearMiss)) return values
       const near = moveOne(values, scope)
-      return isReadable(near) ? near : values
+      return isReadable(near) && !overflows(spec.hypotheses, scopeOf(near)) ? near : values
     }
-    return g(() => base)
+    patience -= 1
+    let values = g(() => base)
+    for (let spare = SPARES; spare > 0 && overflows(spec.hypotheses, scopeOf([...values])); spare -= 1) values = g(() => base)
+    return values
   })
 }
 

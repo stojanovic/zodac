@@ -146,7 +146,7 @@ export function astHashes(modules: readonly CompiledModule[]): ReadonlyMap<strin
 /** `project` names files of the Lean project that decide how it is built. */
 type Tool = { readonly packages: readonly string[]; readonly libraries: readonly string[]; readonly project?: readonly string[] }
 
-const BUILD = ['lean-toolchain', 'lakefile.toml', 'lake-manifest.json']
+const BUILD = ['lean-toolchain', 'lakefile.toml', 'lakefile.lean', 'lake-manifest.json']
 
 /** What decides the generated Lean and which theorem counts as proven. */
 const GENERATE: Tool = { packages: ['frontend'], libraries: ['Ast', 'Semantics', 'StatementCheck', 'Translate'] }

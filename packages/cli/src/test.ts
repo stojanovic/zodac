@@ -17,19 +17,12 @@ export async function buildProperties(config: Config, files: readonly PropertyFa
   if (!ok) throw new Error(`the property files did not build:\n${lastLines(log)}`)
 }
 
-/** The arbitraries of every file's `inputs` module, by full Lean type name. */
-export async function loadInputs(files: readonly PropertyFacts[]): Promise<ModuleInputs> {
-  const merged = new Map<string, ModuleInputs[string]>()
-  for (const { entry } of files) {
-    if (entry.inputs === undefined) continue
-    const { inputs } = (await import(pathToFileURL(entry.inputs).href)) as { readonly inputs?: unknown }
-    if (typeof inputs !== 'object' || inputs === null) throw new Error(`${entry.inputs} must export 'inputs', an object of arbitraries by Lean type name`)
-    for (const [type, arbitrary] of Object.entries(inputs as ModuleInputs)) {
-      if (merged.has(type) && merged.get(type) !== arbitrary) throw new Error(`${entry.inputs} gives ${type} another arbitrary than an earlier inputs file`)
-      merged.set(type, arbitrary)
-    }
-  }
-  return Object.fromEntries(merged)
+/** The arbitraries of a property file's `inputs` module, by full Lean type name. */
+export async function loadInputs({ entry }: PropertyFacts): Promise<ModuleInputs> {
+  if (entry.inputs === undefined) return {}
+  const { inputs } = (await import(pathToFileURL(entry.inputs).href)) as { readonly inputs?: unknown }
+  if (typeof inputs !== 'object' || inputs === null) throw new Error(`${entry.inputs} must export 'inputs', an object of arbitraries by Lean type name`)
+  return inputs as ModuleInputs
 }
 
 /** Tests every listed property of every property file, also after one fails, and returns 1 on any counterexample. */
@@ -54,7 +47,7 @@ export async function testProject(config: Config, options: { readonly runs: numb
     const properties =
       theorems.length === 0
         ? {}
-        : await testProperties({ lean: config.lean, module, modules: withImports(modules, covers), theorems, runs, seed, inputs: await loadInputs([facts]) })
+        : await testProperties({ lean: config.lean, module, modules: withImports(modules, covers), theorems, runs, seed, inputs: await loadInputs(facts) })
     await saveTests(config, { version: 1, module, tool, seed, runs, source: facts.source, properties })
     for (const [i, theorem] of theorems.entries()) {
       const result = properties[theorem]

@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import type { Registry } from '@zodac/governance'
 import { expect, test } from 'vitest'
 import type { Config } from '../src/config.ts'
@@ -139,6 +139,73 @@ test('propertySource moves with the inputs file and what it imports by a relativ
   expect(new Set(seen).size).toBe(4)
 })
 
+test('propertySource moves with a module below the srcDir of a library, and with one of a package in a directory', async () => {
+  const config = project()
+  const beside = mkdtempSync(join(tmpdir(), 'zodac-package-'))
+  writeFileSync(join(config.lean, 'lake-manifest.json'), JSON.stringify({ packages: [{ type: 'path', name: 'beside', dir: relative(config.lean, beside) }] }))
+  writeFileSync(join(config.lean, 'A/Properties.lean'), 'import Helpers.Defs\nimport Beside.Defs\ntheorem holds : True := trivial\n')
+  const files = [join(config.lean, 'helpers/Helpers/Defs.lean'), join(beside, 'Beside/Defs.lean')]
+  const seen: string[] = []
+  for (const file of files) {
+    mkdirSync(dirname(file), { recursive: true })
+    for (const n of [1, 2]) {
+      writeFileSync(file, `def one := ${n}\n`)
+      seen.push(await propertySource(config, entry, hashes))
+    }
+  }
+  expect(new Set(seen).size).toBe(4)
+})
+
+test('propertySource moves with what the inputs file imports through a package.json, but not with an installed package', async () => {
+  const config = project()
+  const write = (file: string, text: string) => {
+    mkdirSync(dirname(join(config.dir, file)), { recursive: true })
+    writeFileSync(join(config.dir, file), text)
+  }
+  write('package.json', JSON.stringify({ name: 'a', type: 'module', imports: { '#shared': './shared.ts' } }))
+  write('inputs.ts', "import fs from 'node:fs'\nimport { a } from '#shared'\nimport { b } from 'workspace-b'\nimport { c } from 'installed'\n")
+  write('shared.ts', 'export const a = 1\n')
+  write('packages/b/package.json', JSON.stringify({ name: 'workspace-b', type: 'module', exports: './index.ts' }))
+  write('packages/b/index.ts', 'export const b = 1\n')
+  write('node_modules/installed/index.js', 'export const c = 1\n')
+  symlinkSync(join(config.dir, 'packages/b'), join(config.dir, 'node_modules/workspace-b'))
+  const now = () => propertySource(config, { ...entry, inputs: join(config.dir, 'inputs.ts') }, hashes)
+  const source = await now()
+  write('node_modules/installed/index.js', 'export const c = 2\n')
+  expect(await now()).toBe(source)
+  write('shared.ts', 'export const a = 2\n')
+  const shared = await now()
+  expect(shared).not.toBe(source)
+  write('packages/b/index.ts', 'export const b = 2\n')
+  expect(await now()).not.toBe(shared)
+})
+
+test.each([
+  { label: 'only an import condition', imported: 'shared', manifest: { exports: { '.': { import: './src/file.ts' } } } },
+  { label: 'conditions without a path', imported: 'shared', manifest: { exports: { custom: './src/other.ts', default: ['./src/file.ts'] } } },
+  { label: 'a path with a star', imported: 'shared/file', manifest: { exports: { './*': { types: './src/*.d.ts', import: './src/*.ts' } } } },
+  { label: 'a main without an ending', imported: 'shared', manifest: { main: 'src/plain' } },
+  { label: 'neither exports nor main', imported: 'shared/src/file.ts', manifest: {} },
+])('propertySource follows a workspace package with $label', async ({ imported, manifest }) => {
+  const config = project()
+  const write = (file: string, text: string) => {
+    mkdirSync(dirname(join(config.dir, file)), { recursive: true })
+    writeFileSync(join(config.dir, file), text)
+  }
+  write('inputs.ts', `import { a } from '${imported}'\n`)
+  write('packages/shared/package.json', JSON.stringify({ name: 'shared', type: 'module', ...manifest }))
+  for (const file of ['file.ts', 'plain.js']) write(`packages/shared/src/${file}`, "export * from './deep.ts'\n")
+  mkdirSync(join(config.dir, 'node_modules'))
+  symlinkSync(join(config.dir, 'packages/shared'), join(config.dir, 'node_modules/shared'))
+  const now = () => propertySource(config, { ...entry, inputs: join(config.dir, 'inputs.ts') }, hashes)
+  const missing = await now()
+  write('packages/shared/src/deep.ts', 'export const a = 1\n')
+  const source = await now()
+  expect(source).not.toBe(missing)
+  write('packages/shared/src/deep.ts', 'export const a = 2\n')
+  expect(await now()).not.toBe(source)
+})
+
 test.each([
   'import «A».Helpers',
   'import A.Helpers-- why',
@@ -163,6 +230,7 @@ test('the summary says why tests are stale, once, and why a property was not tes
   }
   const passed = { status: 'passed', cases: 10, met: 9, unreached: [] } as const
   const stale = text({ ...tests, tool: 't0', properties: { holds: passed, constructor: passed } })
+  expect(text({ ...tests, properties: { holds: passed, constructor: { ...passed, met: 1 } } })).toContain('tests: 2 passed on 1 inputs or more |')
   expect(stale.split('tests are stale: zodac changed after the run. Next: zodac test --config zodac.config.json')).toHaveLength(2)
   const reason = 'only 1 of 10 inputs met the assumptions'
   expect(text({ ...tests, properties: { holds: { status: 'not-tested', reason, cases: 10, met: 1 } } })).toContain(`  A.holds: not tested: ${reason}\n`)

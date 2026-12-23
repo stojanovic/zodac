@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
 import type { Lock } from '../src/lock.ts'
@@ -171,6 +171,141 @@ test('mutate stops with exit 1 at a property the unchanged module breaks, and sa
   const unlisted = run('mutate', '--module', 'Fix.Missing')
   expect(unlisted.status).toBe(2)
   expect(unlisted.stderr).toContain('Fix.Missing is not listed in the config')
+})
+
+const LIMITS = [
+  {
+    name: 'takes the bound from a range does not fill the memory',
+    change: 'drop days <= 400n',
+    source: `import { range } from '@zodac/stdlib'
+export function isPlan(days: bigint, rate: bigint): boolean {
+  return days <= 400n && range(0n, days).every((d) => d * rate <= 100000n)
+}
+`,
+    theorem: 'theorem bounded (days rate : Int) (h : Small.isPlan days rate = true) : days ≤ 400 := by sorry',
+  },
+  {
+    name: 'takes the bound from a range over a product does not either',
+    change: 'drop nights * guests * rooms <= 400n',
+    source: `import { range } from '@zodac/stdlib'
+export function isPlan(nights: bigint, guests: bigint, rooms: bigint): boolean {
+  return nights * guests * rooms <= 400n && range(0n, nights * guests * rooms).every((d) => d <= 4000n)
+}
+`,
+    theorem: 'theorem bounded (a b c : Int) (h : Small.isPlan a b c = true) : a * b * c ≤ 400 := by sorry',
+  },
+  {
+    name: 'does the same where the import holds a comment',
+    change: 'drop a * a * a * a <= 400n',
+    source: `import { range } from /* shared */ '@zodac/stdlib'
+export function isPlan(a: bigint): boolean {
+  return a * a * a * a <= 400n && range(0n, a * a * a * a).every((d) => d <= 4000n)
+}
+`,
+    theorem: 'theorem bounded (a : Int) (h : Small.isPlan a = true) : a * a * a * a ≤ 400 := by sorry',
+  },
+  {
+    name: 'drops a limit far above the small inputs is noticed',
+    change: 'drop if (cents > 1000000n) return false',
+    source: `export function isTransfer(cents: bigint, fee: bigint): boolean {
+  if (cents <= 0n) return false
+  if (cents > 1000000n) return false
+  return fee >= 0n && fee <= cents
+}
+`,
+    theorem: 'theorem bounded (cents fee : Int) (h : Small.isTransfer cents fee = true) : cents + fee ≤ 2000000 := by sorry',
+  },
+]
+
+test.for(LIMITS)('a change that $name', { timeout: 900_000 }, ({ change, source, theorem }) => {
+  const { dir, configure, run } = project()
+  mkdirSync(join(dir, 'node_modules/@zodac'), { recursive: true })
+  symlinkSync(join(root, 'packages/stdlib'), join(dir, 'node_modules/@zodac/stdlib'))
+  writeFileSync(join(dir, 'small.theorem.ts'), source)
+  writeFileSync(join(dir, 'lean/Fix/Properties.lean'), `import Fix.Small\nnamespace Fix\n${theorem}\nend Fix\n`)
+  const registry = { version: 1, module: 'Fix.Properties', checks: [], acceptedSurvivors: [], approvals: [], properties: [listed({ theorem: 'bounded' })] }
+  writeFileSync(join(dir, 'lean/Fix/Properties.registry.json'), JSON.stringify(registry))
+  const modules = [{ file: 'small.theorem.ts', module: 'Fix.Small', mustProve: false }]
+  configure({ sourceRoot: '.', modules, properties: [{ module: 'Fix.Properties', covers: ['Fix.Small'] }] })
+  expect(run('compile').status).toBe(0)
+  const done = run('mutate')
+  expect(done.status, done.stderr.slice(-300)).toBe(0)
+  const { kills } = read(join(dir, 'lean/Fix/Small.mutation.json'))
+  expect(kills.map((kill) => kill.change)).toContain(change)
+})
+
+const RULES = `import type { Checked } from '@zodac/stdlib'
+export type Point = { readonly x: bigint; readonly y: bigint }
+export type Unused = Checked<bigint, 'Unused'>
+export function isTen(a: bigint, b: bigint): boolean {
+  return a + b === 10n
+}
+export function next(a: bigint): bigint {
+  return a + 1n
+}
+export function total(p: Point): bigint {
+  return p.x + p.y
+}
+export function unused(n: bigint): Unused | null {
+  return n > 0n ? (n as Unused) : null
+}
+`
+
+test('mutate judges a changed assumption, a property that uses a helper file, and each file with its own inputs', { timeout: 900_000 }, () => {
+  const { dir, configure, run } = project()
+  mkdirSync(join(dir, 'node_modules/@zodac'), { recursive: true })
+  symlinkSync(join(root, 'packages/drt/node_modules/fast-check'), join(dir, 'node_modules/fast-check'))
+  symlinkSync(join(root, 'packages/stdlib'), join(dir, 'node_modules/@zodac/stdlib'))
+  writeFileSync(join(dir, 'small.theorem.ts'), RULES)
+  writeFileSync(join(dir, 'lean/Fix/Base.lean'), 'namespace Fix\ndef step : Int := 1\nend Fix\n')
+  writeFileSync(
+    join(dir, 'lean/Fix/Helper.lean'),
+    'import Fix.Small\nimport Fix.Base\nnamespace Fix\ndef moved (a : Int) : Int := Small.next a - step\nend Fix\n',
+  )
+  const files = {
+    One: `import Fix.Helper
+namespace Fix
+theorem sum_is_ten (a b : Int) (h : Small.isTen a b = true) : a + b = 10 := by sorry
+theorem next_moves (a : Int) : moved a = a := by sorry
+theorem left_total (p : Small.Point) : Small.total p = p.x + 1 := by sorry
+end Fix
+`,
+    Two: `import Fix.Small
+namespace Fix
+theorem right_total (p : Small.Point) : Small.total p = p.y := by sorry
+end Fix
+`,
+  }
+  const theorems = { One: ['sum_is_ten', 'next_moves', 'left_total'], Two: ['right_total'] }
+  // Each statement holds only for the points of its own file.
+  const points = { One: 'x: fc.bigInt(), y: fc.constant(1n)', Two: 'x: fc.constant(0n), y: fc.bigInt()' }
+  for (const name of ['One', 'Two'] as const) {
+    writeFileSync(join(dir, `lean/Fix/${name}.lean`), files[name])
+    const registry = { version: 1, module: `Fix.${name}`, checks: [], acceptedSurvivors: [], approvals: [] }
+    const properties = theorems[name].map((theorem) => listed({ theorem }))
+    writeFileSync(join(dir, `lean/Fix/${name}.registry.json`), JSON.stringify({ ...registry, properties }))
+    const inputs = `import fc from 'fast-check'\nexport const inputs = { 'Fix.Small.Point': fc.record({ ${points[name]} }) }\n`
+    writeFileSync(join(dir, `${name}.inputs.ts`), inputs)
+  }
+  configure({
+    sourceRoot: '.',
+    modules: [{ file: 'small.theorem.ts', module: 'Fix.Small', mustProve: false }],
+    properties: ['One', 'Two'].map((name) => ({ module: `Fix.${name}`, covers: ['Fix.Small'], inputs: `${name}.inputs.ts` })),
+  })
+  const compiled = run('compile')
+  expect(compiled.status, compiled.stderr).toBe(0)
+  const done = run('mutate')
+  expect(done.status, done.stdout + done.stderr).toBe(0)
+  const { kills, survivors, scores } = read(join(dir, 'lean/Fix/Small.mutation.json'))
+  const killedBy = (theorem: string) => kills.filter((kill) => kill.theorem === `Fix.${theorem}`).map((kill) => `${kill.function} ${kill.change}`)
+  expect(killedBy('sum_is_ten')).toEqual(expect.arrayContaining(['isTen + -> -', 'isTen 10n -> 11n']))
+  expect(killedBy('next_moves')).toContain('next + -> -')
+  expect(killedBy('left_total')).toContain('total + -> -')
+  expect(killedBy('right_total')).toContain('total + -> -')
+  // No property says anything of this brand, so nothing was judged and nothing survived.
+  expect(survivors.filter((each) => each.function === 'unused')).toEqual([])
+  expect(scores.rules.notTested).toBeGreaterThan(0)
+  expect(scores.rules.invalid).toBe(0)
 })
 
 test('the golden properties kill mutants, and a file that covers more modules is not judged idle after one of them', { timeout: 900_000 }, () => {

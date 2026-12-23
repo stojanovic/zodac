@@ -71,7 +71,7 @@ test('the property fingerprint follows every library a property run uses, and ig
     expect(seen, library).not.toContain(next)
     seen.push(next)
   }
-  for (const file of ['Semantics.lean', 'lean-toolchain', 'lakefile.toml', 'lake-manifest.json']) {
+  for (const file of ['Semantics.lean', 'lean-toolchain', 'lakefile.toml', 'lakefile.lean', 'lake-manifest.json']) {
     write(file, 'changed\n')
     const next = await now()
     expect(seen, file).not.toContain(next)

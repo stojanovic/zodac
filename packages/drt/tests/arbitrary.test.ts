@@ -305,6 +305,9 @@ describe('arbitraryFor', () => {
     expect(between.every((value) => value > 100n && value < 200n)).toBe(true)
     expect(between).toContain(101n)
     expect(between).toContain(199n)
+    const below = brand(cmp('gt', n(), { kind: 'bin', op: 'sub', left: lit('0'), right: lit('5000') }))
+    expect(below.every((value) => value > -5000n)).toBe(true)
+    expect(below).toContain(-4999n)
   })
 
   test('an unchecked brand produces its base values, small and large', () => {

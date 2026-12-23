@@ -44,12 +44,29 @@ private unsafe def fixtures (env : Environment) : IO Unit := do
   expect "each" (only (counts ++ ["cases"]) cases) (← json "{\"status\":\"tested\",\"held\":1,\"failed\":0,\"noPremise\":1,\"invalid\":1,\"cases\":[
     {\"outcome\":\"held\",\"conjunct\":\"a + b = a\",\"sides\":\"left {\\\"$bigint\\\":\\\"5\\\"}, right {\\\"$bigint\\\":\\\"5\\\"}\"},
     {\"outcome\":\"no-premise\"},{\"outcome\":\"no-premise\",\"hypothesis\":\"0 ≤ a\"},{\"outcome\":\"invalid\"}]}")
-  for name in ["absent", "Positive", "PropertyRun.readInt", "Nat.add_comm"] do
+  -- An item that misses the premise, and a list without items, test nothing. A conjunct counts once per input.
+  let items ← runFixture env "{\"theorem\":\"premise_per_item\",\"inputs\":[[[]],[[{\"$bigint\":\"1\"}]],
+    [[{\"$bigint\":\"1\"},{\"$bigint\":\"6\"},{\"$bigint\":\"7\"}]]]}"
+  expect "items" (only (counts ++ ["conjuncts"]) items) (← json "{\"status\":\"tested\",\"held\":1,\"failed\":0,\"noPremise\":2,\"invalid\":0,
+    \"conjuncts\":[{\"text\":\"0 < x\",\"reached\":1}]}")
+  let pairs ← runFixture env "{\"theorem\":\"per_item_and_pair\",\"inputs\":[[[]],[[{\"$bigint\":\"1\"},{\"$bigint\":\"2\"}]]]}"
+  expect "pairs" (only counts pairs) (← json "{\"status\":\"tested\",\"held\":1,\"failed\":0,\"noPremise\":1,\"invalid\":0}")
+  let rare ← runFixture env "{\"theorem\":\"premise_in_definition\",\"inputs\":[[{\"$bigint\":\"2\"}],[{\"$bigint\":\"5\"}]]}"
+  expect "premise in a definition" (only counts rare) (← json "{\"status\":\"tested\",\"held\":1,\"failed\":0,\"noPremise\":1,\"invalid\":0}")
+  let even ← runFixture env "{\"theorem\":\"proven_instance\",\"inputs\":[[{\"$bigint\":\"2\"}],[{\"$bigint\":\"3\"}]]}"
+  expect "proven instance" (only ["status", "held"] even) (← json "{\"status\":\"tested\",\"held\":1}")
+  for name in ["union_equality", "field_equality"] do
+    let union ← runFixture env s!"\{\"theorem\":\"{name}\",\"inputs\":[[\{\"$bigint\":\"-2\"}],[\{\"$bigint\":\"3\"}]]}"
+    expect name (only ["status", "held"] union) (← json "{\"status\":\"tested\",\"held\":1}")
+  for name in ["absent", "Positive", "PropertyRun.readInt", "Nat.add_comm", "outside_the_namespace"] do
     expectError name (runFixture env s!"\{\"theorem\":\"{name}\",\"inputs\":[]}") "no theorem of the module has this name"
   for (name, reason) in [("implemented_by_override", "PropertyRun.replaced may not give what it means: it has @[implemented_by]"),
+      ("forged_index", "PropertyRun.Stage.ctorIdx may not give what it means: it has @[implemented_by]"),
+      ("wrapped_index", "PropertyRun.Wrapped.ctorIdx may not give what it means: it has @[implemented_by]"),
+      ("replaced_index", "PropertyRun.Level.ctorIdx may not give what it means: it has @[implemented_by]"),
       ("override_in_helper", "it has @[implemented_by]"), ("override_in_hypothesis", "it has @[implemented_by]"),
       ("extern_override", "it has @[extern]"), ("partial_function", "opaque or partial"), ("csimp_override", "is @[csimp]"),
-      ("function_binder", "cannot be read"), ("exists_conclusion", "no Decidable instance")] do
+      ("unproven_instance", "it rests on sorryAx"), ("function_binder", "cannot be read"), ("exists_conclusion", "no Decidable instance")] do
     let line ← runFixture env s!"\{\"theorem\":\"{name}\",\"inputs\":[]}"
     expect name (only ["status"] line) (← json "{\"status\":\"untestable\"}")
     unless ((only ["reason"] line).compress).contains reason do throw (.userError s!"{name}: {(only ["reason"] line).compress}")
@@ -62,6 +79,17 @@ private unsafe def failingCase (env : Environment) : IO Unit := do
   expect "failed" (only ["status", "failed", "cases", "counterexample"] line) (← json "{\"status\":\"tested\",\"failed\":1,
     \"cases\":[{\"outcome\":\"failed\",\"conjunct\":\"a + b = a\",\"sides\":\"left {\\\"$bigint\\\":\\\"3\\\"}, right {\\\"$bigint\\\":\\\"2\\\"}\"}],
     \"counterexample\":{\"input\":[{\"$bigint\":\"2\"},{\"$bigint\":\"1\"}],\"conjunct\":\"a + b = a\",\"sides\":\"left {\\\"$bigint\\\":\\\"3\\\"}, right {\\\"$bigint\\\":\\\"2\\\"}\"}}")
+
+-- On a mutant the lemma an instance is built on may be false, so what the instance says counts for nothing.
+private unsafe def withoutProofs (env : Environment) : IO Unit := do
+  let text := "def Same (n : Int) : Prop := ∃ k, n = k
+set_option maxRecDepth 1000 in
+theorem same_iff (n : Int) : Same n ↔ n = 0 := by decide
+instance (n : Int) : Decidable (Same n) := decidable_of_iff _ (same_iff n).symm
+theorem same (n : Int) : Same n := ⟨n, rfl⟩"
+  let env ← IO.ofExcept (← elaborate env "withoutProofs" text .statements)
+  let line ← runTheorem env 0 `same (← request "{\"theorem\":\"same\",\"inputs\":[[{\"$bigint\":\"2\"}]]}")
+  expect "an instance built on an unproven lemma" (only ["status"] line) (← json "{\"status\":\"untestable\"}")
 
 -- The kernel decides a statement with a hypothesis between two binders, and one with a premise before a `match`.
 private def kernel (env : Environment) : IO Unit := do
@@ -114,6 +142,7 @@ private unsafe def mutants (base : Environment) : IO Unit := do
   let env ← load #[`PropertyRun.Fixtures]
   fixtures env
   failingCase env
+  withoutProofs env
   kernel env
   mutants env
 

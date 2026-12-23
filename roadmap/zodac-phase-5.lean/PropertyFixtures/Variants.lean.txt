@@ -71,22 +71,31 @@ theorem wrappedCall (s : Spend) : some ([s].all fun s => !isValid s || fee s == 
 theorem wrappedValue (s : Spend) : some (isValid s) = some (isValid s) := rfl
 theorem belonging (s : Spend) : Holds ⟨fun _ s => isValid s = true → fee s = fee s⟩ s := fun _ => rfl
 theorem renamed (s : Spend) : Implies ⟨fun a b => @Eq Bool a true → @Eq Bool b true⟩ (isValid s) (fee s == fee s) := fun _ => beq_self_eq_true _
+theorem listed (s : Spend) : true ∈ [!isValid s, fee s == fee s] := by simp
+theorem ordered (s : Spend) : [isValid s] ≤ [fee s == fee s] := by cases isValid s <;> simp <;> decide
+theorem counted (s : Spend) : (isValid s).toNat ≤ (fee s == fee s).toNat := by cases isValid s <;> simp
+theorem optional (s : Spend) : ((some s).filter isValid).map (fun s => fee s == fee s) ≠ some false := by simp
+theorem placed (s : Spend) : @LE.le Int ⟨fun _ _ => Guarded s⟩ 0 0 := fun _ => rfl
+theorem varied (s : Spend) (le : LE Int) (h : le = ⟨fun a b => a = 1 → b = 1⟩) : fee s ≤ fee s := by subst h; exact id
 theorem judged (s : Spend) : Follows ⟨fun a b => a.ok = true → b.ok = true⟩ ⟨isValid s⟩ ⟨fee s == fee s⟩ := fun _ => beq_self_eq_true _
 "
 
 /-- The theorems that assume `isValid`. -/
 def assuming : List String := ["hypothesis", "nested", "conditional", "matched", "hidden", "passed", "looped", "typed",
   "filtered", "disjoined", "denied", "applied", "equivalent", "equated", "computed", "wrapped", "wrappedAnd", "wrappedCall",
-  "belonging", "renamed", "judged"]
+  "wrappedValue", "belonging", "renamed", "listed", "ordered", "counted", "optional", "placed", "judged"]
 
 /-- The ones among them that hold their whole claim in a premise. -/
 def assumingFee : List String := ["disjoined", "denied", "equivalent", "equated", "computed", "wrapped", "wrappedAnd", "wrappedCall",
-  "belonging", "renamed", "judged"]
+  "belonging", "renamed", "listed", "ordered", "counted", "optional", "placed", "judged"]
+
+/-- The ones that assume `fee` alone: `varied` compares by an order that a variable holds. -/
+def assumingFeeAlone : List String := ["varied"]
 
 /-- `stepped` passes `rest` to a recursive helper, which could choose a branch by it, so it counts as assumed. -/
 def assumingRest : List String := ["stepped"]
 
-def theorems : List String := ["claimed", "stepped", "halved", "kept", "bounded", "wrappedValue"] ++ assuming
+def theorems : List String := ["claimed", "stepped", "halved", "kept", "bounded"] ++ assumingFeeAlone ++ assuming
 
 /-- The base text after `replacements`, and the theorems whose frozen text and whose assumptions must then differ. -/
 structure Variant where
@@ -104,7 +113,7 @@ def variants : List Variant := [
   { name := "order", replacements := [("theorem kept : secret = secret := rfl\n", ""), ("private def secret : Int := 1\n", ""),
       ("def steps :", "def another : Nat → Spend → Spend\n  | 0, s => s\n  | _ + 1, s => s\nprivate def secret : Int := 1\ntheorem kept : secret = secret := rfl\ndef steps :")] },
   { name := "claimedBody", replacements := [("amount := s.amount - 1", "amount := s.amount - 2")], assumesMoved := assumingRest },
-  { name := "feeBody", replacements := [("s.amount + 1", "s.amount + 2")], assumesMoved := assumingFee },
+  { name := "feeBody", replacements := [("s.amount + 1", "s.amount + 2")], assumesMoved := assumingFeeAlone ++ assumingFee },
   { name := "nothingValid", replacements := [("Bool := isAmount s.amount &&", "Bool := false && isAmount s.amount &&")], assumesMoved := assuming },
   { name := "noAmount", replacements := [("Bool := 0 ≤ n &&", "Bool := false && 0 ≤ n &&")], assumesMoved := assuming },
   { name := "stronger", replacements := [("(h : 0 ≤ s.amount)", "(h : 0 < s.amount)")], moved := ["bounded"] },
@@ -114,7 +123,7 @@ def variants : List Variant := [
   { name := "recursiveHelper", replacements := [("if n < 2 then n else halve", "if n < 2 then 0 else halve")], moved := ["halved"] },
   { name := "privateHelper", replacements := [("secret : Int := 1", "secret : Int := 2")], moved := ["kept"] },
   { name := "field", replacements := [("  day : Int", "  date : Int"), ("s.day", "s.date")],
-    moved := theorems.filter (!["halved", "kept"].contains ·), assumesMoved := assumingRest ++ assuming } ]
+    moved := theorems.filter (!["halved", "kept"].contains ·), assumesMoved := assumingRest ++ assumingFeeAlone ++ assuming } ]
 
 open Lean Elab Command
 

@@ -1,6 +1,6 @@
-import { type AstExpr, type AstModule, exprChildren } from '@zodac/frontend'
+import { type AstExpr, type AstModule, type AstTypeDecl, exprChildren } from '@zodac/frontend'
 import { drawRequests, type ModuleInputs } from './inputs.ts'
-import { type CompiledMutant, compileMutants, type SourceMutant } from './mutants.ts'
+import { type CompiledMutant, compileMutants, loadMutant, type SourceMutant } from './mutants.ts'
 import { loadFunctions, sourceModule, type SourceModule, withImports } from './project.ts'
 import { describe, mutate, type Mutant, type MutantResult, type Spec } from './runner.ts'
 
@@ -41,6 +41,7 @@ export type PropertyFile = {
   readonly covers: readonly string[]
   /** The listed theorems, without the namespace. */
   readonly theorems: readonly string[]
+  readonly inputs?: ModuleInputs
 }
 
 export type MutationRun = {
@@ -53,7 +54,6 @@ export type MutationRun = {
   readonly properties: readonly PropertyFile[]
   readonly runs: number
   readonly seed: number
-  readonly inputs?: ModuleInputs
   /** Full names of the functions that only check inputs. */
   readonly checks: readonly string[]
   /** Instead of every mutant of the module's source. */
@@ -136,20 +136,54 @@ function unrefuted(results: readonly MutantResult[]): Outcome {
 }
 
 async function answersOf(run: MutationRun, file: PropertyFile, compiled: readonly CompiledMutant[]): Promise<Answers> {
-  const { lean, module, modules, runs, seed, inputs = {} } = run
+  const { lean, module, modules, runs, seed } = run
+  const { inputs = {} } = file
   const described = new Map(describe({ lean, module: file.module }).map((entry) => [entry.theorem, entry]))
   const missing = file.theorems.filter((theorem) => !described.has(theorem))
   if (missing.length > 0) throw new Error(`${file.module} has no theorem ${missing.join(', ')}`)
   const listed = file.theorems.flatMap((theorem) => described.get(theorem) ?? [])
   const specs = new Map(listed.flatMap(({ theorem, spec }): [string, Spec][] => (spec === undefined ? [] : [[theorem, spec]])))
   const covered = withImports(modules, file.covers)
-  const { requests, undrawn } = drawRequests(specs, { functions: await loadFunctions(covered), inputs, nearMiss: NEAR_MISS, runs, seed })
+  const options = { functions: await loadFunctions(covered), inputs, nearMiss: NEAR_MISS, runs, seed }
+  const { requests, undrawn } = drawRequests(specs, options)
 
   const { ast: unchanged } = sourceModule(modules, module)
+  const callees = calleesByName(modules)
+  const assumed = new Map(
+    [...specs].map(([theorem, spec]) => [
+      theorem,
+      reachable(
+        calledAnywhere(spec).filter((name) => callees.has(name)),
+        callees,
+      ),
+    ]),
+  )
+  // The theorems whose functions count up to a value, which must stay small when a change can take away its bound.
+  const ranges = new Set(modules.flatMap((each) => each.ast.functions.filter((fn) => hasRange(fn.body)).map((fn) => `${each.module}.${fn.name}`)))
+  const counting = new Set(
+    listed.flatMap(({ theorem, statement = '' }) => {
+      const named = [...callees.keys()].filter((name) => mentionsName(statement, name))
+      return [...reachable(named, callees), ...(assumed.get(theorem) ?? [])].some((name) => ranges.has(name)) ? [theorem] : []
+    }),
+  )
   const mutants = compiled.flatMap((each, k): Mutant[] => {
     if (!('ast' in each)) return []
     const { ast, mutant } = each
-    return [{ id: idOf(k, mutant), module, ast, ...(changesTypes(ast, unchanged) ? {} : { fn: mutant.fn }) }]
+    const common = { id: idOf(k, mutant), module, ast, fn: mutant.fn, types: changedTypes(ast, unchanged) }
+    // The unchanged assumptions would never let in the inputs that only a weaker check or a changed premise accepts.
+    const own = new Map(
+      [...withTypes(specs, { from: unchanged.types, to: ast.types })].filter(
+        ([theorem, spec]) => spec !== specs.get(theorem) || assumed.get(theorem)?.has(`${module}.${mutant.fn}`),
+      ),
+    )
+    if (own.size === 0) return [common]
+    const draw = async () => {
+      const functions = await loadMutant(covered, module, each)
+      const drawn = (smallOnly: boolean) =>
+        drawRequests(new Map([...own].filter(([theorem]) => counting.has(theorem) === smallOnly)), { ...options, smallOnly, functions }).requests
+      return new Map([...drawn(false), ...drawn(true)])
+    }
+    return [{ ...common, requests: draw }]
   })
   const [baseline, ...results] = await mutate({
     lean,
@@ -172,11 +206,49 @@ async function answersOf(run: MutationRun, file: PropertyFile, compiled: readonl
   }
 }
 
+/** The types a mutant changes: a brand's check is part of its type, which a theorem can use without the function the check was written in. */
+export const changedTypes = (mutant: AstModule, unchanged: AstModule): readonly string[] =>
+  mutant.types.filter((decl, k) => JSON.stringify(decl) !== JSON.stringify(unchanged.types[k])).map((decl) => decl.name)
+
+/** The functions the hypotheses and the types of a spec call, by full Lean name. */
+function calledAnywhere(part: unknown): readonly string[] {
+  if (typeof part !== 'object' || part === null) return []
+  const { kind, fn } = part as { readonly kind?: unknown; readonly fn?: unknown }
+  const own = (kind === 'call' || kind === 'closure') && typeof fn === 'string' ? [fn] : []
+  return [...own, ...Object.values(part).flatMap(calledAnywhere)]
+}
+
+/** What a brand checks, whatever its parameter is called and in whatever order its parts are written. */
+const checkText = (decl: AstTypeDecl): string | undefined =>
+  decl.kind === 'brand' && decl.check !== null
+    ? JSON.stringify(decl.check.predicate, (_, part: unknown) => {
+        if (typeof part !== 'object' || part === null || Array.isArray(part)) return part
+        const { kind, name } = part as { readonly kind?: unknown; readonly name?: unknown }
+        if (kind === 'var' && name === decl.check?.param) return 'it'
+        return Object.fromEntries(Object.entries(part).toSorted(([a], [b]) => (a < b ? -1 : 1)))
+      })
+    : undefined
+
 /**
- * Whether a mutant must be run against every theorem, not only those that reach its function: a brand's check is part
- * of its type, which a theorem can use without the function the check was written in.
+ * The specs with the brand checks of a mutant. A spec without a changed brand stays the same object. Lean describes a
+ * brand without its name, so one is found by what it checks, and another brand with the same check changes with it.
  */
-export const changesTypes = (mutant: AstModule, unchanged: AstModule): boolean => JSON.stringify(mutant.types) !== JSON.stringify(unchanged.types)
+function withTypes(
+  specs: ReadonlyMap<string, Spec>,
+  { from, to }: { readonly from: readonly AstTypeDecl[]; readonly to: readonly AstTypeDecl[] },
+): ReadonlyMap<string, Spec> {
+  const changed = new Map(from.map((decl, k) => [checkText(decl), to[k]] as const).filter(([text, decl]) => decl !== undefined && text !== checkText(decl)))
+  const typed = (decl: AstTypeDecl): AstTypeDecl => {
+    const own = changed.get(checkText(decl))
+    return decl.kind === 'brand' && own?.kind === 'brand' ? { ...decl, check: own.check } : decl
+  }
+  return new Map(
+    [...specs].map(([theorem, spec]) => {
+      const types = spec.types.map(typed)
+      return [theorem, types.some((decl, k) => decl !== spec.types[k]) ? { ...spec, types } : spec]
+    }),
+  )
+}
 
 const leanFile = (module: string): string => `${module.replaceAll('.', '/')}.lean`
 
@@ -201,8 +273,7 @@ export function checkFunctions(from: {
   readonly statements: readonly string[]
 }): ReadonlySet<string> {
   const { modules, statements } = from
-  const callees = new Map<string, readonly string[]>()
-  for (const each of modules) for (const fn of each.ast.functions) callees.set(`${each.module}.${fn.name}`, calleesOf(each, fn.body))
+  const callees = calleesByName(modules)
   const checks = new Set(from.checks)
   for (const name of checks) if (!callees.has(name)) throw new Error(`no configured module has the check function ${name}`)
   const direct = [...callees.keys()].filter((name) => statements.some((statement) => mentionsName(statement, name)))
@@ -223,6 +294,9 @@ function reachable(roots: readonly string[], callees: ReadonlyMap<string, readon
   return found
 }
 
+const calleesByName = (modules: readonly SourceModule[]): ReadonlyMap<string, readonly string[]> =>
+  new Map(modules.flatMap((each) => each.ast.functions.map((fn) => [`${each.module}.${fn.name}`, calleesOf(each, fn.body)] as const)))
+
 function calleesOf({ module, ast }: SourceModule, body: AstExpr): readonly string[] {
   const own = new Set(ast.functions.map((fn) => fn.name))
   return calledIn(body).map((name) => {
@@ -236,6 +310,8 @@ function calleesOf({ module, ast }: SourceModule, body: AstExpr): readonly strin
 function calledIn(e: AstExpr): readonly string[] {
   return [...(e.kind === 'call' || e.kind === 'closure' ? [e.fn] : []), ...exprChildren(e).flatMap(calledIn)]
 }
+
+const hasRange = (e: AstExpr): boolean => e.kind === 'range' || exprChildren(e).some(hasRange)
 
 const LEAN_NAME = /[\p{L}_][\p{L}\p{N}_.'!?]*/gu
 

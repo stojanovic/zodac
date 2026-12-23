@@ -212,6 +212,11 @@ test('no repair or near miss leaves a value its type refuses: a negative natural
 test('hypotheses no input can meet still end, with inputs of the right types', () => {
   const never = spec({ n: int }, [cmp('lt', v('n'), lit(0)), cmp('gt', v('n'), lit(0))])
   for (const [n] of draw<[Value]>(never)) expect(typeof n).toBe('bigint')
+  let calls = 0
+  const no: Known = { run: () => ++calls < 0, ast: fn('no', { n: int }, { kind: 'bool', value: false }) }
+  const called = spec({ n: int }, [{ kind: 'call', fn: 'M.no', args: [v('n')] }])
+  expect(draw(called, { functions: new Map([['M.no', no]]) })).toHaveLength(RUNS)
+  expect(calls, 'the tries stop early, long before 24 for each input').toBeLessThan(RUNS * 24 * 0.75)
 })
 
 test('a statement without binders gets empty argument lists', () => {

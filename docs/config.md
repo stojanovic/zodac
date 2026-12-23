@@ -155,7 +155,7 @@ A failed, stale or missing comparison does not change the exit code of `verify`.
 
 Each entry of a property file's `properties` keeps three facts apart, `tested`, `proof` and `approval`:
 
-- **`tested`** is the result `zodac test --config` saved: `passed`, `failed` with the `counterexample`, or `not-tested` with the `reason`, each with `cases` (the inputs tried), `met` (those that met the assumptions) and the `seed`. `unreached` of a passed test lists the parts of the statement no input reached. It is `not-run` without a saved result for this property, and `stale` when the property file, its `inputs` file, a project file either imports, a module it covers, the build files of the Lean project or zodac changed after the run.
+- **`tested`** is the result `zodac test --config` saved: `passed`, `failed` with the `counterexample`, or `not-tested` with the `reason`, each with `cases` (the inputs tried), `met` (those that met the assumptions) and the `seed`. `unreached` of a passed test lists the parts of the statement no input reached. It is `not-run` without a saved result for this property, and `stale` when the property file, its `inputs` file, a project file either imports (also from a workspace package or a Lake package in a directory, but not from an installed one), a module it covers, the build files of the Lean project or zodac changed after the run.
 - **`proof`** is `proven`, or `unproven` with the `reasons`.
 - **`approval`** is `approved` with the `signer`, the `fingerprint` of the key, the `date`, the `lean` version it was approved under and the `process` (`full` or `before-process`), or `awaiting` with the `reasons`.
 - **`status`** is `proven` when the proof is accepted, else `tested` when the current source passed its test, else `stated`.
@@ -176,7 +176,17 @@ Makes the same comparison as `compile --check` and stops with exit 1 on a differ
 
 - `passed on N inputs, M met the assumptions`, followed by any parts of the statement no input reached.
 - `FAILED on N inputs, M met the assumptions, counterexample <input>`, with the part that is false and its two sides.
-- `not tested: <reason>`: fewer than 10% of the inputs met the assumptions, no input could be drawn, Lean cannot evaluate the statement, it passed its time limit without a counterexample, or it could not read an input. This is never a pass.
+- `not tested: <reason>`: fewer than 10% of the inputs met the assumptions, no input could be drawn, Lean cannot evaluate the statement, it passed its time limit without a counterexample, it ran out of stack, as a deep recursion on a large number does, or it could not read an input. This is never a pass. Lean cannot evaluate a statement whose `Decidable` instance rests on a `sorry` or on an axiom of the project.
+
+In a conclusion about each item of a list, only an input with an item that meets the premises counts among the M.
+
+A pass speaks of the inputs drawn, and these have limits:
+
+- A list or map has at most 8 items, and at most 6 when an `inputs` file gives its items.
+- A recursive union nests a few levels deep, and a `Nat` is at most 1,000.
+- `--runs` can be as low as 1. `verify` therefore shows the smallest number of inputs a passed property was judged on.
+
+A property that can fail only past these limits, such as at the ninth item, passes. Its proof does not have these limits.
 
 It saves the results in `<Properties/Path>.properties.json` beside the property file. The file is not committed.
 
@@ -195,11 +205,32 @@ Makes the same comparison first, then changes each module in small ways and coun
 
 A module whose covering property files list no property is printed as `no property covers it` and gets no score. For every other module it saves `<Module/Path>.mutation.json`, which is not committed, and prints:
 
-- Two scores: `checks` for the functions the registry lists as checks and what only they reach, `rules` for all others. Each counts killed, survived, not tested (too few inputs met the assumptions), invalid (Lean could not judge it, or could not confirm the counterexample it found) and rejected changes.
-- Every survivor as `<file>:<line>:<column> <change>`. One the registry accepts is shown with its reason and still counts as survived.
+- Two scores: `checks` for the functions the registry lists as checks and what only they reach, `rules` for all others. Each counts killed, survived, not tested (fewer than 30 inputs were judged by all properties together, also because no property reaches the changed function), invalid (Lean could not judge it, or could not confirm the counterexample it found) and rejected changes.
+- Every survivor as `<file>:<line>:<column> <change>`. One the registry accepts is shown with its reason and still counts as survived. A reason names the function and the change, not the line, so it covers every identical change in that function.
 - Every listed property that judged no change, with the reason.
 
 A change that a property can judge on the unchanged module but not on the changed one counts as invalid, unless another property kills it.
+
+When a change touches an assumption of a property or the check of a brand it uses, the property is also run on inputs drawn for the changed code.
+
+When the property reaches a `range`, those inputs hold no int far from 0, unless an `inputs` file or a limit in the code gives one: a change can take away the bound that kept the `range` short. A change that only a large int shows can then survive.
+
+Lean must be able to evaluate every listed property on the unchanged module: one that passes the time limit or runs out of stack stops the run with exit 2. `test` names such a property as not tested.
+
+`mutate` has these limits:
+
+- A module under a `node_modules` directory stops the run: Node does not run TypeScript there.
+- A change on which one property crashes Lean or passes the time limit counts as invalid, also when another property would have killed it.
+- A `#guard`, or a proof inside a definition, that fails on a changed module makes that change invalid. Move such lines to a file of their own.
+- A changed `range` can take several GB of memory in Lean before the time limit of 20 seconds ends it.
+
+`test` and `mutate` share these:
+
+- A `range` whose length nothing in the code or the property limits can run out of memory, in Node or in Lean. Give it a limit.
+- A hand-written subtype whose condition is not about an int, or divides by the value, stops the run with exit 2.
+- A property file cannot import a Lake package in a directory: the run stops with `unknown module prefix`.
+
+The proofs in a property file, and in the project files it imports, may not hold for a changed module. A property that needs one of their lemmas to be evaluated therefore judges no change, and is listed with that reason.
 
 Last, it prints each listed property that killed nothing in any module its file covers and gives no `killsNothing` reason. If a covered module has no current result, it names that module instead.
 

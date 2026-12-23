@@ -24,7 +24,7 @@ private def checkTheorem (session : StatementCheck.Session) (scope : Scope) (nam
     return { name, reasons := [if scope.env.contains thm then "not a theorem" else "missing theorem"] }
   let context : Core.Context := { fileName := "<check-properties>", fileMap := default, maxHeartbeats := 0 }
   let act : MetaM Checked := do
-    let unapproved ← StatementCheck.unapprovedAxioms thm
+    let unapproved := session.replayer.unapprovedAxioms scope.env thm
     let axioms := if unapproved.isEmpty then [] else [s!"unapproved axioms: {", ".intercalate (unapproved.map toString)}"]
     let kernel := if ← session.replayer.proves scope.env thm then [] else ["proof does not pass the kernel"]
     return { name, reasons := axioms ++ kernel, description := ← describe scope thm }

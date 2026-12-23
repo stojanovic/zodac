@@ -56,7 +56,9 @@ private def fileJson (session : StatementCheck.Session) (printing : Option Envir
       ("assumes", .arr (d.assumed.map fun (n, text) => .mkObj [("name", toString n), ("text", text)]))]
     let some toolchain := printing | return .mkObj fields
     unless t.reasons.isEmpty do return .mkObj fields
-    let (text, notes) ← printProperty ⟨toolchain, session.replayer, file.env⟩ d t.name.toName s!"property_{i + 1}"
+    -- A property that cannot be shown cannot be approved either, and says nothing of the others.
+    let (text, notes) ← try printProperty ⟨toolchain, session.replayer, file.env⟩ d t.name.toName s!"property_{i + 1}"
+      catch e => pure ("", #[s!"it cannot be printed: {e}"])
     return .mkObj (fields ++ [("print", .str text), ("notes", toJson notes)])
   return [("lean", Lean.versionString), ("theorems", .arr theorems.toArray)]
 

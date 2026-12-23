@@ -1,11 +1,12 @@
 import { spawnSync } from 'node:child_process'
 import { closeSync, openSync, readSync, writeSync } from 'node:fs'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { relative } from 'node:path'
+import { join, relative } from 'node:path'
 import { isatty } from 'node:tty'
 import { type Call, requestLine } from '@zodac/drt'
 import {
   type Approval,
+  approvedDigest,
   type CheckedTheorem,
   type Entry,
   exampleCases,
@@ -25,6 +26,7 @@ import {
 import type { PropertyRequest } from './args.ts'
 import type { Config } from './config.ts'
 import { readIfExists } from './generate.ts'
+import { modulePath } from './lake.ts'
 import { propertyFingerprint } from './lock.ts'
 import { buildTools, checkBuilt, type Gate, propertyGate } from './properties.ts'
 import { moduleSource, mutationReport } from './report.ts'
@@ -249,7 +251,7 @@ async function heldCases(project: Project, facts: PropertyFacts, { name, seed }:
   const spec = described?.spec
   if (spec === undefined) throw new Error(`Lean cannot evaluate ${name}: ${described?.reason ?? 'the property file has no such theorem'}`)
   const functions = await loadFunctions(withImports(sourceModules(current.modules), covers))
-  const requests = requestsFor(new Map([[theorem, spec]]), { functions, inputs: await loadInputs([facts]), runs: EXAMPLE_INPUTS, seed })
+  const requests = requestsFor(new Map([[theorem, spec]]), { functions, inputs: await loadInputs(facts), runs: EXAMPLE_INPUTS, seed })
   const inputs = requests.get(theorem) ?? []
   const [result] = run({ lean, module, requests, each: true })
   if (result?.cases?.length !== inputs.length) throw new Error(`Lean did not judge every input of ${name}: ${result?.reason ?? result?.status ?? 'no result'}`)
@@ -380,11 +382,24 @@ function lastMention(registry: Registry | undefined, name: string): Entry | unde
   return registry?.approvals.flatMap((approval) => approval.entries.map(parseEntry)).findLast((entry) => entry?.theorem === name)
 }
 
+/** The hashes of a theorem its registry does not list any more. Its file is built already, unless that failed. */
+async function hashesOf({ config, current }: Project, { entry }: PropertyFacts, name: string) {
+  try {
+    const checked = await checkBuilt(config.lean, [{ entry, theorems: [name] }], { modules: current.modules, print: false })
+    return checked?.theorems[0]?.hashes
+  } catch {
+    return undefined
+  }
+}
+
 async function retire(project: Project, { name, key }: Extract<PropertyRequest, { run: 'retire' }>, session: Session): Promise<number> {
   const own = listing(project.files, name)
-  // A property someone already deleted from its registry is only known to the base.
-  const gate = await gateOf(project, own === undefined ? project.files : [own], false)
-  const facts = own ?? project.files.find(({ entry }) => gate.before(entry.module)?.properties.some((p) => fullName(entry.module, p.theorem) === name))
+  const gate = await gateOf(project, project.files, false)
+  // A property that was deleted from its registry, or moved to another, is only known to the base, which still asks for its retirement.
+  const deleted = project.files.filter(
+    (file) => file !== own && gate.before(file.entry.module)?.properties.some((p) => fullName(file.entry.module, p.theorem) === name),
+  )
+  const facts = deleted.find((file) => lastMention(file.registry, name)?.action !== 'retire') ?? own ?? deleted[0]
   if (facts === undefined) throw new Error(`${name} is not a listed property: zodac property list prints them`)
   if (gate.approvals.approverList === 'none') return explainApproverList(project, key)
 
@@ -396,16 +411,29 @@ async function retire(project: Project, { name, key }: Extract<PropertyRequest, 
     return 1
   }
   const hashes = gate.checked.find((theorem) => theorem.module === module && theorem.name === name)?.hashes
-  // The theorem may be gone, and then the approval it had says what is retired.
-  const digest =
-    property === undefined || hashes === undefined ? last?.digest : propertyDigest({ ...property, module, freeze: hashes.freeze, assumes: hashes.assumes })
+  // What is retired is what the base approved, whatever the property says by now or whether its theorem is still there.
+  const now = property && hashes && propertyDigest({ ...property, module, freeze: hashes.freeze, assumes: hashes.assumes })
+  const before = gate.before(module)
+  const approved = approvedDigest(before?.approvals ?? [], name)
+  const digest = approved ?? now ?? last?.digest
   if (digest === undefined) {
     complain([`${name} was never approved and its theorem cannot be checked: delete its registry entry, which needs no signature. Nothing was signed.`])
     return 1
   }
+  const signed = approved === undefined ? property : before?.properties.find((p) => fullName(module, p.theorem) === name)
+  // Both the base and this registry can have been edited after the approval, and only the digest tells.
+  const covering = approved ?? (last?.action === 'approve' ? last.digest : undefined)
+  const current = covering === undefined ? undefined : (hashes ?? (await hashesOf(project, facts, name)))
+  const isApprovedText =
+    covering === undefined || (signed !== undefined && current !== undefined && covering === propertyDigest({ ...signed, module, ...current }))
   print([
-    `Retire: ${oneLine(name)}`,
-    ...(property === undefined ? [] : [`  Sentence: ${oneLine(property.sentence)}`]),
+    `Retire: ${oneLine(name)} (${relative(project.config.dir, join(project.config.lean, `${modulePath(module)}.lean`))})`,
+    ...(own === undefined || own === facts ? [] : [`  It moved to ${own.entry.module}, where it stays required.`]),
+    ...(signed === undefined ? [] : [`  Sentence: ${oneLine(signed.sentence)}`]),
+    ...(property === undefined || property.sentence === signed?.sentence
+      ? []
+      : [`  The registry now has another sentence, which was not approved: ${oneLine(property.sentence)}`]),
+    ...(isApprovedText ? [] : ['  The property or its code changed after the approval, so this may not be the sentence that was approved.']),
     '  verify will no longer require this property.',
     '',
   ])
@@ -471,7 +499,12 @@ async function sign({ project, gate, session }: Signing, { question, key, lean, 
     entries,
   )
   if (rejected.length > 0) {
-    complain(['verify would not accept this approval, so nothing was written:', ...rejected.map((reason) => `  ${oneLine(reason)}`)])
+    const isRepeat = rejected.some((reason) => reason.endsWith('repeats an earlier approval'))
+    complain([
+      'verify would not accept this approval, so nothing was written:',
+      ...rejected.map((reason) => `  ${oneLine(reason)}`),
+      ...(isRepeat ? ['The same text counts once a day (UTC): run the command again tomorrow.'] : []),
+    ])
     return 1
   }
   const writes: Write[] = []

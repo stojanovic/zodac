@@ -204,6 +204,10 @@ private def leafFor (p : Expr) : BuildM Expr := do
     | _ => pure (mkStrLit "")
   return mkApp3 (mkConst ``leaf) (mkRawNatLit index) held (.lam `_u (mkConst ``Unit) sides .default)
 
+/-- Whether a name's module is the toolchain's. A constant added since the import has no module. -/
+def isToolchain (env : Environment) (n : Name) : Bool :=
+  (env.getModuleIdxFor? n).any fun i => [`Init, `Std, `Lean].contains env.header.moduleNames[i.toNat]!.getRoot
+
 /-- The conjuncts of a conclusion. A premise inside it guards its conjuncts, so an input that misses the premise does
 not count as having tested them. -/
 partial def conclusion (p : Expr) : BuildM Expr := do
@@ -213,7 +217,8 @@ partial def conclusion (p : Expr) : BuildM Expr := do
     withLetDecl n t v fun x => do mkLetFVars #[x] (← conclusion (b.instantiate1 x)) (usedLetOnly := false)
   | .mdata _ e => conclusion e
   | .forallE n d b _ =>
-    if isBounded p || !(← isProp d) then return ← leafFor p
+    if isBounded p then return ← eachItem p
+    unless ← isProp d do return ← leafFor p
     let inst ← decidable d
     let met ← withLocalDeclD n d fun h => do mkLambdaFVars #[h] (← conclusion (b.instantiate1 h))
     let missed := .lam `h (mkNot d) (← mkListLit (mkConst ``Leaf) []) .default
@@ -223,7 +228,30 @@ partial def conclusion (p : Expr) : BuildM Expr := do
       return mkApp3 (mkConst ``List.append [0]) (mkConst ``Leaf) (← conclusion a) (← conclusion b)
     if let some app ← matchMatcherApp? p then
       return ← decidable.overMatch app (fun _ => leavesType) conclusion
+    -- A premise inside a definition of the project guards its conjuncts too.
+    if let some opened ← opened? p then
+      let before ← get
+      try return ← conclusion opened catch _ => set before
     leafFor p
+where
+  opened? (p : Expr) : MetaM (Option Expr) := do
+    let some n := p.getAppFn.constName? | return none
+    if isToolchain (← getEnv) n then return none
+    let some q ← delta? p | return none
+    return if q.consumeMData.isForall then some q else none
+  /-- The conjuncts for each item of the list, so an empty list, or one without an item that meets a premise, does not
+  count as having tested them. -/
+  eachItem (p : Expr) : BuildM Expr := do
+    let .forallE n t (.forallE m mem b _) _ := p | leafFor p
+    let (``Membership.mem, #[_, _, _, xs, _]) := mem.getAppFnArgs | leafFor p
+    unless (← whnfR (← inferType xs)).isAppOf ``List do return ← leafFor p
+    let body ← withLocalDeclD n t fun x => withLocalDeclD m (mem.instantiate1 x) fun h => do
+      mkLambdaFVars #[x, h] (← conclusion (b.instantiate #[h, x]))
+    let items ← mkAppM ``List.attach #[xs]
+    let (``List, #[each]) := (← whnfR (← inferType items)).getAppFnArgs | leafFor p
+    let perItem ← withLocalDeclD `item each fun item => do
+      mkLambdaFVars #[item] (body.beta #[← mkAppM ``Subtype.val #[item], ← mkAppM ``Subtype.property #[item]])
+    mkAppM ``List.flatMap #[perItem, items]
 
 /-- The body of a check: reads each argument, tests each hypothesis, then evaluates the conclusion. -/
 private partial def statement (args : Expr) (next : Nat) (t : Expr) : BuildM Expr := do
@@ -250,17 +278,41 @@ where
   finish (p : Expr) : BuildM Expr := do
     return mkApp3 (mkConst ``Except.ok [0, 0]) stringType outcomeType (mkApp (mkConst ``Outcome.checked) (← conclusion p))
 
+/-- Whether `n` is the number of a constructor as Lean makes it for `deriving DecidableEq`: code that reads the tag, and a
+definition that gives the same number for each constructor. A project can write a `T.ctorIdx` of its own. A type with one
+constructor can be compiled as its field, whose tag is another one, and Lean makes no such code for it. -/
+private def isConstructorIndex (env : Environment) (n : Name) : Bool := Option.isSome do
+  let .str t "ctorIdx" := n | none
+  let impl ← Compiler.getImplementedBy? env n
+  let .inductInfo i ← env.find? t | none
+  let .defnInfo d ← env.find? impl | none
+  guard (impl == .str n "_impl" && readsTag d.value && i.ctors.length > 1)
+  guard ((Compiler.getImplementedBy? env impl).isNone && !isExtern env impl && !isExtern env n)
+  guard <| i.ctors.zipIdx.all fun (c, k) => (env.find? c).any fun ctor =>
+    Kernel.isDefEq env {} (indexOf ctor (.const n (ctor.levelParams.map .param)) ctor.type 0) (number ctor.type k) matches .ok true
+where
+  readsTag : Expr → Bool
+    | .lam _ _ b _ => readsTag b
+    | .app (.app (.const ``getObjTagNat _) _) (.bvar 0) => true
+    | _ => false
+  /-- `fun fields => index (ctor fields)`, from the type of the constructor. -/
+  indexOf (ctor : ConstantInfo) (index : Expr) : Expr → Nat → Expr
+    | .forallE x t b _, depth => .lam x t (indexOf ctor index b (depth + 1)) .default
+    | result, depth =>
+      let made := mkAppN (.const ctor.name (ctor.levelParams.map .param)) ((Array.range depth).map fun j => .bvar (depth - 1 - j))
+      .app (mkAppN index result.getAppArgs) made
+  number : Expr → Nat → Expr
+    | .forallE x t b _, k => .lam x t (number b k) .default
+    | _, k => mkRawNatLit k
+
 /-- What makes the compiled code of `n` something other than its definition, which is all a theorem speaks of. -/
 private def override? (env : Environment) (n : Name) : Option String :=
-  if (Compiler.getImplementedBy? env n).isSome then some "it has @[implemented_by]"
+  if isConstructorIndex env n then none
+  else if (Compiler.getImplementedBy? env n).isSome then some "it has @[implemented_by]"
   else if isExtern env n then some "it has @[extern]"
   else match env.find? n with
     | some (.opaqueInfo _) => some "it is opaque or partial, so no theorem knows its value"
     | _ => none
-
-/-- Whether a name's module is the toolchain's. A constant added since the import has no module. -/
-def isToolchain (env : Environment) (n : Name) : Bool :=
-  (env.getModuleIdxFor? n).any fun i => [`Init, `Std, `Lean].contains env.header.moduleNames[i.toNat]!.getRoot
 
 /-- The readers and the code that shows a value, which a check calls and no statement means. -/
 private def isReader (env : Environment) (n : Name) : Bool :=
@@ -281,14 +333,20 @@ where
           | none => []
         go (next ++ rest) (seen.insert n)
 
-/-- Fails when evaluating `roots` would run code that differs from the definitions they mean. A toolchain constant's own
-override is accepted; one that a project's `@[csimp]` lemma puts in its place is not. -/
+private def standardAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
+
+/-- Fails when evaluating `roots` would run code that differs from the definitions they mean, or that rests on a claim
+nobody proved: a `Decidable` instance built on a false lemma gives the wrong answer, also to the kernel. On a mutant that
+is every lemma of the property file. A toolchain constant's own override is accepted; one that a project's `@[csimp]`
+lemma puts in its place is not. -/
 private def checkEvaluation (roots : NameSet) : MetaM Unit := do
   let env ← getEnv
   let replaced := (Compiler.CSimp.ext.getState env).map
   for n in reachable env roots do
     unless isToolchain env n || isReader env n do
       if let some reason := override? env n then throwError "evaluating {n} may not give what it means: {reason}"
+      if let some claim := (← collectAxioms n).find? (!standardAxioms.contains ·) then
+        throwError "evaluating {n} may not give what it means: it rests on {claim}"
     if let some entry := replaced.find? n then
       unless isToolchain env entry.thmName do throwError "evaluating {n} may not give what it means: {entry.thmName} is @[csimp]"
 

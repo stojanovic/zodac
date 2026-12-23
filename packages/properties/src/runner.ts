@@ -61,8 +61,12 @@ export type Mutant = {
   readonly id: string
   readonly module: string
   readonly ast: AstModule
-  /** The changed function: only theorems that reach it are evaluated. */
+  /** The changed function: only theorems that reach it, or one of `types`, are evaluated. */
   readonly fn?: string
+  /** The types changed with it, by short name. */
+  readonly types?: readonly string[]
+  /** Inputs evaluated after the job's. Asked for when its process starts, so those of every mutant are never in memory together. */
+  readonly requests?: () => Promise<Requests>
 }
 
 export type MutantResult = {
@@ -130,9 +134,31 @@ export function describe({ lean, module }: Target): readonly Described[] {
   return lines(ended.stdout)
 }
 
+/** A process that ran out of stack or memory, not one that says what is wrong. */
+const isCrash = (code: Ended['code']): boolean => typeof code === 'string' || (code !== null && code > 128)
+
+// Lean says why it stopped in the first line. A stack trace of many lines can follow.
+const lastWords = (stderr: string): string => (stderr.trim().split('\n', 1)[0] ?? '').slice(0, 200)
+
+const crashed = (theorem: string, inputs: number, { code, stderr }: Ended): Tested => ({
+  theorem,
+  status: 'untestable',
+  reason: `Lean ended with ${code} while evaluating it: ${lastWords(stderr)}`,
+  inputs,
+  held: 0,
+  failed: 0,
+  noPremise: 0,
+  invalid: 0,
+  hypotheses: [],
+  conjuncts: [],
+  derivedInstances: [],
+  compileUs: 0,
+  runUs: 0,
+})
+
 /**
- * One result per requested theorem, in the order of `requests`. A theorem that passes the time limit ends the Lean
- * process, so the theorems after it run in a new one.
+ * One result per requested theorem, in the order of `requests`. A theorem that passes the time limit or crashes ends the
+ * Lean process, so the theorems after it run in a new one.
  */
 export function run({ lean, module, requests, each = false }: Target & { readonly requests: Requests; readonly each?: boolean }): readonly Tested[] {
   const directory = temporaryDirectory()
@@ -143,10 +169,13 @@ export function run({ lean, module, requests, each = false }: Target & { readonl
     while (results.length < theorems.length) {
       const rest = new Map([...requests].slice(results.length))
       fs.writeFileSync(file, requestLines(rest, each))
-      const { code, stdout, stderr } = invoke(lean, ['run', module, file])
-      if (code !== 0 && code !== TIMED_OUT) throw new Error(`property-run run ${module} exited with ${code}: ${stderr}`)
-      const answered = lines<Tested>(stdout)
-      const isComplete = code === 0 ? answered.length === rest.size : answered.at(-1)?.status === 'timeout'
+      const ended = invoke(lean, ['run', module, file])
+      const { code } = ended
+      const answered = lines<Tested>(ended.stdout)
+      const unanswered = isCrash(code) ? [...rest][answered.length] : undefined
+      if (code !== 0 && code !== TIMED_OUT && unanswered === undefined) throw new Error(`property-run run ${module} exited with ${code}: ${ended.stderr}`)
+      if (unanswered !== undefined) answered.push(crashed(unanswered[0], unanswered[1].length, ended))
+      const isComplete = code === 0 ? answered.length === rest.size : code !== TIMED_OUT || answered.at(-1)?.status === 'timeout'
       if (!isComplete || answered.some((result, k) => result.theorem !== theorems[results.length + k])) {
         throw new Error(`property-run run ${module} did not answer its requests in order: ${answered.length} of ${rest.size} results`)
       }
@@ -182,7 +211,13 @@ export async function mutate(job: Job): Promise<readonly MutantResult[]> {
     fs.writeFileSync(inputs, requestLines(job.requests, false))
     while (results.length < job.mutants.length) {
       const batch = nextBatch(job, results.length)
-      fs.writeFileSync(file, JSON.stringify({ modules: job.modules, properties: job.properties, all: job.all ?? false, inputs, mutants: batch }))
+      const mutants: object[] = []
+      for (const [k, { requests, ...mutant }] of batch.entries()) {
+        const own = path.join(directory, `inputs-${k}.jsonl`)
+        if (requests !== undefined) fs.writeFileSync(own, requestLines(await requests(), false))
+        mutants.push(requests === undefined ? mutant : { ...mutant, inputs: own })
+      }
+      fs.writeFileSync(file, JSON.stringify({ modules: job.modules, properties: job.properties, all: job.all ?? false, inputs, mutants }))
       const ended = await invokeAsync(job.lean, ['mutate', file])
       results.push(...resultsOf(batch, ended))
     }
@@ -208,7 +243,7 @@ function resultsOf(batch: readonly Mutant[], { code, stdout, stderr }: Ended): r
   }
   const crashed = code === 0 || code === TIMED_OUT ? undefined : batch[answered.length]
   if (crashed === undefined) return answered
-  return [...answered, { mutant: crashed.id, status: 'timeout', reason: `the process ended with ${code}: ${stderr.slice(-400)}` }]
+  return [...answered, { mutant: crashed.id, status: 'timeout', reason: `the process ended with ${code}: ${lastWords(stderr)}` }]
 }
 
 function invokeAsync(lean: string, args: readonly string[]): Promise<Ended> {

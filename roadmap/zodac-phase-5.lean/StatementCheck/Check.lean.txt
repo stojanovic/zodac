@@ -456,7 +456,7 @@ private def checkFunction (replayer : Replayer) (ast : Ast.Module) (ns : Namespa
     reasons := reasons.push "statement differs from the expected statement"
   unless (← replayer.proves env thm) do
     reasons := reasons.push "proof does not pass the kernel"
-  let unapproved ← unapprovedAxioms thm
+  let unapproved := replayer.unapprovedAxioms env thm
   unless unapproved.isEmpty do
     reasons := reasons.push s!"unapproved axioms: {", ".intercalate (unapproved.map toString)}"
   return verdict f.name reasons.toList

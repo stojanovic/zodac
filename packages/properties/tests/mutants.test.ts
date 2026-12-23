@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { compileFile, formatDiagnostic } from '@zodac/frontend'
 import { afterAll, expect, test } from 'vitest'
-import { applied, compileMutants, type SourceMutant, sourceMutants } from '../src/mutants.ts'
+import { applied, compileMutants, loadMutant, type SourceMutant, sourceMutants } from '../src/mutants.ts'
 import type { SourceModule } from '../src/project.ts'
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'zodac-test-mutants-'))
@@ -214,6 +214,24 @@ test('the sources are as they were after a mutant that does not parse, and the n
   const [rejected, accepted] = compileMutants(modules, 'Shop.Pay', [broken, sum])
   expect(rejected).toMatchObject({ rejected: expect.stringMatching(/^S\d+: ./) })
   expect(accepted).toHaveProperty('ast')
+  expect(snapshot(modules)).toEqual(before)
+})
+
+test('a module under node_modules is refused before anything is written, as the link there leads to the source itself', async () => {
+  const root = fs.mkdtempSync(path.join(temporary, 'installed-'))
+  const files = ['main.lean.ts', 'node_modules/@acme/limits/limits.lean.ts'].map((name) => path.join(root, name))
+  fs.mkdirSync(path.dirname(files[1] as string), { recursive: true })
+  const modules = files.map((file, k) => {
+    fs.writeFileSync(file, LIMITS)
+    const result = compileFile(file, { sourceRoot: root, modules: {} })
+    if (!result.ok) throw new Error(result.diagnostics.map(formatDiagnostic).join('\n'))
+    return { file, module: `Shop.M${k}`, ast: result.module }
+  })
+  const before = snapshot(modules)
+  expect(() => compileMutants(modules, 'Shop.M1')).toThrow(/limits\.lean\.ts is under node_modules/)
+  const [mutant] = sourceMutants('limits.lean.ts', LIMITS)
+  const changed = { mutant: mutant as SourceMutant, ast: (modules[1] as SourceModule).ast }
+  await expect(loadMutant(modules, 'Shop.M1', changed)).rejects.toThrow(/limits\.lean\.ts is under node_modules/)
   expect(snapshot(modules)).toEqual(before)
 })
 

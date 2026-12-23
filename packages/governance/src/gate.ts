@@ -98,9 +98,20 @@ function decidingMention(history: History, theorem: string): Mention | string {
   return last
 }
 
-function isRetired(history: History, theorem: string): boolean {
+/** The digest of the last approval of `theorem` among `approvals`. */
+export function approvedDigest(approvals: readonly Approval[], theorem: string): string | undefined {
+  return approvals.flatMap((approval) => approval.entries.map(parseEntry)).findLast((entry) => entry?.theorem === theorem && entry.action === 'approve')?.digest
+}
+
+/**
+ * Whether a signed approval retires `theorem`, for a registry whose base has the approvals `settled`. Property files in
+ * one namespace can list the same name, and only the digest says which file is meant: it must be the one the base approved.
+ */
+function isRetired(history: History, theorem: string, settled: readonly Approval[]): boolean {
   const mention = decidingMention(history, theorem)
-  return typeof mention !== 'string' && mention.action === 'retire'
+  if (typeof mention === 'string' || mention.action !== 'retire') return false
+  const approved = approvedDigest(settled, theorem)
+  return approved === undefined || mention.digest === approved
 }
 
 type Hashes = Readonly<Record<string, string>>
@@ -126,9 +137,19 @@ type Judged = {
   readonly property: Property
   readonly checked: CheckedTheorem | undefined
   readonly history: History
+  readonly before: Registry | undefined
 }
 
-function stateOf({ module, property, checked, history }: Judged): ApprovalState {
+/** What moved since `approval`. No signature covers the hashes that tell, so a change must not bring those it is compared with. */
+function movedSince(approval: Approval, { property, before }: Judged, now: Frozen): string[] {
+  if (before?.approvals.some((each) => same(each, approval))) {
+    return whatMoved(before.properties.find(({ theorem }) => theorem === property.theorem)?.frozen, now)
+  }
+  return [...whatMoved(property.frozen, now), 'the approval it is compared with is not merged yet, so this change could have altered what is listed here']
+}
+
+function stateOf(judged: Judged): ApprovalState {
+  const { module, property, checked, history } = judged
   if (!history.hasList) return { state: 'awaiting', reasons: [NO_LIST] }
   if (checked?.hashes === undefined) return { state: 'awaiting', reasons: checked?.reasons ?? ['it was not checked'] }
   const { freeze, assumes, frozen } = checked.hashes
@@ -140,7 +161,7 @@ function stateOf({ module, property, checked, history }: Judged): ApprovalState 
     return { state: 'approved', signer, fingerprint, date: approval.date, lean: approval.lean, process }
   }
   const untrusted = history.rejected.findLast(({ approval }) => mentionIn(approval, checked.name) !== undefined)?.reason
-  const why = typeof mention === 'string' ? [mention] : mention.action === 'retire' ? ['it was retired'] : whatMoved(property.frozen, frozen)
+  const why = typeof mention === 'string' ? [mention] : mention.action === 'retire' ? ['it was retired'] : movedSince(mention.approval, judged, frozen)
   if (untrusted === undefined) return { state: 'awaiting', reasons: why }
   return { state: 'awaiting', reasons: mention === NEVER ? [untrusted] : [...why, untrusted] }
 }
@@ -170,7 +191,7 @@ export function approvalStates(input: Trust & { readonly registry: Registry; rea
     registry.properties.map((property) => {
       const name = fullName(module, property.theorem)
       const checked = input.checked.find((theorem) => theorem.module === module && theorem.name === name)
-      return [name, stateOf({ module, property, checked, history })] as const
+      return [name, stateOf({ module, property, checked, history, before: base.registry })] as const
     }),
   )
   const before = base.registry
@@ -178,7 +199,7 @@ export function approvalStates(input: Trust & { readonly registry: Registry; rea
   const missing = (before?.properties ?? [])
     .map(({ theorem }) => fullName(before?.module ?? module, theorem))
     .filter((name) => before?.approvals.some((approval) => mentionIn(approval, name)?.action === 'approve'))
-    .filter((name) => !states.has(name) && !isRetired(history, name))
+    .filter((name) => !states.has(name) && !isRetired(history, name, before?.approvals ?? []))
     .map((name) => `${name} was approved and is no longer listed: retire it with a signed approval`)
   return { states, problems: [...history.problems, ...rewritten(before?.approvals ?? [], registry.approvals), ...missing] }
 }
@@ -193,7 +214,7 @@ export function droppedModuleProblems(input: Trust & { readonly module: string; 
   const history = readHistory(approvals, approverList(input), base.registry?.approvals ?? [])
   const left = (base.registry?.properties ?? [])
     .map(({ theorem }) => fullName(module, theorem))
-    .filter((name) => !isRetired(history, name))
+    .filter((name) => !isRetired(history, name, base.registry?.approvals ?? []))
     .map((name) => `${module} is no longer configured, but ${name} was not retired`)
   return [...history.problems, ...rewritten(base.registry?.approvals ?? [], approvals), ...left]
 }

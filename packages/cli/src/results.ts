@@ -1,4 +1,6 @@
-import { readFile } from 'node:fs/promises'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { readdir, readFile } from 'node:fs/promises'
+import { isBuiltin } from 'node:module'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fullName, parseRegistry, type Registry, registryPath } from '@zodac/governance'
 import type { MutationResult, PropertyResult } from '@zodac/properties'
@@ -80,9 +82,104 @@ const IMPORT = /\bimport\s+(?:all\s+)?(\S+)/g
 const leanImports = (text: string): readonly string[] =>
   [...text.replaceAll(LEAN_COMMENT, ' ').matchAll(IMPORT)].map(([, module = '']) => module.replaceAll(/[«»]/g, ''))
 
-const LOCAL_IMPORT = /\b(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g
+const NOT_SOURCES = new Set(['.lake', '.git', 'node_modules'])
 
-/** A line per file for the arbitraries module at `file` and every file it imports by a relative path. */
+async function leanFiles(dir: string): Promise<readonly string[]> {
+  const entries = await readdir(dir, { withFileTypes: true })
+  const found = entries.map((entry) => {
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) return NOT_SOURCES.has(entry.name) ? [] : leanFiles(path)
+    return entry.name.endsWith('.lean') ? [path] : []
+  })
+  return (await Promise.all(found)).flat()
+}
+
+/** The project and the packages it takes from a directory: the manifest pins what the others hold, but not these. */
+async function leanRoots(config: Config): Promise<readonly string[]> {
+  const manifest = await readIfExists(join(config.lean, 'lake-manifest.json'))
+  const { packages = [] } = (manifest === undefined ? {} : JSON.parse(manifest)) as { readonly packages?: readonly { type?: string; dir?: string }[] }
+  return [config.lean, ...packages.flatMap(({ type, dir }) => (type === 'path' && dir !== undefined ? [resolve(config.lean, dir)] : []))]
+}
+
+const TOOLCHAIN = new Set(['Init', 'Std', 'Lean', 'Lake'])
+
+/**
+ * The files a module can be: the one at its path, or those a library with a `srcDir`, or a package in a directory, holds.
+ * Only the lakefile says which of several it is, so all of them count.
+ */
+function moduleFiles(config: Config): (module: string) => Promise<readonly string[]> {
+  let all: Promise<readonly string[]> | undefined
+  return async (module) => {
+    if (TOOLCHAIN.has(module.split('.')[0] ?? '')) return []
+    const path = `${modulePath(module)}.lean`
+    const atItsPath = await readIfExists(join(config.lean, path))
+    if (atItsPath !== undefined) return [join(config.lean, path)]
+    all ??= leanRoots(config)
+      .then((roots) => Promise.all(roots.map(leanFiles)))
+      .then((files) => files.flat().toSorted())
+    return (await all).filter((file) => file.endsWith(`${sep}${path.split('/').join(sep)}`))
+  }
+}
+
+const IMPORTED = /\b(?:from|import|require)\s*\(?\s*['"]([^'"]+)['"]/g
+
+type Manifest = { readonly name?: string; readonly main?: string; readonly exports?: unknown; readonly imports?: unknown }
+
+const ENDINGS = ['', '.js', '.cjs', '.json', `${sep}index.js`]
+
+const existing = (path: string): readonly string[] =>
+  ENDINGS.map((ending) => path + ending).filter((file) => statSync(file, { throwIfNoEntry: false })?.isFile() === true)
+
+/** The `package.json` that says what an import means: the package's own, or the importing file's for its own name and `#` names. */
+function manifestFor(from: string, imported: string): { readonly dir: string; readonly manifest: Manifest } | undefined {
+  const above = (...path: readonly string[]) => {
+    for (let dir = dirname(from); ; dir = dirname(dir)) {
+      const file = join(dir, ...path, 'package.json')
+      if (existsSync(file)) return { dir: dirname(realpathSync(file)), manifest: JSON.parse(readFileSync(file, 'utf8')) as Manifest }
+      if (dir === dirname(dir)) return undefined
+    }
+  }
+  const own = above()
+  const isOwn = imported.startsWith('#') || (own?.manifest.name !== undefined && `${imported}/`.startsWith(`${own.manifest.name}/`))
+  return isOwn ? own : above('node_modules', ...packageName(imported))
+}
+
+const packageName = (imported: string): readonly string[] => imported.split('/').slice(0, imported.startsWith('@') ? 2 : 1)
+
+const targetsIn = (value: unknown): readonly string[] =>
+  typeof value === 'string' ? [value] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(targetsIn) : []
+
+/** What `exports` or `imports` maps `key` to, under every condition: which one Node picks depends on how it is started. */
+function mapped(map: unknown, key: string): readonly string[] {
+  if (typeof map !== 'object' || map === null || !Object.keys(map).some((name) => /^[.#]/.test(name))) return key === '.' ? targetsIn(map) : []
+  return Object.entries(map).flatMap(([name, value]) => {
+    const [start = '', end] = name.split('*')
+    if (end === undefined) return name === key ? targetsIn(value) : []
+    if (!key.startsWith(start) || !key.endsWith(end) || key.length < start.length + end.length) return []
+    const middle = key.slice(start.length, key.length - end.length)
+    return targetsIn(value).map((target) => target.replaceAll('*', middle))
+  })
+}
+
+/** The project files an import can name: by its path, or through a `package.json`. A package of `node_modules` has none. */
+function projectFiles(from: string, imported: string): readonly string[] {
+  if (imported.startsWith('.')) return existing(resolve(dirname(from), imported))
+  if (isBuiltin(imported)) return []
+  const found = manifestFor(from, imported)
+  if (found === undefined || found.dir.split(sep).includes('node_modules')) return []
+  const { dir, manifest } = found
+  if (imported.startsWith('#')) {
+    return mapped(manifest.imports, imported).flatMap((target) =>
+      target.startsWith('.') ? existing(join(dir, target)) : target.startsWith('#') ? [] : projectFiles(join(dir, 'package.json'), target),
+    )
+  }
+  const path = imported.split('/').slice(packageName(imported).length)
+  if (manifest.exports !== undefined) return mapped(manifest.exports, ['.', ...path].join('/')).flatMap((target) => existing(join(dir, target)))
+  if (path.length > 0) return existing(join(dir, ...path))
+  return [manifest.main ?? 'index.js', 'index.js'].flatMap((file) => existing(join(dir, file)))
+}
+
+/** A line per file for the arbitraries module at `file` and every project file it imports. */
 async function inputLines(config: Config, file: string): Promise<readonly string[]> {
   const lines: string[] = []
   const reached = new Set([file])
@@ -90,7 +187,7 @@ async function inputLines(config: Config, file: string): Promise<readonly string
     const text = await readIfExists(path)
     if (text === undefined) continue
     lines.push(`inputs ${relative(config.dir, path).split(sep).join('/')} ${hashOf(text)}`)
-    for (const [, imported = ''] of text.matchAll(LOCAL_IMPORT)) reached.add(resolve(dirname(path), imported))
+    for (const [, imported = ''] of text.matchAll(IMPORTED)) for (const next of projectFiles(path, imported)) reached.add(next)
   }
   return lines
 }
@@ -103,15 +200,17 @@ async function inputLines(config: Config, file: string): Promise<readonly string
 export async function propertySource(config: Config, entry: ConfigProperties, hashes: ReadonlyMap<string, string>): Promise<string> {
   const lines: string[] = entry.inputs === undefined ? [] : [...(await inputLines(config, entry.inputs))]
   const reached = new Set([entry.module, ...entry.covers])
+  const filesOf = moduleFiles(config)
   for (const module of reached) {
     const functions = [...hashes].filter(([key]) => key.slice(0, key.lastIndexOf('.')) === module)
     lines.push(...functions.map(([key, hash]) => `${key} ${hash}`))
-    const file = join(config.lean, `${modulePath(module)}.lean`)
-    // The fingerprint of the tool covers its own libraries. A module without a file is the toolchain's or a package's.
-    const text = module === entry.module ? await readFile(file, 'utf8') : isToolLibrary(module) ? undefined : await readIfExists(file)
-    if (text === undefined) continue
-    lines.push(`${module} ${hashOf(text)}`)
-    for (const imported of leanImports(text)) reached.add(imported)
+    // The fingerprint of the tool covers its own libraries.
+    const files = module === entry.module ? [join(config.lean, `${modulePath(module)}.lean`)] : isToolLibrary(module) ? [] : await filesOf(module)
+    for (const file of files) {
+      const text = await readFile(file, 'utf8')
+      lines.push(`${module} ${hashOf(text)}`)
+      for (const imported of leanImports(text)) reached.add(imported)
+    }
   }
   return hashOf(lines.toSorted().join('\n'))
 }

@@ -26,7 +26,9 @@ private def isProofInstance (decl : Syntax) : Bool :=
   decl.isOfKind ``Parser.Command.instance &&
     (decl.find? fun s => s.isIdent && [`EncodeNotNull, `EqualsEncode].contains s.getId).isSome
 
-private def keep (mode : Keep) (stx : Syntax) : Option Syntax := do
+private partial def keep (mode : Keep) (stx : Syntax) : Option Syntax := do
+  -- `set_option … in` and `open … in` hold the command they apply to.
+  if stx.isOfKind ``Parser.Command.in then return stx.setArg 2 (← keep mode stx[2])
   unless stx.isOfKind ``Parser.Command.declaration do return stx
   let decl := stx[1]
   if decl.isOfKind ``Parser.Command.example then none

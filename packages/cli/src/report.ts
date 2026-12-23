@@ -294,10 +294,12 @@ function propertyCounts({ file, modules, source, properties, helpers }: Property
   const count = (holds: (p: PropertyReport) => boolean) => properties.filter(holds).length
   const status = (['proven', 'tested', 'stated'] as const).map((s) => `${count((p) => p.status === s)} ${s}`)
   const tests = TESTED.map((s) => ({ s, n: count((p) => p.tested.status === s) })).filter(({ n }) => n > 0)
+  const least = Math.min(...properties.flatMap(({ tested }) => (tested.status === 'passed' ? [tested.met] : [])))
+  const passed = (s: string) => (s === 'passed' ? ` on ${least} inputs or more` : '')
   const approved = count((p) => p.approval.status === 'approved')
   return [
     `${file}  (covers ${modules.join(', ')}, source ${source.slice(0, 12)}): ${properties.length} listed, ${status.join(', ')}`,
-    `tests: ${tests.length === 0 ? 'none' : tests.map(({ s, n }) => `${n} ${s.replace('-', ' ')}`).join(', ')}`,
+    `tests: ${tests.length === 0 ? 'none' : tests.map(({ s, n }) => `${n} ${s.replace('-', ' ')}${passed(s)}`).join(', ')}`,
     `${approved} approved, ${properties.length - approved} awaiting`,
     `helpers not listed: ${helpers?.length ?? 'unknown'}`,
   ].join(' | ')

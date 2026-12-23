@@ -768,9 +768,10 @@ private def unchecked := "proof does not pass the kernel"
   let own (module : Name) : Verdict := match module with
     | `Control => proven "addHundred"
     | `Axiom => rejected "addHundred" ["unapproved axioms: CheckFixtures.SameName.cheat"]
+    | `Replaced => rejected "addHundred" ["unapproved axioms: sorryAx"]
     | _ => rejected "addHundred" [unchecked]
   let session ← Session.start
-  for modules in [[`Control, `Redefined, `Dangling, `Forged, `Control], [`Axiom, `Laundered, `Control], [`Laundered, `Forged, `Dangling, `Redefined]] do
+  for modules in [[`Control, `Redefined, `Dangling, `Forged, `Control], [`Axiom, `Laundered, `Control], [`Laundered, `Forged, `Dangling, `Redefined], [`Control, `Replaced, `Control]] do
     session.replayer.accepted.set session.replayer.base
     for module in modules do
       let env ← session.importModule (`CheckFixtures.SameName ++ module)

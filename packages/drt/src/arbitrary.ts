@@ -168,7 +168,11 @@ function literalsIn(expr: AstExpr): bigint[] {
   switch (expr.kind) {
     case 'int':
       return INTEGER.test(expr.value) ? [BigInt(expr.value)] : []
-    case 'bin':
+    case 'bin': {
+      // `-5n` reaches the AST as `0 - 5`, and its boundary is -5.
+      const value = constantIn(expr)
+      return [...(value === undefined ? [] : [value]), ...literalsIn(expr.left), ...literalsIn(expr.right)]
+    }
     case 'cmp':
     case 'and':
     case 'or':
@@ -178,6 +182,14 @@ function literalsIn(expr: AstExpr): bigint[] {
     default:
       return []
   }
+}
+
+function constantIn(expr: AstExpr): bigint | undefined {
+  if (expr.kind === 'int' && INTEGER.test(expr.value)) return BigInt(expr.value)
+  if (expr.kind !== 'bin') return undefined
+  const [left, right] = [constantIn(expr.left), constantIn(expr.right)]
+  const isByZero = (expr.op === 'div' || expr.op === 'mod') && right === 0n
+  return left === undefined || right === undefined || isByZero ? undefined : arithmetic(expr.op, left, right)
 }
 
 function truth(value: Value): boolean {

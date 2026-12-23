@@ -3,7 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { type AstModule, compileFile, type CompileResult } from '@zodac/frontend'
 import ts from 'typescript'
-import type { SourceModule } from './project.ts'
+import type { Known } from './inputs.ts'
+import { loadFunctions, type SourceModule } from './project.ts'
 
 export type Operator = 'comparison' | 'arithmetic' | 'logical' | 'branch' | 'constant' | 'negate' | 'min-max'
 
@@ -137,8 +138,53 @@ export function compileMutants(modules: readonly SourceModule[], module: string,
   }
 }
 
+const CAPPED = 'zodac-capped-stdlib.mjs'
+// A change can take away the bound of a `range`, and Node would run out of memory on what is left.
+const CAPPED_STDLIB = `import { range as whole } from '@zodac/stdlib'
+export * from '@zodac/stdlib'
+export function range(start, end) {
+  if (end - start > 100000n) throw new RangeError('range is too long to try')
+  return whole(start, end)
+}
+`
+
+/** `text` with its standard library replaced by the capped one. */
+function capped(text: string): string {
+  const source = ts.createSourceFile('module.ts', text, ts.ScriptTarget.ESNext, true)
+  const names = source.statements.flatMap((statement) => {
+    const from = ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement) ? statement.moduleSpecifier : undefined
+    return from !== undefined && ts.isStringLiteral(from) && from.text === '@zodac/stdlib' ? [from] : []
+  })
+  return names.reduceRight((rest, name) => `${rest.slice(0, name.getStart(source))}'./${CAPPED}'${rest.slice(name.getEnd())}`, text)
+}
+
+/** What `loadFunctions` gives, with one module changed by a mutant that compiled, and a `range` that refuses to fill the memory. */
+export async function loadMutant(
+  modules: readonly SourceModule[],
+  module: string,
+  { mutant, ast }: { readonly mutant: SourceMutant; readonly ast: AstModule },
+): Promise<ReadonlyMap<string, Known>> {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'zodac-mutant-'))
+  try {
+    const copies = modules.map((each) => {
+      const file = path.resolve(each.file)
+      copySource(file, temporary)
+      const copy = { ...each, file: path.join(temporary, file) }
+      const text = fs.readFileSync(file, 'utf8')
+      fs.writeFileSync(path.join(path.dirname(copy.file), CAPPED), CAPPED_STDLIB)
+      fs.writeFileSync(copy.file, capped(each.module === module ? applied(text, mutant) : text))
+      return each.module === module ? { ...copy, ast } : copy
+    })
+    return await loadFunctions(copies)
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true })
+  }
+}
+
 // The copy keeps the file's whole absolute path, so each node_modules an import can resolve from has one place to be linked at.
 function copySource(file: string, temporary: string): void {
+  // That place is a link to the real directory, so a copy written there would replace the source. Node cannot run it either.
+  if (file.split(path.sep).includes('node_modules')) throw new Error(`${file} is under node_modules, so its functions cannot be run: move it out`)
   const copy = path.join(temporary, file)
   fs.mkdirSync(path.dirname(copy), { recursive: true })
   fs.writeFileSync(copy, fs.readFileSync(file))

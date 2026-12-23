@@ -201,8 +201,23 @@ test('after a timeout only the theorems not yet answered are sent again, and no 
   for (const { file } of calls) expect(fs.existsSync(path.dirname(file))).toBe(false)
 })
 
+test('a theorem that crashes Lean is untestable, and the theorems after it still run', () => {
+  const stub = stubProject([
+    { out: jsonl(tested('a')) + '{"theorem":"b"', code: 134 },
+    { out: jsonl(tested('c')), code: 0 },
+  ])
+  const results = run({ lean: stub.lean, module: 'M', requests: three })
+  expect(results.map((each) => [each.theorem, each.status])).toEqual([
+    ['a', 'tested'],
+    ['b', 'untestable'],
+    ['c', 'tested'],
+  ])
+  expect(results[1]?.reason).toMatch(/134.*stub stderr/)
+})
+
 test.each([
   ['a missing result', jsonl(tested('a'), tested('b')), 0],
+  ['an exit that is no crash', jsonl(tested('a')), 1],
   ['results in another order', jsonl(tested('a'), tested('c'), tested('b')), 0],
   ['a last line that was cut off', jsonl(tested('a'), tested('b')) + '{"theorem":"c"', 0],
   ['a timeout exit without the timeout line', jsonl(tested('a')), 3],

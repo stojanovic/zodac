@@ -1,4 +1,5 @@
 import PropertyCheck.Assume
+import Lean.Elab.Term
 
 /-!
 Prints a property for a reader who must not be told what it is meant to say: the statement under a
@@ -13,12 +14,16 @@ open Lean Meta
 
 namespace PropertyCheck
 
-private def explicit : Expr → Expr
-  | .forallE n t b _ => .forallE n t (explicit b) .default
-  | e => e
+/-- `e` without metadata, which can carry options for the printer, and with every parameter explicit and without a
+default, so an application of a project constant, a field or a variable never hides an argument. -/
+private partial def plain (e : Expr) : Expr := e.replace fun
+  | .mdata _ e => some (plain e)
+  | .app (.app (.const ``optParam _) t) _ | .app (.app (.const ``autoParam _) t) _ => some (plain t)
+  | .forallE n t b _ => some (.forallE n (plain t) (plain b) .default)
+  | .lam n t b _ => some (.lam n (plain t) (plain b) .default)
+  | _ => none
 
-/-- Adds `n` through the kernel, after everything it depends on. A definition's parameters are all made
-explicit, so an application never hides an argument. -/
+/-- Adds `n` through the kernel, after everything it depends on, in its `plain` form. -/
 private partial def addConstant (closure : Std.HashMap Name ConstantInfo) (n : Name) : StateT NameSet MetaM Unit := do
   let some info := closure[n]? | return
   if (← get).contains n then return
@@ -28,11 +33,14 @@ private partial def addConstant (closure : Std.HashMap Name ConstantInfo) (n : N
   | .defnInfo d =>
     needs info
     if let some own := (← getEnv).find? n then
-      unless own.value? == some d.value do throwError "{n} is not the one Lean generates"
-    else addDecl (.defnDecl { d with type := explicit d.type })
-  | .thmInfo d => needs info; addDecl (.thmDecl d)
-  | .opaqueInfo d => needs info; addDecl (.opaqueDecl d)
-  | .axiomInfo d => needs info; addDecl (.axiomDecl d)
+      unless own.value?.map plain == some (plain d.value) do throwError "{n} is not the one Lean generates"
+    else
+      addDecl (.defnDecl { d with type := plain d.type, value := plain d.value })
+      -- Another name for a type has the instances of that type, as an `abbrev` does in the source.
+      if d.type.isSort then setReducibleAttribute n
+  | .thmInfo d => needs info; addDecl (.thmDecl { d with type := plain d.type })
+  | .opaqueInfo d => needs info; addDecl (.opaqueDecl { d with type := plain d.type })
+  | .axiomInfo d => needs info; addDecl (.axiomDecl { d with type := plain d.type })
   | .ctorInfo d => addConstant closure d.induct
   | .recInfo d => d.all.forM (addConstant closure)
   | .quotInfo _ => return
@@ -45,8 +53,8 @@ private partial def addConstant (closure : Std.HashMap Name ConstantInfo) (n : N
       let ctors ← i.ctors.mapM fun c => do
         let some info := closure[c]? | throwError "missing constructor {c}"
         needs info
-        return { name := c, type := info.type : Constructor }
-      return { name := m, type := i.type, ctors : InductiveType }
+        return { name := c, type := plain info.type : Constructor }
+      return { name := m, type := plain i.type, ctors : InductiveType }
     addDecl (.inductDecl d.levelParams d.numParams types false)
     -- Lean's own case analysis, so a project definition under that name cannot stand in for it.
     d.all.forM fun m => mkCasesOn m
@@ -75,6 +83,12 @@ private def registerFields (n : Name) : MetaM Unit := do
     unless isProjection do return
     found := found.push { fieldName := f, projFn := n ++ f, subobject? := none, binderInfo := .default }
   modifyEnv (registerStructure · { structName := n, fields := found })
+  -- Lean makes this one with every structure, and reads `{ x with .. }` through it.
+  let made ← getConstInfoCtor ctor
+  let flat := mkFlatCtorOfStructCtorName ctor
+  unless (← getEnv).contains flat do
+    let value ← forallTelescope made.type fun xs _ => mkLambdaFVars xs (mkAppN (mkConst ctor (made.levelParams.map .param)) xs)
+    addDecl (.defnDecl (← mkDefinitionValInferringUnsafe flat made.levelParams (made.type.inferImplicit i.numParams true) value .abbrev))
   for h : idx in *...found.size do
     modifyEnv (addProjectionFnInfo · found[idx].projFn ctor i.numParams idx false)
 
@@ -94,17 +108,101 @@ private partial def byCases (holds : MVarId → MetaM Bool) (fuel : Nat) (goal :
     saved.restore
   return false
 
+/-- The fields of a constructor application. -/
+private def fields? (env : Environment) (e : Expr) : Option (Array Expr) := do
+  let .const c _ := e.getAppFn | none
+  let some (.ctorInfo ctor) := env.find? c | none
+  return e.getAppArgs.extract ctor.numParams e.getAppNumArgs
+
+/-- Whether the type of a result is printed with it, as for a number, a cast and a structure, or is that of a program. -/
+private def showsResultType (env : Environment) (fn : Expr) : Bool :=
+  [``OfNat.ofNat, ``Nat.cast, ``Int.cast, ``Pure.pure].any fn.isConstOf ||
+    match fn.constName?.bind env.find? with
+    | some (.ctorInfo c) => isStructure env c.induct
+    | _ => false
+
+/-- The arguments of a toolchain function that its printed form hides and nothing printed gives away: an implicit one
+that only the type of a proof mentions, as `p` in `Classical.choose h`, or only the type of the result, as the modulus in
+`Fin.castLE h i`. A type of the second kind matters only where a value is found by it, by an instance or by
+`Classical.choice`: the empty list is the same for all. -/
+private def hiddenArguments (fn : Expr) (args : Array Expr) : MetaM (Array Expr) := do
+  let info ← getFunInfoNArgs fn args.size
+  let mut hidden := #[]
+  for h : i in *...args.size do
+    let some param := info.paramInfo[i]? | continue
+    if !(param.isImplicit || param.isStrictImplicit) || (← isProof args[i]) then continue
+    let users := (Array.range args.size).filter fun j => info.paramInfo[j]?.any (·.backDeps.contains i)
+    let isShown (j : Nat) : MetaM Bool := return !(info.paramInfo[j]?.any (·.isInstImplicit)) && !(← isProof args[j]!)
+    if ← users.anyM isShown then continue
+    if info.resultDeps.contains i then
+      -- An `outParam` follows from the arguments the instance is found by.
+      if showsResultType (← getEnv) fn || (domain (← inferType fn) i).any (·.isAppOf ``outParam) then continue
+      -- An `Option` that a program runs in does not choose a value.
+      if ← if ← isType args[i] then pure users.isEmpty else isTypeFormer args[i] then continue
+    else if users.any fun j => info.paramInfo[j]?.any (·.isInstImplicit) then continue
+    hidden := hidden.push args[i]
+  return hidden
+where
+  domain : Expr → Nat → Option Expr
+    | .forallE _ t _ _, 0 => some t
+    | .forallE _ _ b _, i + 1 => domain b i
+    | _, _ => none
+
+/-- Whether `e` is a number as the toolchain reads it, so `0` is 0 and `-1` is -1. -/
+private def isNumber (e : Expr) : MetaM Bool := do
+  let usual (type inst : Expr) : MetaM Bool := do
+    let some own ← withLCtx (← getLCtx) #[] (synthInstance? type) | return false
+    withNewMCtxDepth (isDefEq own inst)
+  let isNatural (e : Expr) : MetaM Bool := match e.getAppFnArgs with
+    | (``OfNat.ofNat, #[t, n@(.lit _), inst]) => return !t.hasFVar && (← usual (mkApp2 (mkConst ``OfNat [← getDecLevel t]) t n) inst)
+    | _ => return false
+  match e.getAppFnArgs with
+  | (``Neg.neg, #[t, inst, n]) => return (← isNatural n) && (← usual (mkApp (mkConst ``Neg [← getDecLevel t]) t) inst)
+  | _ => isNatural e
+
+/-- Whether `e` is a pattern a reader can take as printed: constructors, numbers and texts around the variables `ys`, so
+its value fixes each of them. Anything else can print like one of these: another variable, which binds nothing, the name
+of a definition, which reads as a variable, or a number that its instance makes another one. -/
+private partial def isPattern (ys : Array Expr) (e : Expr) : MetaM Bool := do
+  if ys.contains e || e matches .lit _ then return true
+  if ← isProof e then return true
+  if ← isNumber e then return true
+  match e.getAppFnArgs with
+  -- `x@p`, where `x` is a variable that a proof says is `p`.
+  | (``namedPattern, #[_, x, p, _]) => return ys.contains x && (← isPattern ys p)
+  | (``Char.ofNat, #[.lit _]) => return true
+  | _ =>
+    let some fields := fields? (← getEnv) e | return false
+    unless (← hiddenArguments e.getAppFn e.getAppArgs).isEmpty do return false
+    fields.allM (isPattern ys)
+
+private partial def binds (env : Environment) (e y : Expr) : Bool :=
+  e == y || match e.getAppFnArgs with
+    | (``namedPattern, #[_, x, p, _]) => x == y || binds env p y
+    | _ => (fields? env e).any (·.any (binds env · y))
+
 /-- Registers a matcher so it prints as `match`, only when it behaves as the printed match reads: its type gives the
-patterns, and the value each pattern describes must choose that alternative or an earlier one. The type lets a value
-choose only an alternative whose pattern it fits, so together these say that the first one that fits is chosen, and
-nothing is left to check of the last. -/
+patterns, and the value each pattern describes must choose that alternative or an earlier one. A result of the unknown
+type `motive ..` can only come from an alternative whose pattern the value fits, so together these say that the first
+one that fits is chosen, and of the last only its pattern is left to check. Two things could still make or change such a
+result: `Classical.choice`, and a parameter or value that works on every type of the universe of `motive ..`. A matcher
+with one of them is not registered. -/
 private def registerMatcher (n : Name) : MetaM Bool := do
   let some (.defnInfo d) := (← getEnv).find? n | return false
+  if (← collectAxioms n).contains ``Classical.choice then return false
   let info? ← forallTelescope d.type fun xs result => do
     let some m := xs.idxOf? result.getAppFn | return none
     let numDiscrs := result.getAppNumArgs
     let discrs := xs.extract (m + 1) (m + 1 + numDiscrs)
     if result.getAppArgs != discrs then return none
+    let level ← forallTelescope (← inferType xs[m]!) fun _ s => return s.sortLevel!
+    let uElimPos? ← match level with
+      | .param u =>
+        let apart ← (xs.eraseIdx! m).allM fun x => return !(collectLevelParams {} (← inferType x)).params.contains u
+        unless apart do return none
+        pure (d.levelParams.idxOf? u)
+      | .zero => pure none
+      | _ => return none
     let alts := xs.extract (m + 1 + numDiscrs) xs.size
     let mut altInfos := #[]
     for h : idx in *...alts.size do
@@ -114,7 +212,11 @@ private def registerMatcher (n : Name) : MetaM Bool := do
           pure ((← inferType ys[0]!).isConstOf ``Unit) else pure false
         let ys' := if thunk then #[mkConst ``Unit.unit] else ys
         let call := mkAppN (mkConst n (d.levelParams.map .param)) (xs.extract 0 (m + 1) ++ r.getAppArgs ++ alts)
-        unless idx + 1 == alts.size do
+        unless ← r.getAppArgs.allM (isPattern ys) do return none
+        if idx + 1 == alts.size then
+          let env ← getEnv
+          unless thunk || (← ys.allM fun y => return r.getAppArgs.any (binds env · y) || (← isProof y)) do return none
+        else
           let goal ← mkFreshExprMVar (← mkEq call (mkAppN alts[idx]! ys'))
           let chosen ← byCases (goal := goal.mvarId!) (fuel := 2) fun goal => goal.withContext do
             let some (_, call, _) := (← instantiateMVars (← goal.getType)).eq? | return false
@@ -125,8 +227,6 @@ private def registerMatcher (n : Name) : MetaM Bool := do
         return some { numFields := if thunk then 0 else ys.size, numOverlaps := 0, hasUnitThunk := thunk : Match.AltParamInfo }
       let some a := fields? | return none
       altInfos := altInfos.push a
-    let uElimPos? ← forallTelescope (← inferType xs[m]!) fun _ s =>
-      return match s with | .sort (.param u) => d.levelParams.idxOf? u | _ => none
     return some { numParams := m, numDiscrs, altInfos, uElimPos?, discrInfos := .replicate numDiscrs {}, overlaps := {} : MatcherInfo }
   let some info := info? | return false
   Match.addMatcherInfo n info
@@ -136,9 +236,20 @@ private def registerMatcher (n : Name) : MetaM Bool := do
 these in place, so a name alone would point at a definition the reader is never shown. -/
 private partial def written (env : Environment) (e : Expr) : Expr := e.replace fun e => do
   let .const n us := e.getAppFn | none
-  guard (writtenInPlace n && (Match.Extension.getMatcherInfo? env n).isNone)
+  guard (writtenInPlace n)
+  -- A matcher without all of its arguments prints as a name too.
+  if (Match.Extension.getMatcherInfo? env n).any (·.arity ≤ e.getAppNumArgs) then
+    return mkAppN e.getAppFn (e.getAppArgs.map (written env))
   let some (.defnInfo d) := env.find? n | none
   return written env ((d.value.instantiateLevelParams d.levelParams us).beta e.getAppArgs)
+
+/-- `e` with the universe levels of the project's constants shown, where they have any: a definition can mean something
+else at another level. -/
+private def withLevels (env : Environment) (e : Expr) : Expr := e.replace fun
+  | e@(.const n us) =>
+    if us.isEmpty || (env.getModuleIdxFor? n).isSome || env.isProjectionFn n || (Match.Extension.getMatcherInfo? env n).isSome then none
+    else some (.mdata (KVMap.empty.setBool `pp.universes true) e)
+  | _ => none
 
 /-- A call `f xs` of well-founded recursion, unfolded to its fixed point. -/
 private structure FixedPoint where
@@ -215,6 +326,8 @@ structure Sources where
   body : Name → Option Expr
   /-- The names of the frozen items. -/
   listed : NameSet
+  /-- Where printed text is read again: see `readingEnvironment`. -/
+  reader : Environment
 
 /-- Whether the reader is shown what `n` means: it is an item, part of one, or written in place out of such names. A
 constant that only a proof mentions is not. -/
@@ -255,19 +368,59 @@ where
     let some (_, call, body) := (← instantiateMVars (← goal.getType)).eq? | return false
     callsOnPart f body position (call.getAppArgs[position]?.getD call)
 
-/-- Each instance argument the toolchain alone would not have picked. `Decidable` is left out: any two
-of its instances for one proposition agree. -/
+/-- Whether `arg` is the instance a reader expects of an operator of this `type`: the toolchain's, or where it has none,
+as for an unknown type, one built from instances in scope that have no rival. -/
+private def isUsualInstance (type arg : Expr) : MetaM Bool := do
+  -- Equality itself, however it is decided.
+  if type.isAppOf ``BEq && arg.isAppOf ``instBEqOfDecidableEq then return true
+  let isArg (inst? : Option Expr) : MetaM Bool := match inst? with
+    | some inst => withNewMCtxDepth (isDefEq inst arg)
+    | none => return false
+  let toolchains ← withLCtx (← getLCtx) #[] (synthInstance? type)
+  if toolchains.isSome then return ← isArg toolchains
+  unless ← isArg (← synthInstance? type) do return false
+  (collectFVars {} arg).fvarIds.allM fun x => do
+    let own ← x.getType
+    if (← isClass? own).isNone then return true
+    return (← (← getLCtx).getFVars.filterM fun y => do withNewMCtxDepth (isDefEq (← inferType y) own)).size == 1
+
+/-- The names an alternative gives to the variables of its pattern. -/
+private def patternNames (app : MatcherApp) (type : Expr) : MetaM (Array Name) := do
+  let written := (app.alts.zip app.altNumParams).flatMap fun (alt, n) => ((lambdaNames alt).take n).toArray
+  forallTelescope type fun xs _ => do
+    let first := app.params.size + 1 + app.discrs.size
+    -- An alternative that is not written as a function takes its names from the matcher.
+    let own ← ((xs.extract first xs.size).zip app.alts).flatMapM fun (x, alt) => do
+      let names := binderNames (← inferType x)
+      return if alt.isLambda then #[] else names.toArray
+    return written ++ own
+where
+  lambdaNames : Expr → List Name
+    | .lam n _ b _ => n :: lambdaNames b
+    | _ => []
+
+private def isCaseName (n : Name) : MetaM Bool := do
+  let env ← getEnv
+  return (← resolveGlobalName n.eraseMacroScopes).any fun (c, rest) => rest.isEmpty && env.find? c matches some (.ctorInfo _)
+
+/-- Each instance argument that is not the usual one, and each argument that does not show. `Decidable` is left out: any
+two of its instances for one proposition agree. -/
 private partial def instanceNotes (e : Expr) : StateT (Array String) MetaM Unit := do
+  let add (note : String) := modify fun notes => if notes.contains note then notes else notes.push note
   match e with
   | .mdata _ e | .proj _ _ e => instanceNotes e
   | .lam n t b i | .forallE n t b i =>
-    instanceNotes t
+    named n; instanceNotes t
     withLocalDecl n i t fun x => instanceNotes (b.instantiate1 x)
   | .letE n t v b _ =>
-    instanceNotes t; instanceNotes v
+    named n; instanceNotes t; instanceNotes v
     withLetDecl n t v fun x => instanceNotes (b.instantiate1 x)
   | .app .. =>
-    if ← isProof e then return
+    if (← isProof e) || (← whnfR (← inferType e)).isAppOf ``Decidable then return
+    if let some app ← matchMatcherApp? e then
+      for n in ← patternNames app (← inferType e.getAppFn) do
+        if ← isCaseName n then
+          add s!"{n.eraseMacroScopes} is a variable that fits every value, not the case {n.eraseMacroScopes}"
     let fn := e.getAppFn
     let args := e.getAppArgs
     let infos := (← getFunInfoNArgs fn args.size).paramInfo
@@ -275,23 +428,28 @@ private partial def instanceNotes (e : Expr) : StateT (Array String) MetaM Unit 
       let arg := args[i]
       if (infos[i]?.any (·.isInstImplicit)) then
         let type ← inferType arg
-        if type.isAppOf ``Decidable || arg.isFVar then continue
-        let usual ← try
-            match ← synthInstance? type with
-            | some inst => withNewMCtxDepth (isDefEq inst arg)
-            | none => pure false
-          catch _ => pure false
-        unless usual do
-          let note := s!"{← ppExpr type} is not the standard one here: {← ppExpr arg}"
-          modify fun notes => if notes.contains note then notes else notes.push note
+        if ← forallTelescopeReducing type fun _ result => return result.isAppOf ``Decidable then continue
+        unless ← (try isUsualInstance type arg catch _ => pure false) do
+          add s!"{← ppExpr type} is not the standard one here: {← ppExpr arg}"
       else instanceNotes arg
+    for arg in ← hiddenArguments fn args do
+      add s!"an argument of {← ppExpr fn} is not shown: {← ppExpr arg}"
     instanceNotes fn
+  | .const n _ =>
+    if [`Lean, `Std.Do, `Std.WP, `Std.Internal].any (·.isPrefixOf n) then
+      if ((← getEnv).getModuleIdxFor? n).isSome then add s!"{n} is internal to Lean, and its printed form can leave out what it holds"
   | _ => return
+where
+  named (n : Name) : StateT (Array String) MetaM Unit := do
+    let n := n.eraseMacroScopes
+    unless n.isAtomic do
+      let note := s!"a variable is called {n}, which reads as a field"
+      modify fun notes => if notes.contains note then notes else notes.push note
 
 private def printOptions : Options :=
   let on (o : Options) (n : Name) := o.setBool n true
   let o := [`pp.funBinderTypes, `pp.piBinderTypes, `pp.letVarTypes, `pp.numericTypes, `pp.coercions.types,
-    `pp.structureInstanceTypes, `pp.deepTerms].foldl on {}
+    `pp.structureInstanceTypes, `pp.structureInstances.defaults, `pp.deepTerms].foldl on {}
   let o := (o.setBool `pp.fieldNotation.generalized false).setBool `pp.unicode.fun false
   (o.set `pp.maxSteps (1000000 : Nat)).set `format.width (110 : Nat)
 
@@ -316,34 +474,103 @@ private def statementText (type : Expr) : MetaM String :=
     let lines ← xs.mapM fun x => return s!"\n    ({← ppExpr x} : {← ppExpr (← inferType x)})"
     return s!"{String.join lines.toList} :\n  {indent (toString (← ppExpr result))}"
 
+/-- What `e` is printed as, after its notes are taken. -/
+private def readable (name : String) (e : Expr) : StateT (Array String) MetaM Expr := do
+  let e := written (← getEnv) e
+  let ((), notes) ← (instanceNotes e).run #[]
+  for note in notes do
+    let note := s!"in {name}: {note}"
+    modify fun all => if all.contains note then all else all.push note
+  return withLevels (← getEnv) e
+
+/-- Whether a definition of this type decides a proposition. -/
+private def decides (type : Expr) : MetaM Bool :=
+  forallTelescopeReducing type fun _ result => return result.isAppOf ``Decidable
+
+/-- The printing environment with the project's ways to decide a proposition, which printed text does not name. Whichever
+one is found, it decides the same proposition. -/
+private def readingEnvironment (closure : List Name) : MetaM Environment := withoutModifyingEnv do
+  for n in closure do
+    if let some (.defnInfo d) := (← getEnv).find? n then
+      if ← decides d.type then addInstance n .global 1000
+  getEnv
+
+/-- What goes wrong when Lean reads `text`, the printed form of `e`, again. Printing can lose what a term says in more
+ways than can be listed, and this finds the ones a reader would be misled by: the text then stands for another term. -/
+private def misreading? (reader : Environment) (text : String) (e : Expr) : MetaM (Option String) := do
+  let unread := some "in a form that Lean cannot read"
+  -- A proof prints as `⋯`. Which one it is does not matter, so any is taken.
+  let text := text.replace "⋯" "_"
+  let .ok stx := Parser.runParserCategory reader `term text | return unread
+  let read : MetaM (Option String) := do
+    let made ← Elab.Term.TermElabM.run' (ctx := { errToSorry := false }) do
+      let made ← Elab.Term.elabTerm stx none
+      Elab.Term.synthesizeSyntheticMVarsNoPostponing
+      instantiateMVars made
+    -- What Lean could not work out is not in the text either.
+    let isShown ← (← getMVars made).allM fun m => do isProof (.mvar m)
+    if !isShown || made.hasSorry || (← Core.getMessageLog).hasErrors then return unread
+    let isSame ← withNewMCtxDepth (allowLevelAssignments := true) <| withTransparency .all <| isDefEq made e
+    return if isSame then none else some "in a form that Lean does not read as the same"
+  withoutModifyingState <| withEnv reader do
+    Core.resetMessageLog
+    withTheReader Core.Context ({ · with fileMap := text.toFileMap, maxHeartbeats := 200000 * 1000 }) <| withCurrHeartbeats <|
+      tryCatchRuntimeEx read fun _ => return unread
+
+/-- Notes when the text `print` makes of the variables and the rest of `e`, a type or a function, does not read as `e`. -/
+private def checkReading (sources : Sources) (what : String) (e : Expr) (print : MetaM String) : StateT (Array String) MetaM Unit := do
+  if let some problem ← misreading? sources.reader (← print) e then modify (·.push s!"{what} is printed {problem}")
+
+private def readType (sources : Sources) (what : String) (type : Expr) : StateT (Array String) MetaM Unit :=
+  checkReading sources what type <| forallTelescope type fun xs result => withNames xs do
+    let bound ← binders xs
+    return s!"{if xs.isEmpty then "" else s!"∀{bound}, "}{← ppExpr result}"
+
 private def printItem (sources : Sources) (item : Item) : StateT (Array String) MetaM String := do
   let n := item.name
-  let name := toString (← ppExpr (mkConst n ((← getConstInfo n).levelParams.map .param)))
-  match ← getConstInfo n with
+  let info ← getConstInfo n
+  let name := toString (← ppExpr (withLevels (← getEnv) (mkConst n (info.levelParams.map .param))))
+  let type ← readable name info.type
+  readType sources s!"the type of {name}" type
+  match info with
   | .inductInfo i =>
-    let ctors ← i.ctors.mapM fun c => do
-      let info ← getConstInfoCtor c
-      forallTelescope info.type fun xs _ => do
-        let fields := xs.extract i.numParams xs.size
-        if isStructure (← getEnv) n then
-          return String.join (← fields.mapM fun x => return s!"\n  {← ppExpr x} : {← ppExpr (← inferType x)}").toList
-        return s!"\n  | {c.componentsRev.head!}{← binders fields}"
-    let keyword := if isStructure (← getEnv) n then "structure" else "inductive"
-    return s!"{keyword} {name}{← signature i.type fun _ _ => pure ""} where{String.join ctors}"
+    let ctorTypes ← i.ctors.mapM fun c => do readable name (← getConstInfoCtor c).type
+    for (c, type) in i.ctors.zip ctorTypes do
+      readType sources (if isStructure (← getEnv) n then s!"a field of {name}" else s!"the case {c.componentsRev.head!} of {name}") type
+      if c.getPrefix != n then modify (·.push s!"the case {c} is not named after its type {name}")
+    let isRecord := isStructure (← getEnv) n
+    let body (xs : Array Expr) : MetaM String := do
+      -- The parameters are the header's own, as a constructor may name them differently.
+      let ctors ← (i.ctors.zip ctorTypes).mapM fun (c, type) => do
+        let params := xs.extract 0 i.numParams
+        forallTelescope (← instantiateForall type params) fun fields result => withNames (params ++ fields) do
+          if isRecord then
+            return String.join (← fields.mapM fun x => return s!"\n  {← ppExpr x} : {← ppExpr (← inferType x)}").toList
+          let made := s!"\n  | {c.componentsRev.head!}{← binders fields}"
+          -- Which members of a family it proves is only in its result.
+          if i.numIndices == 0 then return made else return s!"{made} : {← ppExpr result}"
+      return s!" where{String.join ctors}"
+    let text ← signature type fun xs _ => body xs
+    -- What was read again has the constructor's own names for the parameters, so the names here can clash where those do not.
+    if text.contains '✝' then
+      modify (·.push s!"{name} has a value marked ✝, which is not the one of that name beside it")
+    return s!"{if isRecord then "structure" else "inductive"} {name}{text}"
   | .defnInfo d =>
     if item.kind == "generated" then
-      return s!"def {name}{← signature d.type fun _ _ => pure ""}"
+      return s!"def {name}{← signature type fun _ _ => pure ""}"
     let body? ← sourceBody sources n d
     let recursive := (sources.body n).isSome
     if recursive && body?.isNone then
       modify (·.push s!"{name} is recursive and is shown in compiled form")
-    let body := body?.getD (written (← getEnv) d.value)
-    let ((), notes) ← (instanceNotes body).run #[]
-    modify (· ++ notes.map fun note => s!"in {name}: {note}")
-    return s!"def {name}{← signature d.type fun xs _ => return s!" :=\n  {indent (toString (← ppExpr (body.beta xs)))}"}"
-  | info =>
+    let body ← readable name (body?.getD d.value)
+    -- What decides a proposition is right whatever it does: its type says which proposition.
+    unless ← decides d.type do checkReading sources name body <| forallTelescope type fun xs result => withNames xs do
+      let bound ← binders xs
+      return s!"{if xs.isEmpty then "" else s!"fun{bound} => "}(({← ppExpr (body.beta xs)}) : {← ppExpr result})"
+    return s!"def {name}{← signature type fun xs _ => return s!" :=\n  {indent (toString (← ppExpr (body.beta xs)))}"}"
+  | _ =>
     modify (·.push s!"{name} has no definition to read: it is an {item.kind}")
-    return s!"{item.kind} {name}{← signature info.type fun _ _ => pure ""}"
+    return s!"{item.kind} {name}{← signature type fun _ _ => pure ""}"
 
 /-- The namespaces to leave off names. Lean still writes a name in full where the short one is ambiguous. -/
 private def openNamespaces (items : Array Item) (thm : Name) : List OpenDecl :=
@@ -359,14 +586,24 @@ structure Printer where
 
 def printProperty (p : Printer) (d : Description) (thm : Name) (label : String) : IO (String × Array String) := do
   let body (n : Name) := match p.env.find? (n ++ `_unsafe_rec) with
-    | some (.defnInfo d) => some d.value
+    | some (.defnInfo d) => some (plain d.value)
     | _ => none
-  let sources : Sources := { body, listed := .ofList (d.items.toList.map (·.name)) }
   let act : MetaM (String × Array String) := do
     let types := (StatementCheck.projectClosure p.replayer p.env [thm]).constants.keys
     let projections := types.flatMap fun n => (fieldNames p.env n).map (n ++ ·)
     let constants := (StatementCheck.projectClosure p.replayer p.env (thm :: projections)).constants
     let closure := constants.keys
+    for i in d.items do
+      if i.name.components.contains (.mkSimple "_@") then
+        let shown := (privateToUserName i.name).eraseMacroScopes
+        throwError "the name {shown} was made by a macro, and another definition can print as the same name: write the definition without the macro"
+    -- Both would print as the same name, and Lean cannot hold two private constants that differ in their module alone.
+    let mut named : NameSet := {}
+    for n in closure do
+      let shown := privateToUserName n
+      if named.contains shown then
+        throwError "two definitions are called {shown}: rename one, so that a reader can tell them apart"
+      named := named.insert shown
     discard <| (closure.forM (addConstant constants)).run {}
     closure.forM registerFields
     let mut notes := #[]
@@ -375,11 +612,14 @@ def printProperty (p : Printer) (d : Description) (thm : Name) (label : String) 
         if s.startsWith "match_" && (s.drop 6).all Char.isDigit then
           unless ← registerMatcher n do notes := notes.push s!"{n} does not behave as an ordinary match"
     let known ← getEnv
+    let sources : Sources := { body, listed := .ofList (d.items.toList.map (·.name)), reader := ← readingEnvironment closure }
     let listed := d.items.filter fun i => !known.isProjectionFn i.name && !isCasesOnRecursor known i.name
     let (texts, itemNotes) ← (listed.mapM fun i => return (i.kind, ← printItem sources i)).run #[]
-    let type := written known (← getConstInfo thm).type
-    let ((), statementNotes) ← (instanceNotes type).run #[]
-    notes := notes ++ itemNotes ++ statementNotes.map fun note => s!"in {label}: {note}"
+    let (type, statementNotes) ← StateT.run (s := #[]) do
+      let type ← readable label (← getConstInfo thm).type
+      readType sources label type
+      return type
+    notes := notes ++ itemNotes ++ statementNotes
     let section_ (title : String) (keep : String → Bool) :=
       let kept := texts.filterMap fun (k, t) => if keep k then some t else none
       if kept.isEmpty then [] else [s!"{title}\n\n{"\n\n".intercalate kept.toList}"]

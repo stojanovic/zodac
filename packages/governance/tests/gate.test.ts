@@ -88,25 +88,33 @@ test('a property nobody signed was never approved', () => {
   expect(result.problems).toEqual([])
 })
 
+const merged = { registry: registry([a, b], [both]), hasSigners: true }
+const UNMERGED = 'the approval it is compared with is not merged yet, so this change could have altered what is listed here'
+
 test.each([
   ['the statement', { statement: 'x' }, 'the statement changed'],
   ['a helper or type of the statement', { helper: 'x' }, 'Wallet.helper, which the statement uses, changed'],
   ['a function the assumptions rely on', { assumed: 'x' }, 'Wallet.spend, which its assumptions rely on, changed'],
 ])('a change to %s is named', (_, change, reason) => {
-  expect(reasonsOf(judge(registry([a], [both]), { checked: [theorem(A, change)] }), A)).toEqual([reason])
+  const moved = [theorem(A, change)]
+  expect(reasonsOf(judge(registry([a, b], [both]), { checked: moved, base: merged }), A)).toEqual([reason])
+  expect(reasonsOf(judge(registry([a, b], [both]), { checked: moved }), A)).toEqual([reason, UNMERGED])
 })
 
 test('a changed sentence, assumption or process is named', () => {
   for (const change of [{ sentence: 'Other.' }, { assumptions: [] }, { process: 'before-process' as const }]) {
-    expect(reasonsOf(judge(registry([{ ...a, ...change }], [both])), A)).toEqual(['the sentence, the assumptions or the process changed'])
+    expect(reasonsOf(judge(registry([{ ...a, ...change }], [both]), { base: merged }), A)).toEqual(['the sentence, the assumptions or the process changed'])
   }
 })
 
 test('frozen hashes only choose the words: they neither approve nor block', () => {
   const { frozen: _frozen, ...bare } = a
   expect(judge(registry([bare], [both])).states.get(A)?.state).toBe('approved')
-  expect(reasonsOf(judge(registry([bare], [both]), { checked: [movedA] }), A)).toEqual(['it changed since it was approved'])
+  const bareBase = { registry: registry([bare], [both]), hasSigners: true }
+  expect(reasonsOf(judge(registry([bare], [both]), { checked: [movedA], base: bareBase }), A)).toEqual(['it changed since it was approved'])
   const forged = property('a', movedA)
+  // Hashes of the new statement would hide that it is new.
+  expect(reasonsOf(judge(registry([forged], [both]), { checked: [movedA], base: merged }), A)).toEqual(['the statement changed'])
   expect(judge(registry([forged], [both]), { checked: [movedA] }).states.get(A)?.state).toBe('awaiting')
   expect(judge(registry([forged], [both])).states.get(A)?.state).toBe('approved')
 })
@@ -165,7 +173,7 @@ test('a theorem that is missing from the check, or does not exist, is not approv
 test('the later approval wins', () => {
   const approvals = [both, sign([approveMovedA], { date: '2026-12-23' })]
   expect(judge(registry([a], approvals), { checked: [movedA] }).states.get(A)).toMatchObject({ state: 'approved', date: '2026-12-23' })
-  expect(reasonsOf(judge(registry([{ ...a, frozen: property('a', movedA).frozen! }], approvals)), A)).toEqual(['the statement changed'])
+  expect(reasonsOf(judge(registry([{ ...a, frozen: property('a', movedA).frozen! }], approvals)), A)).toEqual(['the statement changed', UNMERGED])
 })
 
 test('of two approvals on one day the later in the list wins', () => {
@@ -213,6 +221,20 @@ test('an approved property leaves the list only with a trusted retirement', () =
   const byAgent = judge(registry([b], [both, sign([retireA], { key: agent.file })]), { base })
   expect(byAgent.problems).toEqual([expect.stringContaining('is not valid'), missing])
   expect(judge(registry([b], [both, sign([retireA]), sign([approveA], { date: '2026-12-23' })]), { base }).problems).toEqual([missing])
+})
+
+test("another file's retirement of a property with the same name does not count, even next to that file's approval", () => {
+  // Both files are in one namespace, so `Golden.Wallet.a` can be listed in either. Only the digest names the file.
+  const elsewhere = { ...a, module: 'Golden.Wallet.Other', freeze: sha256('other'), assumes: sha256('other') }
+  const approved = sign([`approve ${A} ${propertyDigest(elsewhere)}`])
+  const retired = sign([`retire ${A} ${propertyDigest(elsewhere)}`])
+  const base = { registry: registry([a, b], [both]), hasSigners: true }
+  for (const pasted of [[retired], [approved, retired]]) {
+    expect(judge(registry([b], [both, ...pasted]), { base }).problems).toEqual([`${A} was approved and is no longer listed: retire it with a signed approval`])
+    expect(droppedModuleProblems({ module, registry: registry([], [both, ...pasted]), base, signersFile })).toContain(
+      `${module} is no longer configured, but ${A} was not retired`,
+    )
+  }
 })
 
 test('a property that was never approved may leave the list', () => {

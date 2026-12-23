@@ -12,11 +12,6 @@ namespace StatementCheck
 
 def approvedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 
-/-- The axioms of `thm` outside the allowlist. In an environment loaded without extensions this walks every proof; one
-loaded with them answers from a table that a module's own code can overwrite. -/
-def unapprovedAxioms [Monad m] [MonadEnv m] (thm : Name) : m (List Name) :=
-  return (← collectAxioms thm).toList.filter (!approvedAxioms.contains ·)
-
 /-- The toolchain modules the replay starts from. Everything they do not load is replayed, so a proof
 that needs a toolchain module `Lean` does not import is rejected (never passed). Importing `Std` too
 would avoid that, but doubles the memory each check takes. -/
@@ -47,6 +42,23 @@ def Replayer.fromToolchain (r : Replayer) (env : Environment) (n : Name) : Bool 
   match env.getModuleIdxFor? n with
   | some idx => r.modules.contains env.header.moduleNames[idx.toNat]! && (r.base.find? n).isSome
   | none => false
+
+/-- The axioms of `thm` outside the allowlist, found by walking every proof: Lean's own table of them can be overwritten
+by a module's code. A toolchain constant is read from the toolchain alone. On import, a module's theorem takes the place
+of an axiom with its name and type, and `env` would then hold `sorryAx` as a theorem. -/
+partial def Replayer.unapprovedAxioms (r : Replayer) (env : Environment) (thm : Name) : List Name := Id.run do
+  let mut seen : NameHashSet := {}
+  let mut todo := [thm]
+  let mut found := []
+  while !todo.isEmpty do
+    let n := todo.head!
+    todo := todo.tail!
+    if seen.contains n then continue
+    seen := seen.insert n
+    let some ci := if r.fromToolchain env n then r.base.find? n else env.find? n | continue
+    if ci matches .axiomInfo _ && !approvedAxioms.contains n then found := n :: found
+    todo := ci.getUsedConstantsAsSet.toList ++ todo
+  return found.reverse
 
 /-- What theorems rest on outside the toolchain. `closed` is false when a constant is named that their environment does
 not have. -/
