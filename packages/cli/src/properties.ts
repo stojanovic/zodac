@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, relative } from 'node:path'
 import {
+  type ApprovalState,
   approvalStates,
   type Base,
   type CheckedProperties,
@@ -66,14 +67,26 @@ export async function propertyGate(config: Config, input: GateInput): Promise<Ga
       problems,
     })
   }
+  const states = [...judged.values()].flatMap((file) => [...file.approvals.values()])
   return {
-    approvals: { ...base.report, problems: await droppedProblems(config, base) },
+    approvals: { ...base.report, notes: [...base.report.notes, ...upgradeNotes(states, found?.lean)], problems: await droppedProblems(config, base) },
     judged,
     checked,
     lean: found?.lean,
     judge,
     before: (module) => base.stateOf(module).registry,
   }
+}
+
+/** An approval covers Lean's own definitions by name only, so an upgrade that changes one leaves the approval standing. */
+function upgradeNotes(states: readonly ApprovalState[], lean: string | undefined): readonly string[] {
+  const versions = states.flatMap((s) => (s.state === 'approved' && s.lean !== lean ? [s.lean] : []))
+  if (lean === undefined) return []
+  return [...new Set(versions)].map((version) => {
+    const count = versions.filter((v) => v === version).length
+    const approved = count === 1 ? '1 property was approved' : `${count} properties were approved`
+    return `${approved} under Lean ${version}, and this is Lean ${lean}: read in Lean's release notes whether a built-in definition the statements use changed`
+  })
 }
 
 type BaseFacts = {

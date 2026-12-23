@@ -76,7 +76,7 @@ const reasonsOf = (result: ReturnType<typeof approvalStates>, name: string) => {
 
 test('properties signed together are approved, with the signer, the key, the date and the process', () => {
   const { states, problems } = judge(registry([a, b], [both]))
-  const approved = { state: 'approved', signer: 'owner', fingerprint: expect.stringMatching(/^SHA256:/), date: '2026-12-22', process: 'full' }
+  const approved = { state: 'approved', signer: 'owner', fingerprint: expect.stringMatching(/^SHA256:/), date: '2026-12-22', lean: '4.36.0', process: 'full' }
   expect(Object.fromEntries(states)).toEqual({ [A]: approved, [B]: approved })
   expect(problems).toEqual([])
 })
@@ -121,6 +121,37 @@ test('an approval that does not verify is a problem even when a valid one approv
   const result = judge(registry([a, b], [both, { ...both, date: '2026-12-23' }]))
   expect(result.states.get(A)?.state).toBe('approved')
   expect(result.problems).toEqual([expect.stringContaining('the signature does not match this approval')])
+})
+
+test('a key that has ended cannot add an approval with an earlier date, and those the base has still count', () => {
+  const ended = newKey('ended')
+  const list = join(dir, 'approvers-with-ended')
+  writeFileSync(list, `ended namespaces="property-approval",valid-before="20261202" ${ended.public}\n`)
+  const old = sign([approveA], { date: '2026-12-01', key: ended.file })
+  const newer = sign([approveB], { date: '2026-12-01', key: ended.file })
+  const judgeWith = (approvals: readonly Approval[], base: readonly Approval[]) =>
+    approvalStates({ registry: registry([a, b], approvals), checked, base: { registry: registry([a, b], base), hasSigners: true }, signersFile: list })
+
+  const kept = judgeWith([old], [old])
+  expect(kept.states.get(A)?.state).toBe('approved')
+  expect(kept.problems).toEqual([])
+
+  const added = judgeWith([old, newer], [old])
+  const reason = 'the approval is new and its key is not trusted today'
+  expect(added.states.get(A)?.state).toBe('approved')
+  expect(reasonsOf(added, B)).toEqual([reason])
+  expect(added.problems).toEqual([`the approval of 2026-12-01 for ${B} is not valid: ${reason}`])
+})
+
+test('a key that has ended cannot retire a property with an earlier date', () => {
+  const ended = newKey('ended-retire')
+  const list = join(dir, 'approvers-with-ended-retire')
+  writeFileSync(list, `ended namespaces="property-approval",valid-before="20261202" ${ended.public}\n`)
+  const old = sign([approveA], { date: '2026-12-01', key: ended.file })
+  const retired = sign([retireA], { date: '2026-12-01', key: ended.file })
+  const base = { registry: registry([a], [old]), hasSigners: true }
+  const drop = (approvals: readonly Approval[]) => droppedModuleProblems({ module, registry: registry([], approvals), base, signersFile: list })
+  expect(drop([old, retired])).toContain(`${module} is no longer configured, but ${A} was not retired`)
 })
 
 test('a theorem that is missing from the check, or does not exist, is not approved', () => {

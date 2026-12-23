@@ -201,7 +201,13 @@ test('proven and approved properties pass, and only a counterexample on the curr
   const project = copy()
   await saveFailure(project, 'an older source')
   const { report, get } = verifyJson(project, 0)
-  const by = { status: 'approved', signer: 'owner', fingerprint: expect.stringMatching(/^SHA256:/) as string, date: '2026-12-22' }
+  const by = {
+    status: 'approved',
+    signer: 'owner',
+    fingerprint: expect.stringMatching(/^SHA256:/) as string,
+    date: '2026-12-22',
+    lean: expect.any(String) as string,
+  }
   expect(get('spend_positive')).toEqual({
     name: 'Fix.spend_positive',
     sentence: 'spend_positive holds.',
@@ -315,6 +321,15 @@ test('an approver list the base lacks is used and noted, and with none anywhere 
   expect(waiting('doubled_even')).toBe('approved')
   expect(report.approvals).toMatchObject({ base: firstCommit, commit: firstCommit, approverList: 'working-tree', problems: [] })
   expect(report.approvals?.notes).toContain('the approver list is not on main yet')
+  expect(report.approvals?.notes.join('\n')).not.toContain('approved under Lean')
+
+  const resign = (r: Registry) => ({ ...r, approvals: r.approvals.map((approval) => signApproval({ ...approval, lean: '4.0.0' }, owner.file)) })
+  for (const module of Object.keys(LISTED)) project.editRegistry(module, resign)
+  const upgraded = verifyJson(project, 0, '--base', firstCommit)
+  expect(upgraded.waiting('doubled_even')).toBe('approved')
+  expect(upgraded.report.approvals?.notes).toContainEqual(
+    expect.stringMatching(/^7 properties were approved under Lean 4\.0\.0, and this is Lean 4\.[1-9][0-9]*\.\d+: /),
+  )
 
   rmSync(project.path('approvers'))
   for (const module of Object.keys(LISTED)) project.editRegistry(module, (r) => ({ ...r, approvals: [] }))
@@ -370,7 +385,7 @@ const facts: PropertyFacts = {
 }
 
 test('a property fails unless its proof is accepted and it is approved', () => {
-  const approved = { state: 'approved', signer: 'o', fingerprint: 'f', date: '2026-12-22', process: 'full' } as const
+  const approved = { state: 'approved', signer: 'o', fingerprint: 'f', date: '2026-12-22', lean: '4.36.0', process: 'full' } as const
   const judge = (proofs: [string, string[]][], approvals: [string, typeof approved][]) => {
     const judged = { proofs: new Map(proofs), approvals: new Map(approvals), helpers: [], problems: [] }
     return propertyFileReport(facts, { file: 'f', saved: undefined, tool: 't', judged }).properties[0]!

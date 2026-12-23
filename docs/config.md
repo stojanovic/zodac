@@ -157,7 +157,7 @@ Each entry of a property file's `properties` keeps three facts apart, `tested`, 
 
 - **`tested`** is the result `zodac test --config` saved: `passed`, `failed` with the `counterexample`, or `not-tested` with the `reason`, each with `cases` (the inputs tried), `met` (those that met the assumptions) and the `seed`. `unreached` of a passed test lists the parts of the statement no input reached. It is `not-run` without a saved result for this property, and `stale` when the property file, its `inputs` file, a project file either imports, a module it covers, the build files of the Lean project or zodac changed after the run.
 - **`proof`** is `proven`, or `unproven` with the `reasons`.
-- **`approval`** is `approved` with the `signer`, the `fingerprint` of the key, the `date` and the `process` (`full` or `before-process`), or `awaiting` with the `reasons`.
+- **`approval`** is `approved` with the `signer`, the `fingerprint` of the key, the `date`, the `lean` version it was approved under and the `process` (`full` or `before-process`), or `awaiting` with the `reasons`.
 - **`status`** is `proven` when the proof is accepted, else `tested` when the current source passed its test, else `stated`.
 
 A failed test on the current source makes `verify` exit 1. A stale or missing test result does not change its exit code, and neither does any mutation result.

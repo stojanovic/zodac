@@ -68,8 +68,11 @@ Of the approvals signed by a trusted key, the last one that names the property m
 | `<name>, which its assumptions rely on, changed` | An assumption reaches this function, helper or type. |
 | `the sentence, the assumptions or the process changed` | The registry entry was edited. |
 | `the approval is by a key that is not trusted` | The approver list does not have the key, or not on that date. |
+| `the approval is new and its key is not trusted today` | The key has ended, or its first day has not come. The base does not have this approval yet, so sign it again with a current key. |
 | `it was retired` | A later approval retired it, and it is still listed. |
 | `there is no approver list` | Neither the base nor the working tree has one. |
+
+**After a Lean upgrade** the approvals still count. An approval covers your definitions by content and Lean's own by name, so the report notes how many properties were approved under another version. Read in Lean's release notes whether a built-in definition the statements use changed, and sign those properties again if one did.
 
 The next step is `zodac property approve <Full.Name> --config <path> --key <file>`, run by a person who has read the statement.
 
@@ -121,13 +124,14 @@ ana@example.com namespaces="property-approval" ssh-ed25519 AAAAC3Nz...
 
 `namespaces` keeps the key from counting for anything else signed with it. While there is no list, `zodac property approve --key ~/.ssh/property-approval` prints this line for your key and stops. Add it and merge it to the protected branch: once the branch has a list, a change to it counts only after it is merged.
 
-To end a key's use, add `valid-before="YYYYMMDD"` to its line instead of deleting it. Its earlier approvals then stay valid.
+To end a key's use, add `valid-before="YYYYMMDD"` to its line instead of deleting it. The approvals the protected branch has by then stay valid. One that is not merged yet has to be signed again with a current key: the signer writes the date, so an earlier date proves nothing.
 
 ## The base
 
 A change must not be able to approve itself, so the approver list, the `approvals` key and the earlier registries are read from the **base**: the commit given with `--base`, or `origin/<branch>`, or `<branch>` when there is no such remote branch. Compared with it:
 
 - The approvals of the base are still there, unchanged and in the same order.
+- An approval the base does not have is by a key that is trusted today, as well as on the approval's date.
 - A property approved at the base is still listed, or a signed approval retires it.
 - A property file the base's config lists is still configured, or all its properties are retired.
 - Only the base's approver list counts once it has one. Until then the working tree's is used, and the report says `the approver list is not on <branch> yet`.

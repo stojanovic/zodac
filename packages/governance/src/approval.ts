@@ -87,12 +87,12 @@ function signedText(approval: Approval): { readonly text: string } | { readonly 
   }
 }
 
-/** Who signed the approval, by the allowed-signers file as it applied on the approval's date, or why nobody trusted did. */
-export function verifyApproval(approval: Approval, signersFile: string): Verdict {
+/** Who signed the approval, by the allowed-signers file as it applied on `day` (YYYY-MM-DD), or why nobody trusted did. */
+export function verifyApproval(approval: Approval, signersFile: string, day = approval.date): Verdict {
   const signed = signedText(approval)
   if ('reason' in signed) return signed
   return withFile(approval.signature, (file) => {
-    const at = `verify-time=${approval.date.replaceAll('-', '')}`
+    const at = `verify-time=${day.replaceAll('-', '')}`
     const found = sshKeygen(['-Y', 'find-principals', '-s', file, '-f', signersFile, '-O', at])
     const signer = found.stdout.split('\n')[0]?.trim() ?? ''
     if (found.status !== 0 || signer === '') return { reason: NOT_TRUSTED }

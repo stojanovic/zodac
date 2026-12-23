@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { approvalText, propertyDigest, verifyApproval } from './approval.ts'
+import { approvalText, propertyDigest, type Verdict, verifyApproval } from './approval.ts'
 import type { CheckedTheorem } from './freeze.ts'
 import { type Approval, type Entry, type Frozen, fullName, parseEntry, type Process, type Property, type Registry } from './registry.ts'
 
@@ -7,7 +7,15 @@ export const NO_LIST = 'there is no approver list'
 const NEVER = 'never approved'
 
 export type ApprovalState =
-  | { readonly state: 'approved'; readonly signer: string; readonly fingerprint: string; readonly date: string; readonly process: Process }
+  | {
+      readonly state: 'approved'
+      readonly signer: string
+      readonly fingerprint: string
+      readonly date: string
+      /** The Lean version it was approved under. */
+      readonly lean: string
+      readonly process: Process
+    }
   | { readonly state: 'awaiting'; readonly reasons: readonly string[] }
 
 /** What the protected branch says. `registry` is absent when the base has no file for the module. */
@@ -44,7 +52,16 @@ function approverList({ base, signersFile }: Trust): string | undefined {
   return file
 }
 
-function readHistory(approvals: readonly Approval[], list: string | undefined): History {
+/** The signer writes the date, so a key that has ended could sign with an earlier one: a new approval also needs its key trusted today. */
+function verdictOf(approval: Approval, list: string, settled: readonly Approval[]): Verdict {
+  const verdict = verifyApproval(approval, list)
+  if ('reason' in verdict || settled.some((earlier) => same(approval, earlier))) return verdict
+  const now = verifyApproval(approval, list, new Date().toISOString().slice(0, 10))
+  return 'reason' in now ? { reason: 'the approval is new and its key is not trusted today' } : verdict
+}
+
+/** `settled` are the base's approvals. */
+function readHistory(approvals: readonly Approval[], list: string | undefined, settled: readonly Approval[]): History {
   if (list === undefined) {
     const problems = approvals.length === 0 ? [] : [`the approvals cannot be verified: ${NO_LIST}`]
     return { hasList: false, trusted: [], rejected: [], problems }
@@ -54,7 +71,7 @@ function readHistory(approvals: readonly Approval[], list: string | undefined): 
   const problems: string[] = []
   const seen = new Set<string>()
   for (const approval of approvals) {
-    const verdict = verifyApproval(approval, list)
+    const verdict = verdictOf(approval, list, settled)
     if ('reason' in verdict) {
       rejected.push({ approval, reason: verdict.reason })
       problems.push(`${label(approval)} is not valid: ${verdict.reason}`)
@@ -119,7 +136,8 @@ function stateOf({ module, property, checked, history }: Judged): ApprovalState 
   const digest = propertyDigest({ module, theorem, sentence, assumptions, process, freeze, assumes })
   const mention = decidingMention(history, checked.name)
   if (typeof mention !== 'string' && mention.action === 'approve' && mention.digest === digest) {
-    return { state: 'approved', signer: mention.signer, fingerprint: mention.fingerprint, date: mention.approval.date, process }
+    const { signer, fingerprint, approval } = mention
+    return { state: 'approved', signer, fingerprint, date: approval.date, lean: approval.lean, process }
   }
   const untrusted = history.rejected.findLast(({ approval }) => mentionIn(approval, checked.name) !== undefined)?.reason
   const why = typeof mention === 'string' ? [mention] : mention.action === 'retire' ? ['it was retired'] : whatMoved(property.frozen, frozen)
@@ -147,7 +165,7 @@ export function approvalStates(input: Trust & { readonly registry: Registry; rea
 } {
   const { registry, base } = input
   const { module } = registry
-  const history = readHistory(registry.approvals, approverList(input))
+  const history = readHistory(registry.approvals, approverList(input), base.registry?.approvals ?? [])
   const states = new Map(
     registry.properties.map((property) => {
       const name = fullName(module, property.theorem)
@@ -172,7 +190,7 @@ export function approvalStates(input: Trust & { readonly registry: Registry; rea
 export function droppedModuleProblems(input: Trust & { readonly module: string; readonly registry: Registry | undefined }): readonly string[] {
   const { module, base } = input
   const approvals = input.registry?.approvals ?? []
-  const history = readHistory(approvals, approverList(input))
+  const history = readHistory(approvals, approverList(input), base.registry?.approvals ?? [])
   const left = (base.registry?.properties ?? [])
     .map(({ theorem }) => fullName(module, theorem))
     .filter((name) => !isRetired(history, name))

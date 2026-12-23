@@ -63,6 +63,8 @@ export type PropertyReport = {
         readonly signer: string
         readonly fingerprint: string
         readonly date: string
+        /** The Lean version it was approved under. */
+        readonly lean: string
         readonly process: Process
       }
     | { readonly status: 'awaiting'; readonly reasons: readonly string[] }
