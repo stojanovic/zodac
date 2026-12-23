@@ -11,6 +11,7 @@ RUN apt-get update && apt-get upgrade -y && \
     ripgrep \
     bat \
     zstd \
+    openssh-client \
     ca-certificates tzdata \
   && rm -rf /var/lib/apt/lists/*
 

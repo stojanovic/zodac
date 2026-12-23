@@ -18,7 +18,9 @@ export type Command =
       readonly runs: number
       readonly seed: number | undefined
     }
-  | { readonly command: 'project'; readonly action: 'compile' | 'verify'; readonly config: string }
+  | { readonly command: 'project'; readonly action: 'compile'; readonly config: string; readonly check: boolean }
+  | { readonly command: 'project'; readonly action: 'verify'; readonly config: string; readonly base: string | undefined; readonly json: boolean }
+  | { readonly command: 'project'; readonly action: 'watch'; readonly config: string }
   | {
       readonly command: 'project'
       readonly action: 'drt'
@@ -26,7 +28,26 @@ export type Command =
       readonly runs: number
       readonly seed: number | undefined
     }
+  | { readonly command: 'project'; readonly action: 'test'; readonly config: string; readonly runs: number; readonly seed: number }
+  | {
+      readonly command: 'project'
+      readonly action: 'mutate'
+      readonly config: string
+      readonly base: string | undefined
+      readonly module: string | undefined
+      readonly runs: number
+      readonly seed: number
+    }
+  | { readonly command: 'project'; readonly action: 'property'; readonly config: string; readonly request: PropertyRequest }
   | { readonly command: 'help' }
+
+export type PropertyRequest =
+  | { readonly run: 'list' }
+  | { readonly run: 'show'; readonly name: string }
+  | { readonly run: 'examples'; readonly name: string; readonly answers: string | undefined; readonly seed: number }
+  /** Without names, every property that awaits approval. */
+  | { readonly run: 'approve'; readonly names: readonly string[]; readonly key: string }
+  | { readonly run: 'retire'; readonly name: string; readonly key: string }
 
 export class UsageError extends Error {}
 
@@ -40,12 +61,16 @@ function parseOptions(argv: readonly string[]) {
       options: {
         config: { type: 'string' },
         module: { type: 'string' },
+        base: { type: 'string' },
         'lean-project': { type: 'string' },
         out: { type: 'string' },
         json: { type: 'boolean', default: false },
+        check: { type: 'boolean', default: false },
         runs: { type: 'string' },
         programs: { type: 'string' },
         seed: { type: 'string' },
+        key: { type: 'string' },
+        answers: { type: 'string' },
         help: { type: 'boolean', default: false },
       },
     })
@@ -77,17 +102,67 @@ function runsAndSeed(values: Values, defaultRuns: number) {
   return { runs, seed }
 }
 
-function projectCommand(action: 'compile' | 'verify' | 'drt', config: string, { values, rest }: { values: Values; rest: readonly string[] }): Command {
+const PROJECT_ACTIONS = ['compile', 'verify', 'drt', 'test', 'mutate', 'watch'] as const
+
+type ProjectAction = (typeof PROJECT_ACTIONS)[number]
+
+/** Fixed, so a property's saved result can be reproduced without looking its seed up. */
+const PROPERTY_SEED = 20261222
+
+const SAMPLED = { runs: 'drt, test, mutate and semantics', seed: 'drt, test, mutate, property examples and semantics' } as const
+
+function projectCommand(action: ProjectAction, config: string, { values, rest }: { values: Values; rest: readonly string[] }): Command {
   if (rest.length > 0) throw new UsageError(`unexpected argument '${rest[0]}': with --config the config lists the files`)
-  const given = (['module', 'lean-project', 'out'] as const).find((option) => values[option] !== undefined) ?? (values.json ? 'json' : undefined)
+  const given = (['module', 'lean-project', 'out'] as const).find((option) => values[option] !== undefined && !(option === 'module' && action === 'mutate'))
   if (given !== undefined) throw new UsageError(`--${given} does not apply with --config: the config names the modules and the lean project`)
+  if (values.json && action !== 'verify') throw new UsageError('--json applies only to verify')
   if (values.programs !== undefined) throw new UsageError('--programs applies only to semantics')
-  if (action !== 'drt') {
-    const sampling = (['runs', 'seed'] as const).find((option) => values[option] !== undefined)
-    if (sampling !== undefined) throw new UsageError(`--${sampling} applies only to drt and semantics`)
-    return { command: 'project', action, config }
+  if (action === 'drt') return { command: 'project', action, config, ...runsAndSeed(values, 1000) }
+  if (action === 'test') {
+    const { runs, seed = PROPERTY_SEED } = runsAndSeed(values, 1000)
+    return { command: 'project', action, config, runs, seed }
   }
-  return { command: 'project', action, config, ...runsAndSeed(values, 1000) }
+  if (action === 'mutate') {
+    const { runs, seed = PROPERTY_SEED } = runsAndSeed(values, 300)
+    const module = values.module === undefined ? undefined : moduleName(values.module)
+    return { command: 'project', action, config, base: values.base, module, runs, seed }
+  }
+  const sampling = (['runs', 'seed'] as const).find((option) => values[option] !== undefined)
+  if (sampling !== undefined) throw new UsageError(`--${sampling} applies only to ${SAMPLED[sampling]}`)
+  if (action === 'compile') return { command: 'project', action, config, check: values.check }
+  if (action === 'watch') return { command: 'project', action, config }
+  return { command: 'project', action, config, base: values.base, json: values.json }
+}
+
+const PROPERTY_COMMANDS = ['list', 'show', 'examples', 'approve', 'retire'] as const
+
+function propertyCommand(config: string, { values, rest }: { values: Values; rest: readonly string[] }): Command {
+  const [given, ...names] = rest
+  const use = 'use list, show, examples, approve or retire'
+  if (given === undefined) throw new UsageError(`missing property command: ${use}`)
+  const run = PROPERTY_COMMANDS.find((c) => c === given)
+  if (run === undefined) throw new UsageError(`unknown property command '${given}': ${use}`)
+  const other = (['module', 'lean-project', 'out', 'runs', 'programs'] as const).find((option) => values[option] !== undefined)
+  if (other !== undefined) throw new UsageError(`--${other} does not apply to property`)
+  if (values.json) throw new UsageError('--json applies only to verify')
+  if (values.answers !== undefined && run !== 'examples') throw new UsageError('--answers applies only to property examples')
+  if (values.seed !== undefined && run !== 'examples') throw new UsageError(`--seed applies only to ${SAMPLED.seed}`)
+  if (values.key !== undefined && run !== 'approve' && run !== 'retire') throw new UsageError('--key applies only to property approve and property retire')
+  const project = { command: 'project', action: 'property', config } as const
+  const key = () => {
+    if (values.key === undefined || values.key === '') throw new UsageError(`missing --key <file> for property ${run}`)
+    return values.key
+  }
+  if (run === 'approve') return { ...project, request: { run, names, key: key() } }
+  const [name, ...extra] = names
+  const unexpected = run === 'list' ? name : extra[0]
+  if (unexpected !== undefined) throw new UsageError(`unexpected argument '${unexpected}'`)
+  if (run === 'list') return { ...project, request: { run } }
+  if (name === undefined) throw new UsageError(`missing <Full.Name> for property ${run}`)
+  if (run === 'show') return { ...project, request: { run, name } }
+  if (run === 'retire') return { ...project, request: { run, name, key: key() } }
+  const seed = values.seed === undefined ? PROPERTY_SEED : integerOption('seed', values.seed, 0)
+  return { ...project, request: { run, name, answers: values.answers, seed } }
 }
 
 export function parseArgs(argv: readonly string[]): Command {
@@ -97,9 +172,22 @@ export function parseArgs(argv: readonly string[]): Command {
     if (rest.length > 0) throw new UsageError(`unexpected argument '${rest[0]}'`)
     return { command: 'help' }
   }
+  if (values.check && (command !== 'compile' || values.config === undefined)) throw new UsageError('--check applies only to compile --config')
+  if (values.base !== undefined && command !== 'mutate' && (command !== 'verify' || values.config === undefined)) {
+    throw new UsageError('--base applies only to verify --config and mutate')
+  }
+  if (command !== 'property') {
+    if (values.key !== undefined) throw new UsageError('--key applies only to property approve and property retire')
+    if (values.answers !== undefined) throw new UsageError('--answers applies only to property examples')
+  }
   if (values.config !== undefined) {
-    if (command === 'compile' || command === 'verify' || command === 'drt') return projectCommand(command, values.config, { values, rest })
-    if (command === 'semantics') throw new UsageError('--config applies only to compile, verify and drt')
+    if (command === 'property') return propertyCommand(values.config, { values, rest })
+    const action = PROJECT_ACTIONS.find((a) => a === command)
+    if (action !== undefined) return projectCommand(action, values.config, { values, rest })
+    if (command === 'semantics') throw new UsageError('--config applies only to compile, verify, drt, test, mutate, property and watch')
+  }
+  if (command === 'watch' || command === 'test' || command === 'mutate' || command === 'property') {
+    throw new UsageError(`missing --config <zodac.config.json> for ${command}`)
   }
   const leanProject = values['lean-project'] ?? 'lean'
   if (command === 'compile') {
@@ -124,7 +212,7 @@ export function parseArgs(argv: readonly string[]): Command {
     return { command, file, module: moduleName(values.module), leanProject, ...runsAndSeed(values, 1000) }
   }
   if (command === 'semantics') {
-    if (values.module !== undefined) throw new UsageError('--module applies only to compile, verify and drt')
+    if (values.module !== undefined) throw new UsageError('--module applies only to compile, verify, drt and mutate')
     if (values.out !== undefined) throw new UsageError('--out applies only to compile')
     if (values.json) throw new UsageError('--json applies only to verify')
     if (rest.length > 0) throw new UsageError(`unexpected argument '${rest[0]}'`)
@@ -133,5 +221,5 @@ export function parseArgs(argv: readonly string[]): Command {
     const seed = values.seed === undefined ? undefined : integerOption('seed', values.seed, 0)
     return { command, leanProject, programs, runs, seed }
   }
-  throw new UsageError(`unknown command '${command}': use compile, verify, drt, semantics or help`)
+  throw new UsageError(`unknown command '${command}': use compile, verify, drt, test, mutate, property, watch, semantics or help`)
 }

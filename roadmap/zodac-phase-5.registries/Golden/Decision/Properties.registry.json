@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "module": "Golden.Decision.Properties",
+  "checks": [],
+  "properties": [
+    {
+      "theorem": "one_decision_one_total",
+      "sentence": "A decision changes only the total it names, by its amount.",
+      "assumptions": [],
+      "process": "before-process"
+    },
+    {
+      "theorem": "validated_amount_positive",
+      "sentence": "A validated request has a positive amount.",
+      "assumptions": [
+        "validated: validation returned the request"
+      ],
+      "process": "before-process",
+      "killsNothing": "The request type only holds positive amounts, so no change to the code can break this."
+    },
+    {
+      "theorem": "budget_used_in_range",
+      "sentence": "With committed spend between zero and the hard limit, budget used is between 0% and 100%.",
+      "assumptions": [
+        "committed: committed spend is between zero and the hard limit"
+      ],
+      "process": "before-process"
+    }
+  ],
+  "acceptedSurvivors": [],
+  "approvals": []
+}

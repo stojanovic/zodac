@@ -1,0 +1,170 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { type AstExpr, type AstModule, compileFile } from '@zodac/frontend'
+import ts from 'typescript'
+import type { ModuleEntry } from './project.ts'
+
+export type Operator = 'comparison' | 'arithmetic' | 'logical' | 'branch' | 'constant' | 'negate' | 'min-max'
+
+/** One change to one source file: `text` replaces the characters from `start` to `end`. */
+export type SourceMutant = {
+  readonly operator: Operator
+  /** Of the changed code: for a dropped condition, the condition and not the chain it was in. */
+  readonly line: number
+  readonly column: number
+  /** The change in words. */
+  readonly label: string
+  readonly to: string
+  readonly start: number
+  readonly end: number
+  /** The function the change is in. */
+  readonly fn: string
+}
+
+const COMPARISONS: Partial<Record<ts.SyntaxKind, readonly string[]>> = {
+  [ts.SyntaxKind.LessThanToken]: ['<=', '>'],
+  [ts.SyntaxKind.LessThanEqualsToken]: ['<', '>='],
+  [ts.SyntaxKind.GreaterThanToken]: ['>=', '<'],
+  [ts.SyntaxKind.GreaterThanEqualsToken]: ['>', '<='],
+}
+const ARITHMETIC: Partial<Record<ts.SyntaxKind, string>> = {
+  [ts.SyntaxKind.PlusToken]: '-',
+  [ts.SyntaxKind.MinusToken]: '+',
+  [ts.SyntaxKind.AsteriskToken]: '+',
+  [ts.SyntaxKind.SlashToken]: '*',
+  [ts.SyntaxKind.PercentToken]: '/',
+}
+
+const isNullCheck = (node: ts.Node): boolean =>
+  ts.isBinaryExpression(node) && (node.left.kind === ts.SyntaxKind.NullKeyword || node.right.kind === ts.SyntaxKind.NullKeyword)
+
+/** Every mutant of one file, each a single edit. Conditions that narrow a type are left alone: TypeScript rejects their mutants. */
+export function sourceMutants(file: string, text: string): readonly SourceMutant[] {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.ESNext, true)
+  const found: SourceMutant[] = []
+  let fn = ''
+  const add = (operator: Operator, node: ts.Node, to: string, dropped?: ts.Node) => {
+    const start = node.getStart(source)
+    const { line, character } = source.getLineAndCharacterOfPosition((dropped ?? node).getStart(source))
+    const shown = (of: string) => of.replaceAll(/\s+/g, ' ')
+    const label = dropped === undefined ? `${shown(node.getText(source))} -> ${shown(to)}` : `drop ${shown(dropped.getText(source))}`
+    found.push({ operator, line: line + 1, column: character + 1, label, to, start, end: node.getEnd(), fn })
+  }
+  const negated = (cond: ts.Expression) => {
+    if (!isNullCheck(cond)) add('negate', cond, `!(${cond.getText(source)})`)
+  }
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node) || ts.isTypeAliasDeclaration(node)) return
+    if (ts.isFunctionDeclaration(node)) fn = node.name?.text ?? ''
+    if (ts.isBinaryExpression(node)) {
+      const { kind } = node.operatorToken
+      for (const to of COMPARISONS[kind] ?? []) add('comparison', node.operatorToken, to)
+      const arithmetic = ARITHMETIC[kind]
+      if (arithmetic !== undefined) add('arithmetic', node.operatorToken, arithmetic)
+      if (kind === ts.SyntaxKind.AmpersandAmpersandToken || kind === ts.SyntaxKind.BarBarToken) {
+        add('logical', node.operatorToken, kind === ts.SyntaxKind.BarBarToken ? '&&' : '||')
+        add('branch', node, node.left.getText(source), node.right)
+        add('branch', node, node.right.getText(source), node.left)
+      }
+    }
+    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) add('arithmetic', node, node.operand.getText(source))
+    if (ts.isIfStatement(node)) {
+      negated(node.expression)
+      if (node.elseStatement === undefined && !isNullCheck(node.expression)) add('branch', node, '', node)
+    }
+    if (ts.isConditionalExpression(node)) {
+      negated(node.condition)
+      add('branch', node, `(${node.whenTrue.getText(source)})`, node.whenFalse)
+      add('branch', node, `(${node.whenFalse.getText(source)})`, node.whenTrue)
+    }
+    if (ts.isBigIntLiteral(node)) {
+      const value = BigInt(node.text.slice(0, -1))
+      add('constant', node, `${value + 1n}n`)
+      if (value > 0n) add('constant', node, `${value - 1n}n`)
+    }
+    if (node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword) {
+      add('constant', node, node.kind === ts.SyntaxKind.TrueKeyword ? 'false' : 'true')
+    }
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      if (node.expression.text === 'min') add('min-max', node.expression, 'max')
+      if (node.expression.text === 'max') add('min-max', node.expression, 'min')
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
+export function applied(text: string, mutant: SourceMutant): string {
+  const changed = text.slice(0, mutant.start) + mutant.to + text.slice(mutant.end)
+  if (mutant.operator !== 'min-max') return changed
+  // On the same line, so every other line keeps its number.
+  return changed.replace(/import \{([^}]*)\} from '@zodac\/stdlib'/, (whole, names: string) =>
+    names.split(',').some((name) => name.trim() === mutant.to) ? whole : `import {${names}, ${mutant.to} } from '@zodac/stdlib'`.replace(' ,', ','),
+  )
+}
+
+export type Compiled = { readonly mutant: SourceMutant; readonly module: string; readonly ast?: AstModule; readonly reason?: string; readonly ms: number }
+
+/** Compiles each mutant of one module with the frontend, in a copy of the sources that is changed in place. */
+export function compileMutants(root: string, entries: readonly ModuleEntry[], entry: ModuleEntry): readonly Compiled[] {
+  const file = path.join(root, entry.file)
+  const original = fs.readFileSync(file, 'utf8')
+  const modules = Object.fromEntries(entries.map((each) => [each.file, each.module]))
+  try {
+    return sourceMutants(file, original).map((mutant) => {
+      fs.writeFileSync(file, applied(original, mutant))
+      const start = performance.now()
+      const result = compileFile(file, { sourceRoot: root, modules })
+      const ms = performance.now() - start
+      const [first] = result.ok ? [] : result.diagnostics
+      return { mutant, module: entry.module, ms, ...(result.ok ? { ast: result.module } : { reason: `${first?.code}: ${first?.reason}` }) }
+    })
+  } finally {
+    fs.writeFileSync(file, original)
+  }
+}
+
+const AST_COMPARISONS: Record<string, readonly string[]> = { lt: ['le', 'gt'], le: ['lt', 'ge'], gt: ['ge', 'lt'], ge: ['gt', 'le'], eq: ['ne'], ne: ['eq'] }
+const AST_ARITHMETIC: Record<string, string> = { add: 'sub', sub: 'add', mul: 'add', div: 'mul', mod: 'div', min: 'max', max: 'min' }
+
+function changesOf(e: AstExpr): readonly AstExpr[] {
+  switch (e.kind) {
+    case 'cmp':
+      return (AST_COMPARISONS[e.op] ?? []).map((op) => ({ ...e, op }) as AstExpr)
+    case 'bin':
+      return [{ ...e, op: AST_ARITHMETIC[e.op] } as AstExpr]
+    case 'and':
+      return [{ ...e, kind: 'or' }, e.left, e.right]
+    case 'or':
+      return [{ ...e, kind: 'and' }, e.left, e.right]
+    case 'if':
+      return [{ ...e, cond: { kind: 'not', operand: e.cond } }, e.then, e.else]
+    case 'int':
+      return [
+        { kind: 'int', value: String(BigInt(e.value) + 1n) },
+        { kind: 'int', value: String(BigInt(e.value) - 1n) },
+      ]
+    case 'bool':
+      return [{ kind: 'bool', value: !e.value }]
+    default:
+      return []
+  }
+}
+
+/** The same operators applied to the AST. It holds no positions, so a mutant names only its function. */
+export function astMutants(module: AstModule): readonly AstModule[] {
+  const found: AstModule[] = []
+  const walk = (value: unknown, rebuild: (next: unknown) => AstModule, inType: boolean): void => {
+    if (typeof value !== 'object' || value === null) return
+    if (!inType && 'kind' in value) for (const next of changesOf(value as AstExpr)) found.push(rebuild(next))
+    for (const [key, child] of Object.entries(value)) {
+      const into = (next: unknown) => rebuild(Array.isArray(value) ? value.with(Number(key), next) : { ...value, [key]: next })
+      walk(child, into, inType || key === 'type')
+    }
+  }
+  module.functions.forEach((fn, k) => {
+    walk(fn.body, (body) => ({ ...module, functions: module.functions.with(k, { ...fn, body: body as AstExpr }) }), false)
+  })
+  return found
+}

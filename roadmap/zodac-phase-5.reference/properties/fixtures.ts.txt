@@ -1,0 +1,12 @@
+import { requestsFor } from './inputs.ts'
+import { describe, run } from './runner.ts'
+
+// Every binder type and every reason a statement cannot be evaluated, from lean/PropertyRun/Fixtures.lean.
+const module = 'PropertyRun.Fixtures'
+const described = describe(module)
+for (const d of described) if (d.spec === undefined) console.log(`${d.theorem}: no inputs: ${d.reason?.replaceAll(/\s+/g, ' ')}`)
+const specs = new Map(described.flatMap((d) => (d.spec === undefined ? [] : [[d.theorem, d.spec] as const])))
+for (const r of run(module, requestsFor(specs, { runs: 1000, seed: 1 }))) {
+  if (r.status !== 'tested') console.log(`${r.theorem}: ${r.status}: ${r.reason?.replaceAll(/\s+/g, ' ')}`)
+  else console.log(`${r.theorem}: met ${r.held + r.failed} of ${r.inputs}, failed ${r.failed}, unread ${r.invalid} ${r.firstInvalid ?? ''}, instances ${r.derivedInstances.join('; ') || 'by search'}`)
+}

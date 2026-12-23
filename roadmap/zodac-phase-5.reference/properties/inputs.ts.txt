@@ -1,0 +1,365 @@
+import type { Value } from '@zodac/codec'
+import type { AstExpr, AstFunction, AstType, AstTypeDecl } from '@zodac/frontend'
+import fc from 'fast-check'
+import { arbitraryFor } from './arbitrary.ts'
+import type { Requests, Spec, Term } from './runner.ts'
+
+/** A Lean function's TypeScript original, called to evaluate a hypothesis, and its AST, read to repair an input. */
+export type Known = { readonly run: (...args: never[]) => Value; readonly ast: AstFunction }
+
+/** Values for a Lean type, by its full name, where fields must agree with each other. */
+export type ModuleInputs = Readonly<Record<string, fc.Arbitrary<Value>>>
+
+export type Options = {
+  /** Draw each binder on its own and never look at the hypotheses. */
+  readonly naive?: boolean
+  readonly functions?: ReadonlyMap<string, Known>
+  /** Repair a hypothesis such as `isValid i` from the called function's AST. */
+  readonly inline?: boolean
+  readonly inputs?: ModuleInputs
+  /** The share of inputs with one int moved after the hypotheses were met. Only these reach a mutant of a validity check. */
+  readonly nearMiss?: number
+  readonly runs: number
+  readonly seed: number
+}
+
+const NATURALS = { min: 0n, max: 8n }
+const ATTEMPTS = 24
+const ROUNDS = 40
+const MAX_DEPTH = 24
+
+const smallInts = (): fc.Arbitrary<bigint> =>
+  fc.oneof(
+    { arbitrary: fc.bigInt({ min: -3n, max: 3n }), weight: 3 },
+    { arbitrary: fc.bigInt({ min: 0n, max: 40n }), weight: 4 },
+    { arbitrary: fc.bigInt({ min: -1000n, max: 1000n }), weight: 3 },
+    { arbitrary: fc.bigInt({ min: -(2n ** 70n), max: 2n ** 70n }), weight: 1 },
+  )
+
+// Mostly 0, so bounds that share a variable are met together, and boundaries are drawn often.
+const slack = (): fc.Arbitrary<bigint> =>
+  fc.oneof({ arbitrary: fc.constant(0n), weight: 3 }, { arbitrary: fc.bigInt({ min: 0n, max: 20n }), weight: 4 }, { arbitrary: fc.bigInt({ min: 0n, max: 1000n }), weight: 2 })
+
+class Unknown extends Error {}
+class Unrepairable extends Error {}
+
+// Where a term's value lives, so a repair can write it back. A computed value has no `set`.
+type Place = { readonly get: () => Value; readonly set?: (value: Value) => void; readonly binder?: boolean }
+type Env = ReadonlyMap<string, Place>
+
+type Draw = {
+  readonly g: <T>(arbitrary: () => fc.Arbitrary<T>) => T
+  readonly options: Options
+  readonly unions: ReadonlyMap<string, string>
+}
+
+const constant = (value: Value): Place => ({ get: () => value })
+
+function fieldOf(value: Value, name: string): Value {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Unknown(`no field ${name}`)
+  return (value as Record<string, Value>)[name] as Value
+}
+
+function int(value: Value): bigint {
+  if (typeof value !== 'bigint') throw new Unknown('not an int')
+  return value
+}
+
+const compare: Record<string, (a: bigint, b: bigint) => boolean> = {
+  lt: (a, b) => a < b,
+  le: (a, b) => a <= b,
+  gt: (a, b) => a > b,
+  ge: (a, b) => a >= b,
+}
+
+const arithmetic: Record<string, (a: bigint, b: bigint) => bigint> = {
+  add: (a, b) => a + b,
+  sub: (a, b) => a - b,
+  mul: (a, b) => a * b,
+  min: (a, b) => (a < b ? a : b),
+  max: (a, b) => (a > b ? a : b),
+}
+
+function same(a: Value, b: Value): boolean {
+  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return a === b
+  const [x, y] = [a as Record<string, Value>, b as Record<string, Value>]
+  const keys = Object.keys(x)
+  return keys.length === Object.keys(y).length && keys.every((key) => key in y && same(x[key] as Value, y[key] as Value))
+}
+
+const text = (value: Value): string => JSON.stringify(value, (_, v: unknown) => (typeof v === 'bigint' ? `${v}n` : v))
+
+/** The value of a term. A term this does not know throws `Unknown`: Lean alone then decides the hypothesis. */
+function evaluate(term: Term, env: Env, draw: Draw): Value {
+  return placeOf(term, env, draw).get()
+}
+
+function truth(term: Term, env: Env, draw: Draw): boolean {
+  return evaluate(term, env, draw) === true
+}
+
+function placeOf(term: Term, env: Env, draw: Draw): Place {
+  const value = (t: Term) => evaluate(t, env, draw)
+  switch (term.kind) {
+    case 'var': {
+      const place = env.get(term.name)
+      if (place === undefined) throw new Unknown(term.name)
+      return place
+    }
+    case 'field': {
+      const record = placeOf(term.record, env, draw)
+      const get = () => fieldOf(record.get(), term.name)
+      const { set } = record
+      return set === undefined ? { get } : { get, set: (next) => set({ ...(record.get() as object), [term.name]: next }) }
+    }
+    case 'int':
+      return constant(BigInt(term.value))
+    case 'bool':
+      return constant(term.value)
+    case 'null':
+      return constant(null)
+    case 'and':
+      return constant(truth(term.left, env, draw) && truth(term.right, env, draw))
+    case 'or':
+      return constant(truth(term.left, env, draw) || truth(term.right, env, draw))
+    case 'not':
+      return constant(!truth(term.operand, env, draw))
+    case 'bin': {
+      const apply = arithmetic[term.op]
+      if (apply === undefined) throw new Unknown(term.op)
+      return constant(apply(int(value(term.left)), int(value(term.right))))
+    }
+    case 'cmp': {
+      const [left, right] = [value(term.left), value(term.right)]
+      if (term.op === 'eq' || term.op === 'ne') return constant(same(left, right) === (term.op === 'eq'))
+      return constant((compare[term.op] as (a: bigint, b: bigint) => boolean)(int(left), int(right)))
+    }
+    case 'length':
+      return constant(BigInt((value(term.array) as readonly Value[]).length))
+    case 'perm': {
+      const sorted = (t: Term) => (value(t) as readonly Value[]).map(text).sort().join()
+      return constant(sorted(term.left) === sorted(term.right))
+    }
+    case 'every':
+      return constant((value(term.array) as readonly Value[]).every((item) => truth(term.body, new Map(env).set(term.item, constant(item)), draw)))
+    case 'ok':
+      return constant({ ok: true, value: value(term.value) })
+    case 'err':
+      return constant({ ok: false, error: value(term.error) })
+    case 'call': {
+      const fn = draw.options.functions?.get(term.fn)
+      if (fn === undefined) throw new Unknown(term.fn)
+      return constant(fn.run(...(term.args.map(value) as never[])))
+    }
+    default:
+      throw new Unknown(term.kind)
+  }
+}
+
+const NEGATED: Record<string, string> = { lt: 'ge', le: 'gt', gt: 'le', ge: 'lt', eq: 'ne', ne: 'eq' }
+
+const pick = <T>(draw: Draw, items: readonly T[]): T => {
+  if (items.length === 0) throw new Unrepairable('nothing to change')
+  return draw.g(() => fc.constantFrom(...items))
+}
+
+function assign(pattern: Term, value: Value, env: Env, draw: Draw): void {
+  if (pattern.kind === 'ok' || pattern.kind === 'err') {
+    const result = value as { ok: boolean; value: Value; error: Value }
+    if (result.ok !== (pattern.kind === 'ok')) throw new Unrepairable('the other result')
+    return pattern.kind === 'ok' ? assign(pattern.value, result.value, env, draw) : assign(pattern.error, result.error, env, draw)
+  }
+  const { set } = placeOf(pattern, env, draw)
+  if (set === undefined) throw new Unrepairable(pattern.kind)
+  set(value)
+}
+
+function settable(term: Term, env: Env, draw: Draw): Place[] {
+  if (term.kind === 'bin' && (term.op === 'add' || term.op === 'sub')) {
+    // `a + b` moves by moving one side; the other stays.
+    const [left, right] = [placeOf(term.left, env, draw), placeOf(term.right, env, draw)]
+    const get = () => evaluate(term, env, draw)
+    const shift = (side: Place, sign: bigint): Place[] => {
+      const { set } = side
+      return set === undefined ? [] : [{ get, set: (next) => set(int(side.get()) + sign * (int(next) - int(get()))) }]
+    }
+    return [...shift(left, 1n), ...shift(right, term.op === 'add' ? 1n : -1n)]
+  }
+  if (term.kind !== 'var' && term.kind !== 'field') return []
+  const place = placeOf(term, env, draw)
+  return place.set === undefined ? [] : [place]
+}
+
+function repairComparison(term: Extract<Term, { kind: 'cmp' }>, op: string, env: Env, draw: Draw): void {
+  const [left, right] = [settable(term.left, env, draw), settable(term.right, env, draw)]
+  if (op === 'eq') {
+    const ways: (() => void)[] = []
+    const into = (to: Term, from: Term) => ways.push(() => assign(to, evaluate(from, env, draw), env, draw))
+    if (left.length > 0 || term.left.kind === 'ok') into(term.left, term.right)
+    if (right.length > 0 || term.right.kind === 'ok' || term.right.kind === 'err') into(term.right, term.left)
+    // A binder takes the other side's value, unless that is null where the binder is an int.
+    const binder = [...(right[0]?.binder ? [ways.at(-1)] : []), ...(left[0]?.binder ? [ways[0]] : [])].filter((way) => way !== undefined)
+    const usable = right[0]?.binder && evaluate(term.left, env, draw) === null ? ways.slice(0, 1) : binder.length > 0 ? binder : ways
+    return pick(draw, usable)()
+  }
+  if (op === 'ne') return pick(draw, [...left, ...right]).set?.(draw.g(smallInts))
+  // Binders first: changing one leaves a record a module generator built as it was.
+  const sides = [...left.map((place) => ({ place, isLeft: true })), ...right.map((place) => ({ place, isLeft: false }))]
+  const binders = sides.filter(({ place }) => place.binder === true)
+  const { place, isLeft } = pick(draw, binders.length > 0 ? binders : sides)
+  const bound = int(evaluate(isLeft ? term.right : term.left, env, draw))
+  const by = draw.g(slack) + (op === 'lt' || op === 'gt' ? 1n : 0n)
+  const isBelow = (op === 'lt' || op === 'le') === isLeft
+  place.set?.(isBelow ? bound - by : bound + by)
+}
+
+/** Changes the input so that `term` is `want`, one unmet part at a time. */
+function repair(term: Term, want: boolean, env: Env, draw: Draw, depth = 0): void {
+  if (truthOrUnknown(term, env, draw) === want) return
+  if (depth > MAX_DEPTH) throw new Unrepairable('too deep')
+  const next = (t: Term, w = want, e = env) => repair(t, w, e, draw, depth + 1)
+  switch (term.kind) {
+    case 'and':
+    case 'or':
+      if ((term.kind === 'and') === want) {
+        next(term.left)
+        next(term.right)
+      } else next(pick(draw, [term.left, term.right]))
+      return
+    case 'not':
+      return next(term.operand, !want)
+    case 'cmp':
+      return repairComparison(term, want ? term.op : (NEGATED[term.op] as string), env, draw)
+    case 'var':
+    case 'field':
+      return placeOf(term, env, draw).set?.(want)
+    case 'perm': {
+      if (!want) throw new Unrepairable('perm')
+      const items = [...(evaluate(term.left, env, draw) as readonly Value[])]
+      return assign(term.right, draw.g(() => fc.shuffledSubarray(items, { minLength: items.length })), env, draw)
+    }
+    case 'every': {
+      if (!want) throw new Unrepairable('every')
+      const array = placeOf(term.array, env, draw)
+      for (let index = 0; index < (array.get() as readonly Value[]).length; index += 1) {
+        const get = () => (array.get() as readonly Value[])[index] as Value
+        const set = (value: Value) => array.set?.((array.get() as readonly Value[]).with(index, value))
+        next(term.body, true, new Map(env).set(term.item, array.set === undefined ? { get } : { get, set }))
+      }
+      return
+    }
+    case 'if':
+      return next(truth(term.cond, env, draw) ? term.then : term.else)
+    case 'ifNull':
+      return next(evaluate(term.value, env, draw) === null ? term.then : term.else)
+    case 'match': {
+      const on = evaluate({ kind: 'var', name: term.on }, env, draw)
+      const tag = fieldOf(on, draw.unions.get(term.union) ?? 'kind')
+      const arm = term.arms.find((each) => each.tag === tag)?.body ?? term.default
+      if (arm === null) throw new Unrepairable('no arm')
+      return next(arm)
+    }
+    case 'call': {
+      const fn = draw.options.functions?.get(term.fn)
+      if (fn === undefined || draw.options.inline !== true) throw new Unrepairable(term.fn)
+      const params = fn.ast.params.map((param, k): [string, Place] => [param.name, placeOf(term.args[k] as AstExpr, env, draw)])
+      return repair(qualified(fn.ast.body, term.fn, draw), want, new Map(params), draw, depth + 1)
+    }
+    default:
+      throw new Unrepairable(term.kind)
+  }
+}
+
+function truthOrUnknown(term: Term, env: Env, draw: Draw): boolean | undefined {
+  try {
+    return truth(term, env, draw)
+  } catch (error) {
+    if (error instanceof Unknown) return undefined
+    throw error
+  }
+}
+
+const qualifiedBodies = new Map<string, AstExpr>()
+
+/** A function's body with each call named as Lean names it: by the module that declares it. */
+function qualified(body: AstExpr, caller: string, draw: Draw): AstExpr {
+  const known = qualifiedBodies.get(caller)
+  if (known !== undefined) return known
+  const names = [...(draw.options.functions?.keys() ?? [])]
+  const rename = (name: string) => names.find((each) => each.slice(each.lastIndexOf('.') + 1) === name) ?? name
+  const result = JSON.parse(JSON.stringify(body), (_, value: unknown) =>
+    typeof value === 'object' && value !== null && (value as { kind?: unknown }).kind === 'call' ? { ...value, fn: rename((value as { fn: string }).fn) } : value,
+  ) as AstExpr
+  qualifiedBodies.set(caller, result)
+  return result
+}
+
+function drawBinder(type: Spec['binders'][number]['type'], types: ReadonlyMap<string, AstTypeDecl>, options: Options): fc.Arbitrary<Value> {
+  if (type.kind === 'nat') return fc.bigInt(NATURALS)
+  if (options.naive === true) return arbitraryFor(type, types)
+  const custom = 'name' in type ? options.inputs?.[type.name] : undefined
+  if (custom !== undefined) return custom
+  if (type.kind === 'array') {
+    const element = (type.element as { name?: string }).name
+    const items = element === undefined ? undefined : options.inputs?.[element]
+    if (items !== undefined) return fc.array(items, { maxLength: 6 })
+  }
+  return arbitraryFor(type as AstType, types, undefined, smallInts)
+}
+
+type Slot = { readonly get: () => bigint; readonly set: (value: bigint) => void }
+
+function intsIn(holder: Record<string, Value>): Slot[] {
+  return Object.entries(holder).flatMap(([key, value]) => {
+    if (typeof value === 'bigint') return [{ get: () => value, set: (next: bigint) => void (holder[key] = next) }]
+    return typeof value === 'object' && value !== null ? intsIn(value as Record<string, Value>) : []
+  })
+}
+
+function moveOne(values: Value[], draw: Draw): Value[] {
+  const slots = intsIn(values as unknown as Record<string, Value>)
+  if (slots.length === 0) return values
+  const slot = pick(draw, slots)
+  const others = slots.map((each) => each.get())
+  const target = pick(draw, [slot.get(), slot.get(), ...others, 0n])
+  slot.set(target + pick(draw, [-1n, 0n, 1n]))
+  return values
+}
+
+/** Argument lists for one theorem. Lean decides which of them meet the hypotheses; this only tries to. */
+export function inputsFor(spec: Spec, options: Options): fc.Arbitrary<Value[]> {
+  const types = new Map(spec.types.map((decl) => [decl.name, decl]))
+  const unions = new Map(spec.types.flatMap((decl) => (decl.kind === 'union' ? [[decl.name.slice(decl.name.lastIndexOf('.') + 1), decl.tag] as const] : [])))
+  const base = fc.tuple(...spec.binders.map((binder) => drawBinder(binder.type, types, options)))
+  if (options.naive === true || spec.hypotheses.length === 0) return base
+  return fc.gen().map((g) => {
+    const draw: Draw = { g, options, unions }
+    let values: Value[] = []
+    for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+      values = structuredClone(g(() => base)) as Value[]
+      const env: Env = new Map(
+        spec.binders.map((binder, k) => [binder.name, { binder: true, get: () => values[k] as Value, set: (value: Value) => void (values[k] = value) }]),
+      )
+      if (met(spec, env, draw)) return g(() => fc.double({ min: 0, max: 1, noNaN: true })) < (options.nearMiss ?? 0) ? moveOne(values, draw) : values
+    }
+    return values
+  })
+}
+
+function met(spec: Spec, env: Env, draw: Draw): boolean {
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const unmet = spec.hypotheses.filter((term) => truthOrUnknown(term, env, draw) === false)
+    if (unmet.length === 0) return true
+    try {
+      for (const term of unmet) repair(term, true, env, draw)
+    } catch (error) {
+      if (error instanceof Unrepairable || error instanceof Unknown) return false
+      throw error
+    }
+  }
+  return false
+}
+
+export function requestsFor(specs: ReadonlyMap<string, Spec>, options: Options): Requests {
+  return new Map([...specs].map(([theorem, spec]) => [theorem, fc.sample(inputsFor(spec, options), { numRuns: options.runs, seed: options.seed })]))
+}

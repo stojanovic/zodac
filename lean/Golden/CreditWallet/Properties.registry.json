@@ -1,0 +1,202 @@
+{
+  "version": 1,
+  "module": "Golden.CreditWallet.Properties",
+  "checks": [
+    "Golden.CreditWallet.Wallet.isValid",
+    "Golden.CreditWallet.Rules.isValidRule"
+  ],
+  "properties": [
+    {
+      "theorem": "proratedGrant_nonneg",
+      "sentence": "A prorated grant is never negative when the full grant isn't and the start is inside the cycle.",
+      "assumptions": [
+        "grant: the full grant is not negative",
+        "cycle: the cycle has at least one day",
+        "start: the start is before the end of the cycle"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "proratedGrant_never_exceeds_share",
+      "sentence": "A partial cycle never grants more than its exact share.",
+      "assumptions": [
+        "grant: the full grant is not negative",
+        "cycle: the cycle has at least one day",
+        "start: the start is no later than the end of the cycle"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "proratedGrant_full_cycle",
+      "sentence": "Starting on the first day grants the full amount.",
+      "assumptions": [
+        "cycle: the cycle has at least one day"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "proratedGrant_antitone",
+      "sentence": "Starting later never grants more.",
+      "assumptions": [
+        "grant: the full grant is not negative",
+        "cycle: the cycle has at least one day",
+        "start: the later start is no later than the end of the cycle"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "proratedGrant_le_grant",
+      "sentence": "A prorated grant is never more than the full grant.",
+      "assumptions": [
+        "grant: the full grant is not negative",
+        "cycle: the cycle has at least one day",
+        "start: the start is not before the cycle"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "carried_le_cap",
+      "sentence": "Carried credit never exceeds the cap.",
+      "assumptions": [
+        "credit: the previous balance is positive"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "carried_le_previous",
+      "sentence": "Carry-over never exceeds the previous balance.",
+      "assumptions": [],
+      "process": "before-process"
+    },
+    {
+      "theorem": "debt_carries_in_full",
+      "sentence": "Debt always carries over in full.",
+      "assumptions": [
+        "debt: the previous balance is zero or negative"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "expired_nonneg",
+      "sentence": "The expired amount is never negative.",
+      "assumptions": [],
+      "process": "before-process"
+    },
+    {
+      "theorem": "expired_le_carried",
+      "sentence": "For a valid input, no more expires than was carried.",
+      "assumptions": [
+        "valid input: isValid accepts the cycle input"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "nothing_expires_without_last_day",
+      "sentence": "Without a last day, nothing expires.",
+      "assumptions": [
+        "no last day: the rules set no last day"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "nothing_expires_through_last_day",
+      "sentence": "Nothing expires up to and including the last day.",
+      "assumptions": [
+        "last day: the rules set a last day",
+        "today: today is no later than the last day"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "only_spent_carry_survives",
+      "sentence": "For a valid input after the last day, the carried credit kept is what was spent through that day, up to the amount carried.",
+      "assumptions": [
+        "valid input: isValid accepts the cycle input",
+        "last day: the rules set a last day",
+        "today: today is after the last day",
+        "credit: the carried amount is positive"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "balance_identity",
+      "sentence": "The balance is carried plus granted, minus spent, minus expired.",
+      "assumptions": [],
+      "process": "before-process"
+    },
+    {
+      "theorem": "more_spend_never_raises_balance",
+      "sentence": "Adding a spend never raises the balance.",
+      "assumptions": [
+        "spend: the added amount is not negative"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "earlier_spend_never_lowers_balance",
+      "sentence": "Moving a spend from after the last day to any other day never lowers the balance.",
+      "assumptions": [
+        "last day: the rules set a last day",
+        "late: the original day is after the last day",
+        "spend: the amount is not negative"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "order_independent",
+      "sentence": "For a valid input, the order of the spends doesn't matter.",
+      "assumptions": [
+        "valid input: isValid accepts the cycle input",
+        "reordered: the second list is a reordering of the first"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "canSpend_positive",
+      "sentence": "Only positive amounts can be spent.",
+      "assumptions": [
+        "allowed: canSpend accepts the spend"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "no_overdraft_without_permission",
+      "sentence": "Without overdraft permission, an allowed spend leaves the balance at zero or more.",
+      "assumptions": [
+        "allowed: canSpend accepts the spend",
+        "no overdraft: the rules do not allow overdraft"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "overdraft_is_bounded",
+      "sentence": "An allowed spend leaves the balance at zero or more, or within the overdraft limit.",
+      "assumptions": [
+        "allowed: canSpend accepts the spend"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "ruleGrant_nonneg",
+      "sentence": "A valid grant rule never grants a negative amount.",
+      "assumptions": [
+        "valid rule: isValidRule accepts the rule"
+      ],
+      "process": "before-process"
+    },
+    {
+      "theorem": "ruleGrant_capped_le",
+      "sentence": "A capped rule never grants more than its cap.",
+      "assumptions": [],
+      "process": "before-process"
+    },
+    {
+      "theorem": "closeCycles_iterates",
+      "sentence": "Closing several cycles equals closing them one at a time, each from the last balance.",
+      "assumptions": [],
+      "process": "before-process"
+    }
+  ],
+  "acceptedSurvivors": [],
+  "approvals": []
+}

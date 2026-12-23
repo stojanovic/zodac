@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+import { type Command, parseArgs } from './args.ts'
+import { compile, compileProject } from './compile.ts'
+import { loadConfig } from './config.ts'
+import { drt, drtProject } from './drt.ts'
+import { semantics } from './semantics.ts'
+import { verify, verifyProject } from './verify.ts'
+import { watchProject } from './watch.ts'
+
+const HELP = `usage:
+  zodac compile --config <zodac.config.json> [--check]
+      Generate the AST JSON and the Lean of every module the config lists, and zodac.lock (docs/config.md). Prints
+      every module's diagnostics and writes nothing if there are any. With --check it writes nothing at all, and
+      exits 1 when a committed file or the lock differs from what the source generates.
+  zodac verify --config <zodac.config.json> [--json]
+      Make the same comparison as compile --check, then build and check every module. Writes <Module/Path>.report.json
+      per module and prints a summary, or the whole report as JSON; it exits 1 when a file differs or a mustProve
+      module has an unproven function, and warns about the others.
+  zodac drt --config <zodac.config.json> [--runs <n>] [--seed <n>]
+      Compare every module with Node and save the counts, which verify then reports.
+  zodac watch --config <zodac.config.json>
+      Compile on every save, print every diagnostic, and refresh the generated files that changed.
+  zodac compile <file> --module <Module.Name> [--lean-project <dir>] [--out <dir>]
+      Check a theorem file, write its AST JSON and generate the Lean definitions and equivalence theorems.
+      --lean-project defaults to lean; --out defaults to the lean project.
+  zodac verify --module <Module.Name> [--lean-project <dir>] [--json]
+      Build the equivalence module and report, per function, whether its translation is proven.
+  zodac drt <file> --module <Module.Name> [--lean-project <dir>] [--runs <n>] [--seed <n>]
+      Run random inputs through the Lean translation and both Node binaries and report any disagreement.
+      --runs defaults to 1000; without --seed a seed is picked and printed. Disagreeing cases are saved
+      next to the module as <Module/Path>.regressions.json and replayed on the next run.
+  zodac semantics [--lean-project <dir>] [--programs <n>] [--runs <n>] [--seed <n>]
+      Generate random programs and compare the Lean semantics with both Node binaries on random inputs.
+      --programs defaults to 200 and --runs to 20; without --seed a seed is picked and printed. Disagreeing
+      cases are saved as semantics.regressions.json in the lean project.
+  zodac help
+      Print this text.`
+
+async function runProject(command: Extract<Command, { command: 'project' }>): Promise<number> {
+  if (command.action === 'watch') return watchProject(command)
+  const config = await loadConfig(command.config)
+  if (command.action === 'verify') return verifyProject(config, command)
+  if (command.action === 'drt') return drtProject(config, command)
+  return compileProject(config, command)
+}
+
+function run(command: Command): Promise<number> {
+  if (command.command === 'project') return runProject(command)
+  if (command.command === 'compile') return compile(command)
+  if (command.command === 'verify') return verify(command)
+  if (command.command === 'drt') return drt(command)
+  if (command.command === 'semantics') return semantics(command)
+  process.stdout.write(HELP + '\n')
+  return Promise.resolve(0)
+}
+
+// Exit 1 means a theorem file was rejected or a translation is unproven. Anything else that goes
+// wrong (a usage error, lake missing, an unreadable file) exits 2, so CI can tell the two apart.
+try {
+  process.exitCode = await run(parseArgs(process.argv.slice(2)))
+} catch (error) {
+  process.stderr.write(`zodac: ${(error as Error).message}\n`)
+  process.exitCode = 2
+}

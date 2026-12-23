@@ -1,5 +1,5 @@
 name = "zodac"
-defaultTargets = ["Semantics", "Ast", "Translate", "StatementCheck", "CheckFixtures", "Golden", "Acceptance", "Codec", "Drt", "translate", "check-statements", "drt-eval"]
+defaultTargets = ["Semantics", "Ast", "Translate", "StatementCheck", "CheckFixtures", "Golden", "Acceptance", "Codec", "Drt", "PropertyCheck", "PropertyFixtures", "PropertyRun", "translate", "check-statements", "drt-eval", "check-properties", "property-run"]
 
 # Every library builds all of its modules through `globs`, so test modules run in
 # `lake build` without a root module importing them into everything downstream.
@@ -62,3 +62,29 @@ supportInterpreter = true
 [[lean_exe]]
 name = "drt-eval"
 root = "Drt.Main"
+
+# Freezes, checks and prints business properties. Trusted.
+[[lean_lib]]
+name = "PropertyCheck"
+globs = ["PropertyCheck.*"]
+
+# Property files the property check must reject, freeze alike, or freeze differently.
+[[lean_lib]]
+name = "PropertyFixtures"
+globs = ["PropertyFixtures.*"]
+
+# Evaluates a theorem's own statement on generated inputs, for built modules and for mutants. Untrusted: it only
+# looks for counterexamples.
+[[lean_lib]]
+name = "PropertyRun"
+globs = ["PropertyRun.*"]
+
+[[lean_exe]]
+name = "check-properties"
+root = "PropertyCheck.Main"
+supportInterpreter = true
+
+[[lean_exe]]
+name = "property-run"
+root = "PropertyRun.Main"
+supportInterpreter = true

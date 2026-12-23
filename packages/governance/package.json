@@ -1,0 +1,17 @@
+{
+  "name": "@zodac/governance",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The property registry, signed approvals and the rules that decide whether a property is approved.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zodac/codec": "workspace:*",
+    "@zodac/properties": "workspace:*"
+  }
+}

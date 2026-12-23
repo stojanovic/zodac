@@ -41,8 +41,21 @@ These rules apply to people and agents alike. The tooling in `.claude/` assumes 
 | `pnpm lean:build` | `lake build` in `lean/`. |
 | `pnpm check:words` | The banned-words list. |
 | `pnpm decision verify` | Fails if a committed row of `roadmap/decision-log.csv` was edited or removed. |
+| `pnpm zodac <command>` | The CLI from source. The commands below take `--config zodac.config.json`; [docs/config.md](docs/config.md) has their options and exit codes. |
+| `pnpm zodac compile` | Writes the generated Lean and `zodac.lock`. With `--check` it writes nothing and names what differs. |
+| `pnpm zodac watch` | Compiles on every save. |
+| `pnpm zodac verify` | Checks the generated files, the proofs, the properties and their approvals, and prints the report. `--base <commit>` names the commit the approvals are compared with. |
+| `pnpm zodac drt` | Compares Node and Lean on random inputs. |
+| `pnpm zodac test` | Tests the properties on random inputs. |
+| `pnpm zodac mutate` | Changes the code in small ways and lists the changes no property notices. |
+| `pnpm zodac property list` | Every property, its status, and what moved since it was approved. [docs/properties.md](docs/properties.md) has the other `property` commands. |
 | `make step-test FILES="..."` | The tests that cover exactly those files: vitest for JS/TS, `lake build <Module>` for Lean. |
 | `make step-check FILES="..."` | Format, lint, type-check, Lean build with the `sorry` check, and banned words, for exactly those files. |
+
+## Theorem files and approvals
+
+- **Commit a change to a theorem file together with what `pnpm zodac compile --config zodac.config.json` writes**: the generated Lean, the AST JSON and `zodac.lock`. CI fails when they differ.
+- **Agents never sign approvals.** `zodac property approve` and `zodac property retire` are run by a person who has read the statement, with their own key. An agent stops at the property that awaits approval and names it.
 
 ## Lint policy
 

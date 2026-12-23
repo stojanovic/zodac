@@ -606,13 +606,22 @@ function declaredIn(scope, child, name) {
   return declaration?.kind
 }
 
+// An arrow the frontend compiles into the combinator itself. It runs while its call is evaluated, so no assignment comes
+// between the read and the use, and it is not a function value. sortBy is a reserved name, so it is the library's.
+function isInlineCallback(node) {
+  const call = node.parent
+  if (node.type !== 'ArrowFunctionExpression' || call.type !== 'CallExpression') return false
+  const name = isMethod(call.callee) ? call.callee.property.name : call.callee.name
+  return (name === 'sortBy') !== isMethod(call.callee) && call.arguments[CALLBACKS.get(name)?.index] === node
+}
+
 // The nearest declaration of name inside a function around node, and whether a function value lies between the two.
 function bindingOf(node, name) {
   let crossed = false
   for (let child = node, at = node.parent; at; child = at, at = at.parent) {
     const kind = declaredIn(at, child, name)
     if (kind !== undefined) return { kind, crossed }
-    if (FUNCTION_VALUES.has(at.type)) crossed = true
+    if (FUNCTION_VALUES.has(at.type) && !isInlineCallback(at)) crossed = true
   }
   return undefined
 }

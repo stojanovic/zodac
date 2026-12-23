@@ -48,6 +48,9 @@ importers:
       '@zodac/frontend':
         specifier: workspace:*
         version: link:../../packages/frontend
+      '@zodac/governance':
+        specifier: workspace:*
+        version: link:../../packages/governance
       fast-check:
         specifier: 4.11.0
         version: 4.11.0
@@ -60,6 +63,12 @@ importers:
       '@zodac/frontend':
         specifier: workspace:*
         version: link:../frontend
+      '@zodac/governance':
+        specifier: workspace:*
+        version: link:../governance
+      '@zodac/properties':
+        specifier: workspace:*
+        version: link:../properties
 
   packages/codec: {}
 
@@ -88,6 +97,15 @@ importers:
         specifier: workspace:*
         version: link:../stdlib
 
+  packages/governance:
+    dependencies:
+      '@zodac/codec':
+        specifier: workspace:*
+        version: link:../codec
+      '@zodac/properties':
+        specifier: workspace:*
+        version: link:../properties
+
   packages/lint:
     devDependencies:
       '@typescript-eslint/parser':
@@ -96,6 +114,24 @@ importers:
       eslint:
         specifier: 10.17.0
         version: 10.17.0
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  packages/properties:
+    dependencies:
+      '@zodac/codec':
+        specifier: workspace:*
+        version: link:../codec
+      '@zodac/drt':
+        specifier: workspace:*
+        version: link:../drt
+      '@zodac/frontend':
+        specifier: workspace:*
+        version: link:../frontend
+      fast-check:
+        specifier: 4.11.0
+        version: 4.11.0
       typescript:
         specifier: 6.0.3
         version: 6.0.3

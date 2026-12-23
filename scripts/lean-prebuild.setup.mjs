@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 // files can race on the same link. Building once first leaves every later `lake exe` only reading. A failed
 // build is reported, not thrown: TypeScript-only tests must still run while the Lean side is red.
 export default function setup() {
-  const build = spawnSync('lake', ['build', 'drt-eval', 'check-statements', 'translate'], {
+  const build = spawnSync('lake', ['build', 'drt-eval', 'check-statements', 'translate', 'check-properties', 'property-run'], {
     cwd: resolve(import.meta.dirname, '../lean'),
     encoding: 'utf8',
   })

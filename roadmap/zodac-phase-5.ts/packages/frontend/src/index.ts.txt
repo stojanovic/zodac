@@ -1,0 +1,5 @@
+export * from './ast.ts'
+export { type CompileResult, compileFile, compileFiles } from './compile.ts'
+export * from './diagnostics.ts'
+export { mentions, parts, sameType, substitute, typeVars } from './typed.ts'
+export { TYPESCRIPT_VERSION } from './checker.ts'

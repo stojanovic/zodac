@@ -1,16 +1,51 @@
 #!/usr/bin/env node
 import { type Command, parseArgs } from './args.ts'
-import { compile } from './compile.ts'
+import { compile, compileProject } from './compile.ts'
 import { loadConfig } from './config.ts'
 import { drt, drtProject } from './drt.ts'
+import { mutateProject } from './mutate.ts'
+import { propertyProject } from './property.ts'
 import { semantics } from './semantics.ts'
+import { testProject } from './test.ts'
 import { verify, verifyProject } from './verify.ts'
+import { watchProject } from './watch.ts'
 
 const HELP = `usage:
-  zodac compile|verify|drt --config <zodac.config.json> [--runs <n>] [--seed <n>]
-      Run the command on every module the config lists, in its order (docs/config.md). verify writes
-      <Module/Path>.report.json per module and prints a summary; it exits 1 only when a mustProve module has an
-      unproven function, and warns about the others. --runs and --seed apply to drt.
+  zodac compile --config <zodac.config.json> [--check]
+      Generate the AST JSON and the Lean of every module the config lists, and zodac.lock (docs/config.md). Prints
+      every module's diagnostics and writes nothing if there are any. With --check it writes nothing at all, and
+      exits 1 when a committed file or the lock differs from what the source generates.
+  zodac verify --config <zodac.config.json> [--base <commit>] [--json]
+      Make the same comparison as compile --check, then build and check every module and every listed property, and
+      compare the approvals with --base, or with the config's protected branch (docs/properties.md). Writes
+      <Module/Path>.report.json per module and prints a summary, or the whole report as JSON. It exits 1 when a file
+      differs, a mustProve module has an unproven function, or a property is unproven, has a counterexample or awaits
+      approval, and 2 when the base cannot be read. It warns about unproven functions of the other modules.
+  zodac drt --config <zodac.config.json> [--runs <n>] [--seed <n>]
+      Compare every module with Node and save the counts, which verify then reports.
+  zodac test --config <zodac.config.json> [--runs <n>] [--seed <n>]
+      Evaluate every listed property of the config's property files in Lean on random inputs, and save the results,
+      which verify then reports. It exits 1 on a counterexample. --runs defaults to 1000 and --seed to 20261222.
+  zodac mutate --config <zodac.config.json> [--base <commit>] [--module <Module.Name>] [--runs <n>] [--seed <n>]
+      Change each module in small ways and count the changes its properties notice. --base keeps the modules whose
+      zodac.lock entries differ from that commit's, --module keeps one. It prints and saves the scores and the changes
+      no property noticed, and exits 1 when a property already fails on the unchanged module. --runs defaults to 300.
+  zodac property list --config <zodac.config.json>
+      Print every listed property, whether it is proven and approved, and what moved since it was approved.
+  zodac property show <Full.Name> --config <zodac.config.json>
+      Print the statement and what it depends on, with neutral names and no comments. It exits 1 when a warning says
+      that the printed form could mislead.
+  zodac property examples <Full.Name> --config <zodac.config.json> [--seed <n>] [--answers <file>]
+      Print cases to judge as right or wrong, as JSON. Some may come from changed code that zodac mutate saved, and
+      nothing says which. --answers reads {"<id>": "right" | "wrong"}, prints only the answers that differ, and exits
+      1 when one does. --seed defaults to 20261222 and must be the same both times.
+  zodac property approve [<Full.Name>...] --config <zodac.config.json> --key <file>
+      Show the named properties, or every one that awaits approval, ask for yes on the terminal, and sign them as one
+      approval with an SSH key of the approver list. It needs a terminal, and exits 1 when nothing was signed.
+  zodac property retire <Full.Name> --config <zodac.config.json> --key <file>
+      Ask for yes on the terminal, sign that the property is no longer required, and remove it from its registry.
+  zodac watch --config <zodac.config.json>
+      Compile on every save, print every diagnostic, and refresh the generated files that changed.
   zodac compile <file> --module <Module.Name> [--lean-project <dir>] [--out <dir>]
       Check a theorem file, write its AST JSON and generate the Lean definitions and equivalence theorems.
       --lean-project defaults to lean; --out defaults to the lean project.
@@ -28,15 +63,14 @@ const HELP = `usage:
       Print this text.`
 
 async function runProject(command: Extract<Command, { command: 'project' }>): Promise<number> {
+  if (command.action === 'watch') return watchProject(command)
   const config = await loadConfig(command.config)
-  if (command.action === 'verify') return verifyProject(config)
+  if (command.action === 'verify') return verifyProject(config, command)
   if (command.action === 'drt') return drtProject(config, command)
-  for (const entry of config.modules) {
-    // Stops at the first failure: a later module may import this one.
-    const code = await compile({ command: 'compile', file: entry.file, module: entry.module, leanProject: config.lean, out: config.lean }, config)
-    if (code !== 0) return code
-  }
-  return 0
+  if (command.action === 'test') return testProject(config, command)
+  if (command.action === 'mutate') return mutateProject(config, command)
+  if (command.action === 'property') return propertyProject(config, command)
+  return compileProject(config, command)
 }
 
 function run(command: Command): Promise<number> {

@@ -1,7 +1,8 @@
 name: weekly
 
 # Every push already runs the deep DRT. This run keeps searching on new seeds while the code sits unchanged:
-# DRT samples, so each run tests inputs the earlier ones did not.
+# DRT samples, so each run tests inputs the earlier ones did not. The property tests and the mutation run, here over
+# every module, get a new seed too.
 on:
   schedule:
     - cron: '0 3 * * 1'
@@ -14,7 +15,10 @@ jobs:
   drt:
     runs-on: ubuntu-latest
     steps:
+      # The whole history, because the approval check reads the protected branch, also when started from another one.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: docker/setup-buildx-action@v3
 
@@ -44,7 +48,7 @@ jobs:
       - name: DRT
         run: >-
           docker run --rm -u root -e ELAN_HOME=/builder/.elan -v "$GITHUB_WORKSPACE:/workspace" -w /workspace zodac-dev:ci
-          -c "git config --global --add safe.directory /workspace && node scripts/drt-ci.mjs --runs 100000 --programs 2000 --semantics-runs 50"
+          -c "git config --global --add safe.directory /workspace && node scripts/drt-ci.mjs --runs 100000 --programs 2000 --semantics-runs 50 --weekly"
 
       - name: Upload regressions
         if: failure()

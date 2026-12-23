@@ -17,6 +17,13 @@ type Scope = {
   readonly pool: Pool | undefined
   readonly depth?: ReadonlyMap<string, number>
   readonly exhausted?: ReadonlySet<string>
+  readonly ints?: Drawing['ints']
+}
+
+export type Drawing = {
+  readonly pool?: Pool | undefined
+  /** What an int is drawn from, when not `integers()`. */
+  readonly ints?: (() => fc.Arbitrary<bigint>) | undefined
 }
 
 // A recursive union nests at most this deep; below it only variants that do not name the union again are drawn, so
@@ -36,6 +43,9 @@ const MAX_APPLICATIONS = 4
 const BRAND_CANDIDATES = 64
 const INTEGER = /^-?(0|[1-9][0-9]*)$/
 
+/** A type this generator has no values for. Any other error is a fault, in the generator or in what a caller passed. */
+export class UndrawableError extends Error {}
+
 export const integers = (): fc.Arbitrary<bigint> => fc.oneof(fc.bigInt({ min: -1000n, max: 1000n }), fc.bigInt({ min: -(2n ** 70n), max: 2n ** 70n }))
 
 // Keys in [-2, 9] are mixed in because generated programs write their indices and keys there, so `get`, `set` and
@@ -46,16 +56,17 @@ function entryFor(value: AstType, scope: Scope, key: fc.Arbitrary<bigint>): fc.A
   return fc.record({ key, value: drawFor(value, scope) })
 }
 
-/** Values of `type`; a function-typed value is one of `pool`'s candidates, sent as its name. */
-export function arbitraryFor(type: AstType, types: Types, pool?: Pool): fc.Arbitrary<Value> {
-  return drawFor(type, { types, pool })
+/** Values of `type`; a function-typed value is one of the pool's candidates, sent as its name. */
+export function arbitraryFor(type: AstType, types: Types, from: Pool | Drawing = {}): fc.Arbitrary<Value> {
+  const { pool, ints }: Drawing = 'candidates' in from ? { pool: from } : from
+  return drawFor(type, { types, pool, ints })
 }
 
 function drawFor(type: AstType, scope: Scope): fc.Arbitrary<Value> {
   const { types } = scope
   switch (type.kind) {
     case 'int':
-      return integers()
+      return (scope.ints ?? integers)()
     case 'bool':
       return fc.boolean()
     case 'literal':
@@ -68,7 +79,7 @@ function drawFor(type: AstType, scope: Scope): fc.Arbitrary<Value> {
       return fieldsFor(fields, scope)
     }
     case 'union': {
-      if (scope.exhausted?.has(type.name)) throw new Error(`union ${type.name} has no finite value: a variant names it outside an array or nullable`)
+      if (scope.exhausted?.has(type.name)) throw new UndrawableError(`union ${type.name} has no finite value: a variant names it outside an array or nullable`)
       const nesting = scope.depth?.get(type.name) ?? 0
       const shapes = shapesOf(type, types)
       const deeper: Scope = { ...scope, depth: new Map(scope.depth ?? []).set(type.name, nesting + 1) }
@@ -115,7 +126,7 @@ function drawFor(type: AstType, scope: Scope): fc.Arbitrary<Value> {
     case 'entry':
       return entryFor(type.value, scope, integers())
     default:
-      throw new Error(`unknown type kind ${JSON.stringify((type as { kind: unknown }).kind)}`)
+      throw new UndrawableError(`unknown type kind ${JSON.stringify((type as { kind: unknown }).kind)}`)
   }
 }
 
@@ -148,7 +159,7 @@ function brandFor(decl: BrandDecl, scope: Scope): fc.Arbitrary<Value> {
       const value = g(() => candidates)
       if (truth(evaluate(check.predicate, { name: check.param, value }))) return value
     }
-    throw new Error(`no value of brand ${decl.name} satisfies its check among ${BRAND_CANDIDATES} candidates`)
+    throw new UndrawableError(`no value of brand ${decl.name} satisfies its check among ${BRAND_CANDIDATES} candidates`)
   })
 }
 
@@ -224,7 +235,7 @@ function evaluate(expr: AstExpr, binding: Binding): Value {
     case 'not':
       return !truth(evaluate(expr.operand, binding))
     default:
-      throw new Error(`a brand check uses ${JSON.stringify(expr.kind)}, which the generator cannot evaluate`)
+      throw new UndrawableError(`a brand check uses ${JSON.stringify(expr.kind)}, which the generator cannot evaluate`)
   }
 }
 

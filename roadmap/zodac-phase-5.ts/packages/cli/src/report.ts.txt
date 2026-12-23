@@ -1,0 +1,239 @@
+import { join } from 'node:path'
+import type { AstFunction, AstModule } from '@zodac/frontend'
+import { type Config, type ConfigModule, CONSTRUCTS, type Construct, constructs } from './config.ts'
+import { readIfExists, writeChanged } from './generate.ts'
+import { modulePath } from './lake.ts'
+import { hashOf } from './lock.ts'
+
+export type Verdict = { readonly name: string; readonly status: string; readonly reasons: readonly string[] }
+
+/** What `zodac drt` saves for a module: each function's cases beside the hash of the source they ran on. */
+export type DrtResult = {
+  readonly version: 1
+  readonly module: string
+  readonly tool: string
+  readonly seed: number
+  readonly runs: number
+  readonly nodes: readonly string[]
+  readonly functions: Readonly<Record<string, { readonly source: string; readonly cases: number; readonly disagreements: number }>>
+}
+
+type Compared = { readonly cases: number; readonly seed: number; readonly nodes: readonly string[] }
+
+export type NodeComparison =
+  | ({ readonly status: 'passed' } & Compared)
+  | ({ readonly status: 'failed'; readonly disagreements: number } & Compared)
+  | { readonly status: 'not-run' }
+  | ({ readonly status: 'stale'; readonly reason: string } & Compared)
+  | { readonly status: 'not-compared-directly'; readonly through: readonly string[] }
+
+export type FunctionReport = {
+  readonly name: string
+  readonly source: string
+  readonly translation: { readonly status: 'proven' | 'unproven'; readonly reasons: readonly string[] }
+  readonly nodeComparison: NodeComparison
+  readonly constructs: readonly Construct[]
+}
+
+/** `not-run` until a mutation run has saved a result for exactly this source. */
+export type Mutation =
+  | { readonly status: 'not-run' }
+  | { readonly status: 'stale'; readonly reason: string }
+  | {
+      readonly status: 'scored'
+      readonly killed: number
+      readonly survived: number
+      readonly inconclusive: number
+      readonly invalid: number
+      readonly seed: number
+      readonly survivors: readonly { readonly line: number; readonly column: number; readonly change: string; readonly accepted: string | null }[]
+    }
+
+export type ModuleReport = {
+  readonly module: string
+  readonly file: string
+  readonly source: string
+  readonly mustProve: boolean
+  readonly proven: number
+  readonly total: number
+  readonly functions: readonly FunctionReport[]
+  readonly mutation: Mutation
+}
+
+/** The three facts a property's ladder is read from stay separate: a proof does not hide that a test never ran. */
+export type PropertyReport = {
+  readonly name: string
+  readonly sentence: string
+  readonly status: 'stated' | 'tested' | 'proven'
+  readonly tested:
+    | { readonly status: 'passed'; readonly cases: number; readonly metAssumptions: number; readonly seed: number }
+    | { readonly status: 'failed'; readonly cases: number; readonly metAssumptions: number; readonly seed: number }
+    | { readonly status: 'not-run' }
+    | { readonly status: 'not-tested'; readonly reason: string }
+    | { readonly status: 'stale'; readonly reason: string }
+  readonly proof: { readonly status: 'proven' | 'unproven'; readonly reasons: readonly string[] }
+}
+
+export type Report = {
+  readonly version: 1
+  readonly lean: string
+  readonly zodac: string
+  readonly modules: readonly ModuleReport[]
+  readonly properties: readonly {
+    readonly file: string
+    readonly modules: readonly string[]
+    readonly source: string
+    readonly properties: readonly PropertyReport[]
+  }[]
+}
+
+/** The functions that build a lifted lambda, through other lambdas too: calling them is how the lambda is compared. */
+function reachedThrough(ast: AstModule, lambda: AstFunction): readonly string[] {
+  const parent = ast.functions.find((f) => f.name === lambda.lifted?.parent)
+  if (parent === undefined) return []
+  return parent.lifted === undefined ? [parent.name] : reachedThrough(ast, parent)
+}
+
+export function nodeComparison(
+  ast: AstModule,
+  fn: AstFunction,
+  run: { readonly result: DrtResult | undefined; readonly source: string; readonly tool: string },
+): NodeComparison {
+  if (fn.lifted !== undefined) return { status: 'not-compared-directly', through: reachedThrough(ast, fn) }
+  const { result, source, tool } = run
+  const found = result?.functions[fn.name]
+  // No case ran: nothing was compared, whatever the run as a whole reported.
+  if (result === undefined || found === undefined || found.cases === 0) return { status: 'not-run' }
+  const compared = { cases: found.cases, seed: result.seed, nodes: result.nodes }
+  if (found.source !== source) return { status: 'stale', reason: 'the function, a type or a function it calls changed after the run', ...compared }
+  if (result.tool !== tool) return { status: 'stale', reason: 'zodac changed after the run', ...compared }
+  return found.disagreements > 0 ? { status: 'failed', disagreements: found.disagreements, ...compared } : { status: 'passed', ...compared }
+}
+
+export type ModuleFacts = {
+  readonly entry: ConfigModule
+  readonly ast: AstModule
+  readonly verdicts: readonly Verdict[]
+  readonly hashes: ReadonlyMap<string, string>
+  readonly drt: DrtResult | undefined
+  readonly drtTool: string
+}
+
+/** A module's own hash is over its functions' hashes, which already cover the types and imported functions they use. */
+export function moduleSource(module: string, ast: AstModule, hashes: ReadonlyMap<string, string>): string {
+  return hashOf(ast.functions.map((f) => `${f.name} ${sourceOf(hashes, module, f.name)}`).join('\n'))
+}
+
+function sourceOf(hashes: ReadonlyMap<string, string>, module: string, name: string): string {
+  const hash = hashes.get(`${module}.${name}`)
+  if (hash === undefined) throw new Error(`no source hash for ${module}.${name}`)
+  return hash
+}
+
+/** A function without a verdict counts as unproven, never as proven. */
+export function moduleReport(facts: ModuleFacts): ModuleReport {
+  const { entry, ast, verdicts, hashes, drt, drtTool } = facts
+  const byName = new Map(verdicts.map((v) => [v.name, v]))
+  const functions = ast.functions.map((fn): FunctionReport => {
+    const v = byName.get(fn.name)
+    const source = sourceOf(hashes, entry.module, fn.name)
+    return {
+      name: fn.name,
+      source,
+      translation: { status: v?.status === 'proven' ? 'proven' : 'unproven', reasons: v?.reasons ?? ['check-statements gave no verdict'] },
+      nodeComparison: nodeComparison(ast, fn, { result: drt, source, tool: drtTool }),
+      constructs: constructs(ast, fn),
+    }
+  })
+  const source = moduleSource(entry.module, ast, hashes)
+  const proven = functions.filter((f) => f.translation.status === 'proven').length
+  const counts = { mustProve: entry.mustProve, proven, total: functions.length }
+  return { module: entry.module, file: ast.source, source, ...counts, functions, mutation: { status: 'not-run' } }
+}
+
+function comparisonText(c: NodeComparison): string {
+  if (c.status === 'not-run') return 'not run'
+  if (c.status === 'not-compared-directly') return `not compared directly, only through ${c.through.join(', ')}`
+  const cases = `${c.cases} cases, seed ${c.seed}, Node ${c.nodes.join(' and ')}`
+  if (c.status === 'passed') return `passed (${cases})`
+  if (c.status === 'failed') return `FAILED, ${c.disagreements} disagreements (${cases})`
+  return `STALE: ${c.reason} (was ${cases})`
+}
+
+function mutationText(m: Mutation): string {
+  if (m.status === 'not-run') return 'not run'
+  if (m.status === 'stale') return `STALE: ${m.reason}`
+  return `${m.killed} of ${m.killed + m.survived} killed, ${m.survived} survived, ${m.inconclusive} inconclusive, ${m.invalid} invalid (seed ${m.seed})`
+}
+
+/** Per module, a line per result, with functions listed only where they differ from "proven and passed". */
+export function summary(report: Report): string {
+  const lines: string[] = []
+  for (const m of report.modules) {
+    const direct = m.functions.filter((f) => f.nodeComparison.status !== 'not-compared-directly')
+    const passed = direct.filter((f) => f.nodeComparison.status === 'passed')
+    const cases = passed.reduce((sum, f) => sum + (f.nodeComparison.status === 'passed' ? f.nodeComparison.cases : 0), 0)
+    lines.push(`${m.module}  (${m.file}, source ${m.source.slice(0, 12)})`)
+    lines.push(`  translation proven     ${m.proven}/${m.total}${m.mustProve ? ' (must prove)' : ''}`)
+    // A module nothing was compared for says so once, not once per function.
+    const compared = direct.some((f) => f.nodeComparison.status !== 'not-run')
+    lines.push(`  Node comparison ${compared ? `passed ${passed.length}/${direct.length}, ${cases} cases` : 'not run'}`)
+    lines.push(`  mutation               ${mutationText(m.mutation)}`)
+    for (const f of m.functions) {
+      if (f.translation.status !== 'proven') lines.push(`    ${f.name}: translation unproven: ${f.translation.reasons.join('; ')}`)
+      if (compared && f.nodeComparison.status !== 'passed') lines.push(`    ${f.name}: Node comparison ${comparisonText(f.nodeComparison)}`)
+    }
+    if (m.mutation.status === 'scored') {
+      for (const s of m.mutation.survivors) {
+        lines.push(`    survivor ${m.file}:${s.line}:${s.column} ${s.change}${s.accepted === null ? '' : ` (accepted: ${s.accepted})`}`)
+      }
+    }
+  }
+  for (const file of report.properties) {
+    lines.push(`${file.file}  (covers ${file.modules.join(', ')}, source ${file.source.slice(0, 12)})`)
+    for (const p of file.properties) {
+      const tested =
+        p.tested.status === 'passed' || p.tested.status === 'failed'
+          ? `${p.tested.status} on ${p.tested.cases} cases, ${p.tested.metAssumptions} met the assumptions`
+          : p.tested.status === 'not-run'
+            ? 'not run'
+            : `${p.tested.status}: ${p.tested.reason}`
+      lines.push(`  ${p.name}: ${p.status} | test ${tested} | proof ${p.proof.status}`)
+    }
+  }
+  return lines.join('\n') + '\n' + constructTable(report.modules)
+}
+
+function constructTable(modules: readonly ModuleReport[]): string {
+  const width = Math.max(...CONSTRUCTS.map((c) => c.length)) + 2
+  const all = modules.flatMap((m) => m.functions)
+  const lines = ['', `${'construct'.padEnd(width)}functions  proven  share`]
+  for (const c of CONSTRUCTS) {
+    const using = all.filter((f) => f.constructs.includes(c))
+    if (using.length === 0) continue
+    const count = using.filter((f) => f.translation.status === 'proven').length
+    // Rounded down and compared in integers, so a share just under 90% is never shown or treated as 90%.
+    const share = Math.floor((count * 100) / using.length)
+    const mark = count * 10 < using.length * 9 ? '  below 90%' : ''
+    lines.push(`${c.padEnd(width)}${String(using.length).padEnd(11)}${String(count).padEnd(8)}${share}%${mark}`)
+  }
+  return lines.join('\n') + '\n'
+}
+
+function resultPath(config: Config, module: string, kind: 'drt'): string {
+  return join(config.lean, `${modulePath(module)}.${kind}.json`)
+}
+
+export async function saveDrt(config: Config, result: DrtResult): Promise<void> {
+  await writeChanged(resultPath(config, result.module, 'drt'), JSON.stringify(result, null, 2) + '\n')
+}
+
+/** A result file another version wrote, or that does not parse, throws: a report must not call it "not run". */
+export async function loadDrt(config: Config, module: string): Promise<DrtResult | undefined> {
+  const file = resultPath(config, module, 'drt')
+  const text = await readIfExists(file)
+  if (text === undefined) return undefined
+  const found = JSON.parse(text) as DrtResult
+  if (found.version !== 1 || found.module !== module) throw new Error(`${file} is not a drt result for ${module}: run zodac drt --config again`)
+  return found
+}

@@ -7,12 +7,19 @@ on:
 permissions:
   contents: read
 
+# The commit the approvals are compared with. It is empty or all zeros on the first push of a branch.
+env:
+  BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+
 jobs:
   # The quick checks run first, so a broken push fails in minutes instead of after the DRT run.
   checks:
     runs-on: ubuntu-latest
     steps:
+      # The whole history, because the approval check reads the base commit.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: docker/setup-buildx-action@v3
 
@@ -38,12 +45,24 @@ jobs:
           docker run --rm -u root -e ELAN_HOME=/builder/.elan -v "$GITHUB_WORKSPACE:/workspace" -w /workspace zodac-dev:ci
           -c "git config --global --add safe.directory /workspace && pnpm lint && pnpm typecheck && pnpm format:check && pnpm check:words && pnpm decision verify && pnpm lean:build && pnpm test"
 
-  # The deep run, only after the checks pass: each change gets 100,000 cases per function and 2,000 generated programs.
+      # The pattern matches any commit that is not all zeros.
+      - name: Verify
+        run: >-
+          docker run --rm -u root -e ELAN_HOME=/builder/.elan -e BASE -v "$GITHUB_WORKSPACE:/workspace" -w /workspace zodac-dev:ci
+          -c 'git config --global --add safe.directory /workspace && case "$BASE" in
+          *[!0]*) pnpm zodac verify --config zodac.config.json --base "$BASE" ;;
+          *) pnpm zodac verify --config zodac.config.json ;;
+          esac'
+
+  # The deep run, only after the checks pass: each change gets 100,000 cases per function and 2,000 generated programs,
+  # then the property tests, mutation of the modules it changed, and a report of every result.
   drt:
     needs: checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: docker/setup-buildx-action@v3
 
@@ -70,8 +89,8 @@ jobs:
       # Each zodac command prints its seed, so this log is the record of the run.
       - name: DRT
         run: >-
-          docker run --rm -u root -e ELAN_HOME=/builder/.elan -v "$GITHUB_WORKSPACE:/workspace" -w /workspace zodac-dev:ci
-          -c "git config --global --add safe.directory /workspace && node scripts/drt-ci.mjs --runs 100000 --programs 2000 --semantics-runs 50"
+          docker run --rm -u root -e ELAN_HOME=/builder/.elan -e BASE -v "$GITHUB_WORKSPACE:/workspace" -w /workspace zodac-dev:ci
+          -c 'git config --global --add safe.directory /workspace && node scripts/drt-ci.mjs --runs 100000 --programs 2000 --semantics-runs 50 --base "$BASE"'
 
       - name: Upload regressions
         if: failure()

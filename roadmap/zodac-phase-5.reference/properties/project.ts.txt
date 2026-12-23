@@ -1,0 +1,44 @@
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { type AstModule, compileFile } from '@zodac/frontend'
+import type { Known } from './inputs.ts'
+import { LEAN } from './runner.ts'
+
+export type ModuleEntry = { readonly file: string; readonly module: string }
+
+export const WORKSPACE = '/workspace'
+
+/** The part of zodac.config.json the prototype runs on, in dependency order inside each group. */
+const wallet = ['money', 'rules', 'wallet', 'cycles'].map((name) => ({
+  file: `examples/golden/src/credit-wallet/${name}.lean.ts`,
+  module: `Golden.CreditWallet.${name[0]?.toUpperCase()}${name.slice(1)}`,
+}))
+const single = (name: string) => [{ file: `examples/golden/src/${name.toLowerCase()}.theorem.ts`, module: `Golden.${name}` }]
+
+export const PROPERTY_FILES: Readonly<Record<string, readonly ModuleEntry[]>> = {
+  'Golden.CreditWallet.Properties': wallet,
+  'Golden.Ledger.Properties': single('Ledger'),
+  'Golden.Purchase.Properties': single('Purchase'),
+  'Golden.Decision.Properties': single('Decision'),
+}
+
+export const leanFile = (module: string): string => path.join(LEAN, `${module.replaceAll('.', '/')}.lean`)
+
+export function compile(entries: readonly ModuleEntry[], entry: ModuleEntry, sourceRoot = WORKSPACE): AstModule {
+  const modules = Object.fromEntries(entries.map(({ file, module }) => [file, module]))
+  const result = compileFile(path.join(sourceRoot, entry.file), { sourceRoot, modules })
+  if (!result.ok) throw new Error(result.diagnostics.map((d) => `${d.file}:${d.line}: ${d.code} ${d.reason}`).join('\n'))
+  return result.module
+}
+
+export async function functionsOf(entries: readonly ModuleEntry[]): Promise<ReadonlyMap<string, Known>> {
+  const known = new Map<string, Known>()
+  for (const entry of entries) {
+    const loaded = (await import(pathToFileURL(path.join(WORKSPACE, entry.file)).href)) as Record<string, Known['run']>
+    for (const ast of compile(entries, entry).functions) {
+      const run = loaded[ast.name]
+      if (typeof run === 'function') known.set(`${entry.module}.${ast.name}`, { run, ast })
+    }
+  }
+  return known
+}

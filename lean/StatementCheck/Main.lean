@@ -1,9 +1,10 @@
 import StatementCheck.Check
 
 /-!
-`check-statements <ast.json> <Module.Name>`: checks every equivalence theorem in `<Module.Name>.Equiv`
-against the AST and prints the verdicts as one line of JSON. Exit 0 when every function is proven,
-1 otherwise, 2 on a usage, load, import or check error.
+`check-statements (<ast.json> <Module.Name>)+`: checks every equivalence theorem in each `<Module.Name>.Equiv`
+against its AST and prints one line of JSON verdicts per module, in the order given. A module that cannot be loaded,
+imported or checked prints no line, only an error naming it, and the others are still checked. Exit 0 when every
+function of every module is proven, 1 when one is not, 2 on a usage error or when a module printed no line.
 -/
 
 open Lean
@@ -18,23 +19,36 @@ private def render (moduleName : String) (verdicts : List StatementCheck.Verdict
   let functions := ",".intercalate (verdicts.map function)
   "{\"module\":" ++ quote moduleName ++ ",\"functions\":[" ++ functions ++ "]}"
 
-private unsafe def check (astPath moduleName : String) : IO (List StatementCheck.Verdict) := do
+private def check (session : StatementCheck.Session) (astPath moduleName : String) : IO (List StatementCheck.Verdict) := do
   let ast ← Ast.Module.load astPath
   let ns := moduleName.toName
-  initSearchPath (← findSysroot)
-  let env ← importModules #[{ module := ns ++ `Equiv }] {}
+  let env ← session.importModule (ns ++ `Equiv)
   let context : Core.Context := { fileName := "<check-statements>", fileMap := default }
-  let (verdicts, _) ← (StatementCheck.checkModule ast ns ns).toIO context { env }
+  let (verdicts, _) ← (StatementCheck.checkModuleWith session.replayer ast ⟨ns, ns⟩).toIO context { env }
   return verdicts
 
-unsafe def main (args : List String) : IO UInt32 := do
-  let [astPath, moduleName] := args
-    | IO.eprintln "usage: check-statements <ast.json> <Module.Name>"
+private def pairs : List String → Option (List (String × String))
+  | [] => some []
+  | astPath :: moduleName :: rest => (pairs rest).map ((astPath, moduleName) :: ·)
+  | [_] => none
+
+def main (args : List String) : IO UInt32 := do
+  let some targets@(_ :: _) := pairs args
+    | IO.eprintln "usage: check-statements (<ast.json> <Module.Name>)+"
       return 2
   try
-    let verdicts ← check astPath moduleName
-    IO.println (render moduleName verdicts)
-    return if verdicts.all (·.status == "proven") then 0 else 1
+    initSearchPath (← findSysroot)
+    let session ← StatementCheck.Session.start
+    let mut code := 0
+    for (astPath, moduleName) in targets do
+      try
+        let verdicts ← check session astPath moduleName
+        IO.println (render moduleName verdicts)
+        unless verdicts.all (·.status == "proven") do code := max code 1
+      catch e =>
+        IO.eprintln s!"check-statements: {moduleName}: {e}"
+        code := 2
+    return code
   catch e =>
     IO.eprintln s!"check-statements: {e}"
     return 2

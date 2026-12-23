@@ -1120,8 +1120,8 @@ private def ambiguous : List Site → Bool
   | [] => false
   | st :: rest => rest.any (fun o => shadows (lemmaRank o.expr) (lemmaRank st.expr) && st.sameElement o) || ambiguous rest
 
-/-- Whether `e` branches on whether a value it holds is null: `let v = …; if (v === null)`. A `??` on a computed value
-and a union `match` are not split in a step's goal, hinted or not, so they get no hint. -/
+/-- Whether `e` branches on whether a value it holds is null: `let v = …; if (v === null)`. A `??` needs no
+split, and a union `match` is not split in a step's goal, hinted or not, so neither gets a hint. -/
 private def branches (e : Ast.Expr) : Bool :=
   (subterms e).any (· matches .ifNull ..)
 
@@ -1343,5 +1343,20 @@ def renderEquiv (m : Ast.Module) (moduleName : String) : String :=
   let used := (usedImports m).map (·.module)
   file moduleName ⟨moduleName :: used.map (· ++ ".Equiv"), "Semantics" :: used⟩
     (extendsLemmas m ++ importedLemmas m ++ m.functions.flatMap (equivalence m))
+
+/-- One function's generated text, for hashing on its own: its definition with its `__ast`, and the statement of its
+`__correct` theorem without the proof. -/
+structure FunctionText where
+  name : String
+  definition : String
+  statement : String
+
+/-- Fails instead of returning a function without a statement: a hash of nothing would match any theorem. -/
+def functionTexts (m : Ast.Module) : Except String (List FunctionText) :=
+  m.functions.mapM fun f => do
+    let some correct := (equivalence m f).find? (·.startsWith s!"theorem {f.name}__correct")
+      | throw s!"{f.name} has no theorem {f.name}__correct"
+    let statement :: _ :: _ := correct.splitOn " :=" | throw s!"{f.name}__correct has no proof"
+    return { name := f.name, definition := s!"{definition m f}\n\n{astDecl f}", statement }
 
 end Translate

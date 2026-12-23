@@ -1,0 +1,120 @@
+import PropertyRun.Mutate
+import PropertyRun.Fixtures
+import Golden.Decision.Properties
+
+/-! What `run` and `mutate` report, and that neither says more than it evaluated. -/
+
+open Lean
+
+namespace PropertyRun.Tests
+
+private def expect (label : String) (actual expected : Json) : IO Unit := do
+  unless actual == expected do throw (.userError s!"{label}: expected {expected.compress}, got {actual.compress}")
+
+private def expectError (label : String) (act : IO α) (text : String) : IO Unit := do
+  let message ← try discard act; pure "no error" catch e => pure e.toString
+  unless message.contains text do throw (.userError s!"{label}: expected an error with '{text}', got: {message}")
+
+/-- The named fields of a result line. -/
+private def only (keys : List String) (line : List (String × Json)) : Json :=
+  .mkObj (line.filter (keys.contains ·.1))
+
+private def json (text : String) : IO Json := IO.ofExcept (Json.parse text)
+
+private def request (text : String) : IO Request := do IO.ofExcept (Request.ofJson (← json text))
+
+private unsafe def runFixture (env : Environment) (text : String) : IO (List (String × Json)) := do
+  let requests ← resolveIn env `PropertyRun.Fixtures #[← request text]
+  let some (name, r) := requests[0]? | throw (.userError "no request")
+  runTheorem env 0 name r
+
+private unsafe def fixtures (env : Environment) : IO Unit := do
+  let counts := ["status", "held", "failed", "noPremise", "invalid"]
+  -- A brand value its check rejects is never judged.
+  let brand ← runFixture env "{\"theorem\":\"brand_binder\",\"inputs\":[[{\"$bigint\":\"3\"}],[{\"$bigint\":\"10\"}]]}"
+  expect "brand" (only (counts ++ ["firstInvalid"]) brand) (← json "{\"status\":\"tested\",\"held\":1,\"failed\":0,\"noPremise\":0,\"invalid\":1,
+    \"firstInvalid\":\"argument 0: {\\\"$bigint\\\":\\\"10\\\"} fails its brand's check\"}")
+  let rejected ← runFixture env "{\"theorem\":\"brand_binder\",\"inputs\":[[{\"$bigint\":\"10\"}]]}"
+  expect "only rejected values" (only ["status", "invalid"] rejected) (← json "{\"status\":\"untested\",\"invalid\":1}")
+  let nothing ← runFixture env "{\"theorem\":\"brand_binder\",\"inputs\":[]}"
+  expect "no inputs" (only counts nothing) (← json "{\"status\":\"untested\",\"held\":0,\"failed\":0,\"noPremise\":0,\"invalid\":0}")
+  -- One case per input, in order.
+  let cases ← runFixture env "{\"theorem\":\"guarded_conclusion\",\"each\":true,\"inputs\":[[{\"$bigint\":\"5\"},{\"$bigint\":\"0\"}],
+    [{\"$bigint\":\"5\"},{\"$bigint\":\"2\"}],[{\"$bigint\":\"-5\"},{\"$bigint\":\"0\"}],[{\"$bigint\":\"5\"},7]]}"
+  expect "each" (only (counts ++ ["cases"]) cases) (← json "{\"status\":\"tested\",\"held\":1,\"failed\":0,\"noPremise\":1,\"invalid\":1,\"cases\":[
+    {\"outcome\":\"held\",\"conjunct\":\"a + b = a\",\"sides\":\"left {\\\"$bigint\\\":\\\"5\\\"}, right {\\\"$bigint\\\":\\\"5\\\"}\"},
+    {\"outcome\":\"no-premise\"},{\"outcome\":\"no-premise\",\"hypothesis\":\"0 ≤ a\"},{\"outcome\":\"invalid\"}]}")
+  for name in ["absent", "Positive", "PropertyRun.readInt", "Nat.add_comm"] do
+    expectError name (runFixture env s!"\{\"theorem\":\"{name}\",\"inputs\":[]}") "no theorem of the module has this name"
+  for (name, reason) in [("implemented_by_override", "PropertyRun.replaced may not give what it means: it has @[implemented_by]"),
+      ("override_in_helper", "it has @[implemented_by]"), ("override_in_hypothesis", "it has @[implemented_by]"),
+      ("extern_override", "it has @[extern]"), ("partial_function", "opaque or partial"), ("csimp_override", "is @[csimp]"),
+      ("function_binder", "cannot be read"), ("exists_conclusion", "no Decidable instance")] do
+    let line ← runFixture env s!"\{\"theorem\":\"{name}\",\"inputs\":[]}"
+    expect name (only ["status"] line) (← json "{\"status\":\"untestable\"}")
+    unless ((only ["reason"] line).compress).contains reason do throw (.userError s!"{name}: {(only ["reason"] line).compress}")
+
+-- A failing case and the counterexample carry the same text.
+private unsafe def failingCase (env : Environment) : IO Unit := do
+  let text := "theorem wrong (a b : Int) : a = a ∧ a + b = a := by decide"
+  let env ← IO.ofExcept (← elaborate env "wrong" text .statements)
+  let line ← runTheorem env 0 `wrong (← request "{\"theorem\":\"wrong\",\"each\":true,\"inputs\":[[{\"$bigint\":\"2\"},{\"$bigint\":\"1\"}]]}")
+  expect "failed" (only ["status", "failed", "cases", "counterexample"] line) (← json "{\"status\":\"tested\",\"failed\":1,
+    \"cases\":[{\"outcome\":\"failed\",\"conjunct\":\"a + b = a\",\"sides\":\"left {\\\"$bigint\\\":\\\"3\\\"}, right {\\\"$bigint\\\":\\\"2\\\"}\"}],
+    \"counterexample\":{\"input\":[{\"$bigint\":\"2\"},{\"$bigint\":\"1\"}],\"conjunct\":\"a + b = a\",\"sides\":\"left {\\\"$bigint\\\":\\\"3\\\"}, right {\\\"$bigint\\\":\\\"2\\\"}\"}}")
+
+-- The kernel decides a statement with a hypothesis between two binders, and one with a premise before a `match`.
+private def kernel (env : Environment) : IO Unit := do
+  let text := "theorem between (x : Int) (h : 0 < x) (y : Int) : y < x := by decide
+theorem arm (n : Int) (o : Option Int) (h : 0 < n) : match o with | some v => v < n | none => True := by decide"
+  let env ← IO.ofExcept (← elaborate env "kernel" text .statements)
+  for (name, input, expected) in [(`between, "[{\"$bigint\":\"1\"},{\"$bigint\":\"2\"}]", some false),
+      (`between, "[{\"$bigint\":\"1\"},{\"$bigint\":\"0\"}]", some true), (`between, "[{\"$bigint\":\"-1\"},{\"$bigint\":\"5\"}]", some true),
+      (`arm, "[{\"$bigint\":\"1\"},{\"$bigint\":\"2\"}]", some false), (`arm, "[{\"$bigint\":\"1\"},null]", some true),
+      (`arm, "[{\"$bigint\":\"-1\"},{\"$bigint\":\"2\"}]", some true)] do
+    let some info := env.find? name | throw (.userError s!"no {name}")
+    let decided ← inMeta env (kernelDecides info.type (← IO.ofExcept (← json input).getArr?))
+    expect s!"{name} {input}" (toJson decided) (toJson expected)
+
+/-! ## Mutants of the golden decision module -/
+
+private unsafe def decision (base : Environment) (theorems : List String) (change : String × String) (fn : String) : IO Json := do
+  let read (module : Name) (file : String) : IO Source := return { module, text := ← IO.FS.readFile file }
+  let job : Job := {
+    modules := #[← read `Golden.Decision "Golden/Decision.lean"]
+    properties := ← read `Golden.Decision.Properties "Golden/Decision/Properties.lean"
+    requests := ← theorems.toArray.mapM request
+    all := true }
+  let ast ← json ((← IO.FS.readFile "Golden/Decision.ast.json").replace change.1 change.2)
+  let mutant := Json.mkObj [("id", "m"), ("module", "Golden.Decision"), ("fn", fn), ("ast", ast)]
+  return only ["status", "tested", "evaluated", "unaffected", "skipped", "kills"] (← runMutant job (.ofList [(0, base)]) mutant).1
+
+private unsafe def mutants (base : Environment) : IO Unit := do
+  let totals := "{\"approved\":{\"$bigint\":\"1\"},\"escalated\":{\"$bigint\":\"0\"},\"rejected\":{\"$bigint\":\"0\"}}"
+  let limits := "{\"autoApprove\":{\"$bigint\":\"1\"},\"hard\":{\"$bigint\":\"1\"}}"
+  let input := s!"[{limits},{totals}]"
+  let budget (inputs : String) := s!"\{\"theorem\":\"budget_used_in_range\",\"inputs\":[{inputs}]}"
+  let fn := "budgetUsedBasisPoints"
+  expect "unchanged" (← decision base [budget input] ("", "") fn) (← json "{\"status\":\"survived\",\"tested\":1,
+    \"evaluated\":[\"budget_used_in_range\"],\"unaffected\":[],\"skipped\":[],\"kills\":[]}")
+  let twice := ("\"value\": \"10000\"", "\"value\": \"20000\"")
+  expect "killed" (← decision base [budget input] twice fn) (← json (s!"\{\"status\":\"killed\",\"tested\":1,
+    \"evaluated\":[\"budget_used_in_range\"],\"unaffected\":[],\"skipped\":[],\"kills\":[\{\"theorem\":\"budget_used_in_range\",
+    \"kernel\":false,\"input\":{input}," ++ "\"conjunct\":\"Golden.Decision.budgetUsedBasisPoints limits totals ≤ 10000\",
+    \"sides\":\"left {\\\"$bigint\\\":\\\"20000\\\"}, right {\\\"$bigint\\\":\\\"10000\\\"}\"}]}"))
+  let nothing := "\"tested\":0,\"evaluated\":[],\"skipped\":[],\"kills\":[]"
+  expect "no inputs" (← decision base [budget ""] twice fn) (← json (s!"\{\"status\":\"untested\",\"unaffected\":[],{nothing}}"))
+  expect "no theorem reaches it" (← decision base [budget input] twice "cents")
+    (← json (s!"\{\"status\":\"untested\",\"unaffected\":[\"budget_used_in_range\"],{nothing}}"))
+  expectError "absent theorem" (decision base ["{\"theorem\":\"absent\",\"inputs\":[]}"] twice fn) "no theorem of the module has this name"
+  expectError "absent function" (decision base [budget input] twice "absent") "does not exist"
+
+-- One environment for every test: each more would hold another copy of the toolchain.
+#eval show IO Unit from do
+  let env ← load #[`PropertyRun.Fixtures]
+  fixtures env
+  failingCase env
+  kernel env
+  mutants env
+
+end PropertyRun.Tests

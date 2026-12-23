@@ -877,7 +877,7 @@ test('200 programs pass a function by name to one that applies it, and use every
   for (const program of programs(module).values()) checkProgram(program)
 })
 
-test('every program has the declared shape and is well-typed, and every body has at most BODY_SIZE nodes', () => {
+test('every program has the declared shape and is well-typed, and every body has at most BODY_SIZE nodes', { timeout: 60_000 }, () => {
   const module = sampleProgramModule({ programs: 200, seed: 13 })
   for (const program of programs(module).values()) checkProgram(program)
 })

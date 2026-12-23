@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@zodac/drt": "workspace:*",
-    "@zodac/frontend": "workspace:*"
+    "@zodac/frontend": "workspace:*",
+    "@zodac/governance": "workspace:*",
+    "@zodac/properties": "workspace:*"
   }
 }

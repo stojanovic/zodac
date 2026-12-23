@@ -3,6 +3,8 @@ import ts from 'typescript'
 
 export { ts }
 
+export const TYPESCRIPT_VERSION = ts.version
+
 export type TscDiagnostic = { readonly line: number; readonly column: number; readonly message: string }
 
 export type Checked = {
@@ -13,20 +15,37 @@ export type Checked = {
 
 const BIGINT_FLAGS = ts.TypeFlags.BigInt | ts.TypeFlags.BigIntLiteral
 
+const OPTIONS: ts.CompilerOptions = {
+  strict: true,
+  target: ts.ScriptTarget.ES2023,
+  module: ts.ModuleKind.NodeNext,
+  moduleResolution: ts.ModuleResolutionKind.NodeNext,
+  allowImportingTsExtensions: true,
+  noEmit: true,
+  lib: ['lib.es2023.d.ts'],
+  types: [],
+  skipLibCheck: true,
+}
+
+const parsedLibraries = new Map<string, ts.SourceFile | undefined>()
+
+/** Reads every file again for each program, except TypeScript's own library, which is most of the parsing and cannot change. */
+function compilerHost(): ts.CompilerHost {
+  const host = ts.createCompilerHost(OPTIONS)
+  const libraries = host.getDefaultLibLocation?.()
+  const parse = host.getSourceFile
+  host.getSourceFile = (file, ...rest) => {
+    if (libraries === undefined || path.dirname(file) !== path.normalize(libraries)) return parse(file, ...rest)
+    if (!parsedLibraries.has(file)) parsedLibraries.set(file, parse(file, ...rest))
+    return parsedLibraries.get(file)
+  }
+  return host
+}
+
 export function openFile(file: string): Checked {
   const resolved = path.resolve(file)
   // The program follows the file's imports, so the types of other theorem files resolve; they are named by their real extension.
-  const program = ts.createProgram([resolved], {
-    strict: true,
-    target: ts.ScriptTarget.ES2023,
-    module: ts.ModuleKind.NodeNext,
-    moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    allowImportingTsExtensions: true,
-    noEmit: true,
-    lib: ['lib.es2023.d.ts'],
-    types: [],
-    skipLibCheck: true,
-  })
+  const program = ts.createProgram([resolved], OPTIONS, compilerHost())
   const checker = program.getTypeChecker()
   const parsed = program.getSourceFile(resolved)
   return {

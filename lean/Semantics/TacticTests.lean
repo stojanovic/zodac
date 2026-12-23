@@ -65,7 +65,52 @@ def firstScores__ast : FunDecl where
   params := ["ps", "n"]
   body := .bin .add (.foldl (.range (.int 0) (.var "n")) (.int 0) "s" "i" (.let_ "p" (.elementAt (.var "ps") (.var "i")) (.ite (.bin .eq (.var "p") (.null)) (.var "s") (.bin .add (.var "s") (.field (.var "p") "score"))))) (.int 1)
 
-def table : Table := [doubledSum__ast, topTwo__ast, bump__ast, bumpedCount__ast, firstScores__ast]
+structure Q where
+  amount : Int
+  bonus : Option Int
+  deriving DecidableEq
+
+instance : Encode Q := ⟨fun r => .record [("amount", encode r.amount), ("bonus", encode r.bonus)]⟩
+
+@[translation_simp ←] theorem Q.encode__mk (amount : Int) (bonus : Option Int) :
+    encode (Q.mk amount bonus) = .record [("amount", encode amount), ("bonus", encode bonus)] := rfl
+
+@[translation_simp] theorem Q.field__amount (r : Q) : getField (encode r) "amount" = .ok (encode r.amount) := rfl
+
+@[translation_simp] theorem Q.field__bonus (r : Q) : getField (encode r) "bonus" = .ok (encode r.bonus) := rfl
+
+/-- What `v ?? fallback` erases to. -/
+def coalesced (v fallback : Expr) : Expr := .ite (.bin .eq v .null) fallback v
+
+/-- `??` on a field: no variable to case-split on. -/
+def bonusOf (q : Q) : Int := q.bonus.getD 0
+
+def bonusOf__ast : FunDecl where
+  name := "bonusOf"
+  params := ["q"]
+  body := .ite (.bin .eq (.field (.var "q") "bonus") .null) (.int 0) (.field (.var "q") "bonus")
+
+/-- `??` on a constant that holds a field, as an operand, with a computed fallback. -/
+def withBonus (q : Q) : Int :=
+  let bonus : Option Int := q.bonus
+  q.amount - (bonus.getD (q.amount * 2))
+
+def withBonus__ast : FunDecl where
+  name := "withBonus"
+  params := ["q"]
+  body := .let_ "bonus" (.field (.var "q") "bonus") (.bin .sub (.field (.var "q") "amount") (.ite (.bin .eq (.var "bonus") .null) (.bin .mul (.field (.var "q") "amount") (.int 2)) (.var "bonus")))
+
+/-- `??` on a field in a callback whose combinator is not the whole result. -/
+def bonuses (qs : List Q) : Int :=
+  (qs.foldl (fun s q => s + (q.bonus.getD 0)) (0 : Int)) + 1
+
+def bonuses__ast : FunDecl where
+  name := "bonuses"
+  params := ["qs"]
+  body := .bin .add (.foldl (.var "qs") (.int 0) "s" "q" (.bin .add (.var "s") (.ite (.bin .eq (.field (.var "q") "bonus") .null) (.int 0) (.field (.var "q") "bonus")))) (.int 1)
+
+def table : Table :=
+  [doubledSum__ast, topTwo__ast, bump__ast, bumpedCount__ast, firstScores__ast, bonusOf__ast, withBonus__ast, bonuses__ast]
 
 theorem doubledSum__limit (xss : List (List Int)) :
     limit table "doubledSum" [encode xss] = .ok (encode (doubledSum xss)) := by
@@ -88,6 +133,15 @@ theorem firstScores__limit (ps : List P) (n : Int) :
     limit table "firstScores" [encode ps, encode n] = .ok (encode (firstScores ps n)) := by
   translation_call firstScores__ast [firstScores__ast, firstScores]
     steps [fun s i => ((let p : Option P := elementAt ps i; (match p with | none => s | some p => s + p.score)) : Int)]
+
+theorem bonusOf__limit (q : Q) : limit table "bonusOf" [encode q] = .ok (encode (bonusOf q)) := by
+  translation_call bonusOf__ast [bonusOf__ast, bonusOf]
+
+theorem withBonus__limit (q : Q) : limit table "withBonus" [encode q] = .ok (encode (withBonus q)) := by
+  translation_call withBonus__ast [withBonus__ast, withBonus]
+
+theorem bonuses__limit (qs : List Q) : limit table "bonuses" [encode qs] = .ok (encode (bonuses qs)) := by
+  translation_call bonuses__ast [bonuses__ast, bonuses]
 
 theorem firstScores__correct (ps : List P) (n : Int) :
     Returns table "firstScores" [encode ps, encode n] (encode (firstScores ps n)) :=

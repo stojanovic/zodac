@@ -5,6 +5,10 @@ coverage/
 lean/.lake/
 # Per-module reports `zodac verify` writes next to the generated Lean
 lean/**/*.report.json
+# Saved results of Node comparisons, property tests and mutation runs, which `zodac verify` reads
+lean/**/*.drt.json
+lean/**/*.properties.json
+lean/**/*.mutation.json
 # Session state for the status line and the decision ticker
 tmp/
 # /feature-prep briefs are working notes, not part of the record

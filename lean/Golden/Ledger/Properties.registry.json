@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "module": "Golden.Ledger.Properties",
+  "checks": [],
+  "properties": [
+    {
+      "theorem": "spend_per_requester_sums_to_total",
+      "sentence": "Spend per requester adds up to the total.",
+      "assumptions": [],
+      "process": "before-process"
+    },
+    {
+      "theorem": "sorting_keeps_requests_in_amount_order",
+      "sentence": "Sorting keeps every request and orders them by amount.",
+      "assumptions": [],
+      "process": "before-process"
+    },
+    {
+      "theorem": "kind_totals_add_up",
+      "sentence": "The purchase total matches the purchases, and purchases plus refunds equal the total.",
+      "assumptions": [],
+      "process": "before-process"
+    },
+    {
+      "theorem": "combined_purchases_add",
+      "sentence": "Two months' purchases together equal the sum of each.",
+      "assumptions": [],
+      "process": "before-process"
+    }
+  ],
+  "acceptedSurvivors": [],
+  "approvals": []
+}

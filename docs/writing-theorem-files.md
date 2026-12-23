@@ -1,0 +1,451 @@
+# Writing theorem files
+
+A theorem file holds pure business logic in the part of TypeScript that Zodac can translate to Lean. Production runs the file as it is. Its name ends in `.theorem.ts`, `.zodac.ts` or `.lean.ts`.
+
+A file compiles as a whole or not at all: each rejected construct is reported with a code from [diagnostics.md](diagnostics.md), and that table names the rewrite. The [lint plugin](../packages/lint/README.md) shows most of them while you type. A test compiles every example below.
+
+## The short version
+
+- Every number is a `bigint`. Money and percentages are scaled whole numbers, such as cents and basis points.
+- Everything is `readonly`, and every function returns a value for every input: no `throw`, no `undefined`, no mutation.
+- Declare types and functions above their first use, and write out every parameter and return type.
+- Strings appear only as the tag of a union. Use a `bigint` id otherwise.
+- Import only from `@zodac/stdlib` and other theorem files. Reading the clock, a database or the network happens outside, and the result comes in as a parameter.
+
+## Records, conditions and null
+
+```ts
+export type Order = {
+  readonly amount: bigint
+  readonly discount: bigint | null
+  readonly gift: boolean
+}
+
+export function total(order: Order): bigint {
+  if (order.gift) return 0n
+  const discount = order.discount
+  if (discount === null) return order.amount
+  return order.amount > discount ? order.amount - discount : 0n
+}
+
+export function withoutDiscount(order: Order): Order {
+  return { ...order, discount: null }
+}
+```
+
+- A condition is a boolean: write `x > 0n`, not `x`.
+- `null` is the only absent value. Test it with `=== null` or use `??`. Put a nullable field in a `const` before you test it, as `discount` above.
+- A record literal names every field, or spreads one value of the same type first.
+- `===` compares `bigint`, `boolean`, tags and `null`. For records and arrays, use `equals` from `@zodac/stdlib`.
+
+## Unions and switch
+
+Every variant has the same tag field with its own string. A `switch` covers every variant, or has a `default`, and every case ends in `return`.
+
+```ts
+export type Payment =
+  | { readonly kind: 'card'; readonly amount: bigint }
+  | { readonly kind: 'split'; readonly first: Payment; readonly second: Payment }
+
+export function paid(payment: Payment): bigint {
+  switch (payment.kind) {
+    case 'card':
+      return payment.amount
+    case 'split':
+      return paid(payment.first) + paid(payment.second)
+  }
+}
+```
+
+## Division
+
+A divisor must be known not to be zero. `nonZero` gives a value to test once and then divide by; `divide` and `remainder` return a `Result`.
+
+```ts
+import { type DivisionByZero, type Result, divide, nonZero } from '@zodac/stdlib'
+
+export function share(amount: bigint, people: bigint): bigint {
+  const count = nonZero(people)
+  if (count === null) return 0n
+  return amount / count
+}
+
+export function ratio(part: bigint, whole: bigint): Result<bigint, DivisionByZero> {
+  return divide(part * 10000n, whole)
+}
+```
+
+Division truncates toward zero, as in JavaScript: `-7n / 2n` is `-3n`. In a Lean property, `/` and `%` on `Int` round differently for negative numbers. Write `Int.tdiv` and `Int.tmod` there to say what the program does.
+
+## Errors as values
+
+Return a `Result` where other code would throw. The error is a tagged type of your own.
+
+```ts
+import { type Result, err, ok } from '@zodac/stdlib'
+
+export type TooLarge = { readonly kind: 'tooLarge'; readonly available: bigint }
+
+export function withdraw(balance: bigint, amount: bigint): Result<bigint, TooLarge> {
+  if (amount > balance) return err({ kind: 'tooLarge', available: balance })
+  return ok(balance - amount)
+}
+
+export function balanceAfter(balance: bigint, amount: bigint): bigint {
+  const result = withdraw(balance, amount)
+  return result.ok ? result.value : balance
+}
+```
+
+## Brands
+
+A `Brand` keeps two kinds of `bigint` apart. A `Checked` brand also carries a condition: it has one constructor, in exactly this form, and a property may then rely on the condition.
+
+```ts
+import { type Brand, type Checked } from '@zodac/stdlib'
+
+export type UserId = Brand<bigint, 'UserId'>
+
+export type Cents = Checked<bigint, 'Cents'>
+
+export function cents(n: bigint): Cents | null {
+  return n >= 0n ? (n as Cents) : null
+}
+
+export type Account = { readonly owner: UserId; readonly balance: Cents }
+```
+
+## Arrays
+
+`map`, `filter`, `reduce`, `concat`, `every` and `some` are methods. Length, index, slicing, ranges and sorting come from `@zodac/stdlib`, because the JavaScript versions use `number` or `undefined`.
+
+```ts
+import { elementAt, length, slice, sortBy } from '@zodac/stdlib'
+
+export type Item = { readonly id: bigint; readonly price: bigint }
+
+export function sum(items: readonly Item[]): bigint {
+  return items.reduce((total, item) => total + item.price, 0n)
+}
+
+export function cheapest(items: readonly Item[]): Item | null {
+  return elementAt(
+    sortBy(items, (item) => item.price),
+    0n,
+  )
+}
+
+export function withoutLast(items: readonly Item[]): readonly Item[] {
+  return slice(items, 0n, length(items) - 1n)
+}
+
+export function add(items: readonly Item[], item: Item): readonly Item[] {
+  return [...items, item]
+}
+```
+
+`OrderedMap` holds values by `bigint` key, with `emptyMap`, `get`, `set`, `remove`, `size` and `entries`.
+
+## Loops
+
+The only loop is `for...of`, over an array or `range(start, end)`. Its body updates `let` variables declared before it, and the function returns after it. There is no loop inside a loop: put the inner one in a function of its own.
+
+```ts
+import { elementAt, length, range } from '@zodac/stdlib'
+
+export function weighted(prices: readonly bigint[]): bigint {
+  let total = 0n
+  for (const i of range(0n, length(prices))) {
+    const price = elementAt(prices, i)
+    if (price !== null) total += price * i
+  }
+  return total
+}
+```
+
+Give `range` an end that is bounded, such as a length. `range(0n, n)` builds an array of `n` elements, and `zodac drt` tries very large values of a `bigint` parameter, so it runs out of memory.
+
+## Recursion
+
+A recursive call must pass a smaller value, so that Lean accepts that it ends. Three forms count: a field of the union being switched on (`paid` above), the `tail` from `uncons`, and `n - 1n` below a guard.
+
+```ts
+import { max, uncons } from '@zodac/stdlib'
+
+export function largest(xs: readonly bigint[], soFar: bigint): bigint {
+  const next = uncons(xs)
+  if (next === null) return soFar
+  return largest(next.tail, max(soFar, next.head))
+}
+
+export function compound(amount: bigint, years: bigint): bigint {
+  if (years <= 0n) return amount
+  return compound(amount + amount, years - 1n)
+}
+```
+
+Lean has no stack limit and Node does, so prefer a loop for input that can be thousands of items long.
+
+## Generics and function values
+
+```ts
+export function sumBy<T>(xs: readonly T[], f: (x: T) => bigint): bigint {
+  return xs.reduce((total, x) => total + f(x), 0n)
+}
+
+export function above(floor: bigint): (x: bigint) => boolean {
+  return (x) => x > floor
+}
+
+export function sum(xs: readonly bigint[]): bigint {
+  return sumBy(xs, (x) => x)
+}
+
+export function sumAbove(xs: readonly bigint[], floor: bigint): bigint {
+  return sum(xs.filter(above(floor)))
+}
+```
+
+A type parameter has no `extends` and no default. An arrow may not read a `let` variable: copy it into a `const` first.
+
+## Several files
+
+Import by name, with the real extension.
+
+```ts
+// money.theorem.ts
+export function isAmount(x: bigint): boolean {
+  return 0n <= x && x <= 1000000000n
+}
+```
+
+```ts
+import { isAmount } from './money.theorem.ts'
+
+export function isTransfer(amount: bigint, fee: bigint): boolean {
+  return isAmount(amount) && isAmount(fee) && fee <= amount
+}
+```
+
+- Files may not import each other in a cycle (S129). Move what both need into a third file.
+- When a file imports several others, the last one must import the rest, directly or through another (S134).
+- Two files in one directory may not differ only in their suffix (S130).
+- In `zodac.config.json`, list a file after the ones it imports.
+
+## Names
+
+Letters and digits, joined by single underscores. Lean keywords, everything `@zodac/stdlib` exports and a few names of Zodac's own are taken, so `end`, `have`, `from`, `set` and `size` are rejected (S116), and so are `limit`, `lookup`, `run`, `Value`, `Shape` and `Table`. [diagnostics.md](diagnostics.md#reserved-words-s116) has the list.
+
+## What is rejected
+
+One example per code, except the three codes under "Several files". The comment says what to write instead. Some mistakes also cause a second report, so start with the first.
+
+```ts rejected
+// S100: correct the TypeScript error first
+export function f(a: bigint): bigint {
+  return missing
+}
+
+// S101: type it bigint and write 2n
+export function f(a: bigint): bigint {
+  const n = 2
+  return a
+}
+
+// S102: use const
+export function f(a: bigint): bigint {
+  let b = a
+  return b
+}
+
+// S103: no return, break or while; use filter, some or recursion on uncons(xs)
+export function f(xs: readonly bigint[]): bigint {
+  for (const x of xs) {
+    if (x > 0n) return x
+  }
+  return 0n
+}
+
+// S104: return a Result or null
+export function f(a: bigint): bigint {
+  if (a < 0n) {
+    throw new Error('negative')
+  }
+  return a
+}
+
+// S105: readonly note: bigint | null
+export type Order = { readonly note?: bigint }
+
+// S106: a > 0n
+export function f(a: bigint): bigint {
+  return a ? 1n : 0n
+}
+
+// S107: ===
+export function f(a: bigint, b: bigint): boolean {
+  return a == b
+}
+
+// S108: declare g above f
+export function f(a: bigint): bigint {
+  return g(a)
+}
+export function g(a: bigint): bigint {
+  return a
+}
+
+// S109: build a new value with const
+export function f(a: bigint): bigint {
+  a = a + 1n
+  return a
+}
+
+// S110: divide by a nonZero(n), or use divide(a, b)
+export function f(a: bigint, b: bigint): bigint {
+  return a / b
+}
+
+// S111: readonly amount: bigint
+export type Order = { amount: bigint }
+
+// S112: write it with supported operators, here a * a
+export function f(a: bigint): bigint {
+  return a ** 2n
+}
+
+// S113: import { max } from '@zodac/stdlib'
+import * as lib from '@zodac/stdlib'
+export function f(a: bigint): bigint {
+  return lib.max(a, 0n)
+}
+
+// S114: name every field of the record type
+export function f(a: bigint): bigint {
+  const pair = { a, b: a }
+  return pair.a
+}
+
+// S115: use a bigint id, or a union's tag
+export type User = { readonly name: string }
+
+// S116: rename it
+export function theorem(a: bigint): bigint {
+  return a
+}
+
+// S118: write the return type
+export function f(a: bigint) {
+  return a
+}
+
+// S119: declare Item above Order
+export type Order = { readonly item: Item }
+export type Item = { readonly price: bigint }
+
+// S120: put nothing after a return
+export function f(a: bigint): bigint {
+  if (a > 0n) {
+    return a
+    const b = a
+  }
+  return 0n
+}
+
+// S121: add the missing case or a default
+export type Mark = { readonly kind: 'dot' } | { readonly kind: 'line' }
+export function f(m: Mark): bigint {
+  switch (m.kind) {
+    case 'dot':
+      return 0n
+  }
+  return 1n
+}
+
+// S122: build it with cents(n)
+import { type Checked } from '@zodac/stdlib'
+export type Cents = Checked<bigint, 'Cents'>
+export function cents(n: bigint): Cents | null {
+  return n >= 0n ? (n as Cents) : null
+}
+export function f(n: bigint): Cents {
+  return n as Cents
+}
+
+// S123: give the brand its one constructor
+import { type Checked } from '@zodac/stdlib'
+export type Cents = Checked<bigint, 'Cents'>
+
+// S124: give every variant a tag field
+export type Mark = { readonly width: bigint } | { readonly radius: bigint }
+
+// S125: end every case with return, and put nothing after the switch
+export type Mark = { readonly kind: 'dot' } | { readonly kind: 'line' }
+export function f(m: Mark): bigint {
+  switch (m.kind) {
+    case 'dot':
+      return 0n
+    default:
+      break
+  }
+  return 1n
+}
+
+// S126: remove the second case
+export type Mark = { readonly kind: 'dot' } | { readonly kind: 'line' }
+export function f(m: Mark): bigint {
+  switch (m.kind) {
+    case 'dot':
+      return 0n
+    case 'dot':
+      return 1n
+    default:
+      return 2n
+  }
+}
+
+// S127: length(xs), and elementAt(xs, 0n) for an element
+export function f(xs: readonly bigint[]): boolean {
+  return xs.length === xs.length
+}
+
+// S131: pass a smaller value on every path
+export function f(n: bigint): bigint {
+  return f(n + 1n)
+}
+
+// S132: copy total into a const and read that
+export function f(xs: readonly bigint[]): readonly bigint[] {
+  let total = 0n
+  for (const x of xs) {
+    total += x
+  }
+  const shift = (x: bigint): bigint => x + total
+  return xs.map(shift)
+}
+
+// S133: remove the extends
+export function f<T extends bigint>(x: T): T {
+  return x
+}
+```
+
+## When a file compiles and a function does not prove
+
+A function that compiles can still be reported as unproven, because Lean could not finish the proof that the translation is right. The comparison with Node still covers it. One such function also stops the proofs of others in its file, so correct it first. These are known causes:
+
+| What does not prove | Write instead |
+| --- | --- |
+| A filtered array passed to a generic function: `sumBy(xs.filter(f), g)` | Pass it to a function with concrete types that calls the generic one, as `sum` above. |
+| A callback that branches on something it computed | Move the callback's body into a function of its own and call that. |
+
+"Known proof limits" in [render-rules.md](render-rules.md#known-proof-limits) lists the others.
+
+## Code that is easy to state properties about
+
+- One function per rule, named after the rule. A property can only mention what is exported.
+- Put the check of an input in a function of its own that returns a boolean, such as `isValid`. A property then takes `isValid x = true` as its assumption.
+- Name a limit once, in a function such as `maxAmount()`.
+- Return the parts a rule is about as fields of the result, not only the final total.
+
+[properties.md](properties.md) says how to state and approve a property.

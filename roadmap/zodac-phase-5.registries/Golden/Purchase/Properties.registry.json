@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "module": "Golden.Purchase.Properties",
+  "checks": [],
+  "properties": [
+    {
+      "theorem": "conservation",
+      "sentence": "The approved, escalated and rejected totals together grow by exactly the amount requested.",
+      "assumptions": [],
+      "process": "before-process"
+    },
+    {
+      "theorem": "exact_tiers",
+      "sentence": "A request is approved up to the auto-approve limit, escalated up to the hard limit and rejected above it, changing only that total.",
+      "assumptions": [],
+      "process": "before-process"
+    },
+    {
+      "theorem": "saved_example_200_plus_40",
+      "sentence": "With $200 committed, a $40 request is approved under limits of $250 and $1,000.",
+      "assumptions": [],
+      "process": "before-process"
+    }
+  ],
+  "acceptedSurvivors": [],
+  "approvals": []
+}

@@ -372,6 +372,28 @@ describe('arbitraryFor', () => {
     expect(values).toContain(-1n)
   })
 
+  test('ints replaces what an int is drawn from, also in a record, an array, a nullable and under a brand', () => {
+    const ints = () => fc.constantFrom(500n, 501n)
+    const draw = (type: AstType) => fc.sample(arbitraryFor(type, types, { ints }), { numRuns: 100, seed: 1 })
+    expect(new Set(draw(int))).toEqual(new Set([500n, 501n]))
+    for (const value of draw(named('Limits')) as { autoApprove: bigint; hard: bigint }[]) {
+      expect([500n, 501n]).toContain(value.autoApprove)
+      expect([500n, 501n]).toContain(value.hard)
+    }
+    expect(new Set((draw({ kind: 'array', element: int }) as Value[][]).flat())).toEqual(new Set([500n, 501n]))
+    expect(new Set(draw({ kind: 'nullable', inner: int }))).toEqual(new Set([null, 500n, 501n]))
+    expect(new Set(draw({ kind: 'brand', name: 'Id' }))).toEqual(new Set([500n, 501n]))
+  })
+
+  test('a pool is taken on its own or beside ints', () => {
+    const pool = createPool()
+    const type: AstType = { kind: 'function', params: [int], result: int }
+    const [alone] = fc.sample(arbitraryFor(type, types, pool), { numRuns: 1, seed: 1 })
+    const [beside] = fc.sample(arbitraryFor(type, types, { pool, ints: () => fc.constant(0n) }), { numRuns: 1, seed: 1 })
+    expect(alone).toBeInstanceOf(FunctionRef)
+    expect(beside).toEqual(alone)
+  })
+
   test('throws on an unknown type name or a name of another kind', () => {
     expect(() => arbitraryFor(named('Missing'), types)).toThrow(/Missing/)
     expect(() => arbitraryFor({ kind: 'array', element: named('Missing') }, types)).toThrow(/Missing/)

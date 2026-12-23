@@ -33,8 +33,9 @@ It catches correctness bugs in the main paths.
 
 ### Categories
 
-**The trusted base.** The statement checker, the gate, the approved axiom list, `eval`, and
-standard-library lemma statements.
+**The trusted base.** The statement checker, the gate, the approved axiom list, `eval`,
+standard-library lemma statements, PropertyCheck, and the registry and approval rules of
+`packages/governance`.
 - Can a theorem pass the checker while stating something weaker than the expected statement:
   an added hypothesis, another function's AST, a different encoder, an implicit argument
   that changes meaning?
@@ -42,6 +43,9 @@ standard-library lemma statements.
   axioms the kernel reports, not at the source text?
 - Does a check that cannot run (a missing file, a Lean error, an empty list) report failure,
   or does it report nothing and pass?
+- Can a change approve itself: are the approver list, the `approvals` key and the earlier
+  registries read from the base commit, never from the working tree once the base has them?
+- Can what a property says change while its approved digest stays the same?
 
 **JavaScript and Lean disagreeing.** Anything touching `eval`, the subset rules or the
 frontend's desugaring.
@@ -66,8 +70,12 @@ crosses between Node and Lean.
   codec that hides a difference?
 - Is a mutant counted as killed only by a counterexample, never by a proof that stopped
   going through?
+- Can a property be reported "tested" when too few inputs met its assumptions, Lean could not
+  evaluate or read one, or the result is from an older source? Each of those is "not tested"
+  or stale, with the reason, and never a pass.
 
-**Generated and locked output.** The elaborator's output, the lock file, the regenerate check.
+**Generated and locked output.** The elaborator's output, the lock file `zodac.lock` (its
+rules are in `docs/lock-file.md`), the regenerate check.
 - Is the output the same on every run for the same input: map order, file order, names?
 - Does the lock hash change when a callee changes, and stay the same when only formatting
   or comments change?

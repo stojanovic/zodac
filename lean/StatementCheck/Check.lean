@@ -1,6 +1,7 @@
 import Lean
 import Semantics
 import Ast.Json
+import StatementCheck.Replay
 
 /-!
 Decides whether each function's equivalence theorem is reported proven. The expected statement is
@@ -25,8 +26,6 @@ structure Verdict where
   status : String
   reasons : List String
   deriving Repr, BEq
-
-def approvedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 
 structure Namespaces where
   defs : Name
@@ -437,54 +436,13 @@ private def kernelProves (label : String) (expected : Expr) (proof : Name) : Met
   | .ok _ => pure true
   | .error _ => pure false
 
-/-- The toolchain modules the replay starts from. Everything they do not load is replayed, so a proof
-that needs a toolchain module `Lean` does not import is rejected (never passed). Importing `Std` too
-would avoid that, but doubles the memory each check takes. -/
-private def toolchainImports : Array Import := #[{ module := `Lean }]
-
-/-- Whether `n` was declared in one of the modules `base` loaded: decided by the exact module set,
-not by a name prefix, so a project module called `Lean.Something` is still replayed. -/
-private def fromToolchain (base env : Environment) (n : Name) : Bool :=
-  match env.getModuleIdxFor? n with
-  | some idx => base.header.moduleNames.contains env.header.moduleNames[idx.toNat]!
-  | none => false
-
-/-- Every constant `root` depends on outside the toolchain, with whole inductive groups,
-so `replay` can rebuild their constructors and recursors. -/
-private partial def projectClosure (base env : Environment) (root : Name) : Std.HashMap Name ConstantInfo := Id.run do
-  let mut seen : Std.HashMap Name ConstantInfo := {}
-  let mut todo := [root]
-  while !todo.isEmpty do
-    let n := todo.head!
-    todo := todo.tail!
-    if seen.contains n || fromToolchain base env n then continue
-    let some ci := env.find? n | continue
-    seen := seen.insert n ci
-    let related : List Name := match ci with
-      | .inductInfo i => i.all ++ i.ctors ++ i.all.map mkRecName
-      | .ctorInfo c => [c.induct]
-      | .recInfo r => r.all
-      | _ => []
-    todo := related ++ ci.getUsedConstantsAsSet.toList ++ todo
-  return seen
-
-/-- Sends the theorem and every non-toolchain constant it depends on back through the kernel, on top
-of an environment holding only the toolchain. Built modules are trusted when imported, and a module
-can add a declaration without kernel checking (`debug.skipKernelTC`), so the theorem's stored type
-alone proves nothing about its proof. -/
-private def proofReplays (base : Environment) (thm : Name) : MetaM Bool := do
-  try
-    discard <| base.toKernelEnv.replay (projectClosure base (← getEnv) thm)
-    pure true
-  catch _ => pure false
-
 private def astDiffers (defs : Name) (f : Ast.Function) : MetaM Bool := do
   let some info := (← getEnv).find? (Name.mkStr defs (f.name ++ "__ast")) | return false
   match info.value? with
   | some value => return !(← kernelDefEq value (toExpr f.toFunDecl))
   | none => return true
 
-private def checkFunction (base : Environment) (ast : Ast.Module) (ns : Namespaces) (f : Ast.Function) : MetaM Verdict := do
+private def checkFunction (replayer : Replayer) (ast : Ast.Module) (ns : Namespaces) (f : Ast.Function) : MetaM Verdict := do
   let fn := Name.mkStr ns.defs f.name
   let thm := Name.mkStr ns.theorems (f.name ++ "__correct")
   let env ← getEnv
@@ -496,29 +454,44 @@ private def checkFunction (base : Environment) (ast : Ast.Module) (ns : Namespac
     reasons := reasons.push "not a theorem"
   unless (← kernelProves f.name (← expectedStatement ast ns.defs f) thm) do
     reasons := reasons.push "statement differs from the expected statement"
-  unless (← proofReplays base thm) do
+  unless (← replayer.proves env thm) do
     reasons := reasons.push "proof does not pass the kernel"
-  let unapproved := (← collectAxioms thm).toList.filter (!approvedAxioms.contains ·)
+  let unapproved ← unapprovedAxioms thm
   unless unapproved.isEmpty do
     reasons := reasons.push s!"unapproved axioms: {", ".intercalate (unapproved.map toString)}"
   return verdict f.name reasons.toList
 
-/-- One verdict per AST function, in order. A type, own or imported, or a table that differs from the AST rejects
-every function; a table that differs also names each function whose own `__ast` differs.
+/-- The verdicts that need no proof: a type, own or imported, or a table that differs from the AST rejects every
+function; a table that differs also names each function whose own `__ast` differs.
 An AST with no functions is an error: an empty report would pass while proving nothing. -/
-unsafe def checkModule (ast : Ast.Module) (defs theorems : Name) : MetaM (List Verdict) := do
+private def rejectedByShape? (ast : Ast.Module) (defs : Name) : MetaM (Option (List Verdict)) := do
   if ast.functions.isEmpty then throwError "the AST declares no functions, so there is nothing to check"
   let s := Scope.ofModule ast defs
   let structural ← s.types.filterMapM (typeReason s)
   unless structural.isEmpty do
-    return ast.functions.map fun f => verdict f.name structural
-  if let some reason ← tableReason ast defs then
-    return ← ast.functions.mapM fun f => do
-      let own := if ← astDiffers defs f then ["AST differs from the frontend's AST"] else []
-      return verdict f.name (reason :: own)
+    return some (ast.functions.map fun f => verdict f.name structural)
+  let some reason ← tableReason ast defs | return none
+  return some (← ast.functions.mapM fun f => do
+    let own := if ← astDiffers defs f then ["AST differs from the frontend's AST"] else []
+    return verdict f.name (reason :: own))
+
+/-- One verdict per AST function, in order. -/
+def checkModuleWith (replayer : Replayer) (ast : Ast.Module) (ns : Namespaces) : MetaM (List Verdict) := do
+  if let some verdicts ← rejectedByShape? ast ns.defs then return verdicts
+  ast.functions.mapM (checkFunction replayer ast ns)
+
+/-- Never inlined: the replayer refers into the memory `checkModule` frees, so it must be dropped when this returns. -/
+@[noinline] private def checkOnBase (base : Environment) (ast : Ast.Module) (ns : Namespaces) : MetaM (List Verdict) := do
+  let replayer ← Replayer.new base
+  ast.functions.mapM (checkFunction replayer ast ns)
+
+/-- One verdict per AST function, in order, on a toolchain environment of its own, for a caller that already runs in
+the module's environment. It finds the toolchain on the caller's search path; `Session` does not trust that path. -/
+unsafe def checkModule (ast : Ast.Module) (defs theorems : Name) : MetaM (List Verdict) := do
+  if let some verdicts ← rejectedByShape? ast defs then return verdicts
   let base ← importModules toolchainImports {}
   try
-    ast.functions.mapM (checkFunction base ast ⟨defs, theorems⟩)
+    checkOnBase base ast ⟨defs, theorems⟩
   finally
     -- An imported environment stays mapped until freed, so without this every check in one process keeps
     -- its own copy of the toolchain (about 1 GB each). The verdicts hold no reference into it.

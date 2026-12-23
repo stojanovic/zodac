@@ -438,8 +438,8 @@ const FUNCTION_VALUES = [
   '  const g = f',
   '  const allAbove = xs.every((x) => g(x) > op.stepOf(x))',
   '  const anyAbove = xs.some((x) => f(x) > twice(x))',
-  '  const found = xs.find((x) => x > op.topValue) ?? 0n',
-  '  return allAbove && anyAbove ? op.stepOf(found) : runOp(op, f, xs)',
+  '  const found = xs.find((x) => x > op.topValue)',
+  '  return allAbove && anyAbove ? op.stepOf(op.topValue) : runOp(op, f, xs)',
   '}',
   '',
 ]
@@ -469,6 +469,8 @@ const SPREADS = [
 ]
 
 const CAPTURES = [
+  'export type Pair = { readonly total: bigint; readonly y: bigint }',
+  '',
   'export function capture(xs: readonly bigint[]): bigint {',
   '  let total = 0n',
   '  const base = 1n',
@@ -478,9 +480,9 @@ const CAPTURES = [
   '  const f = function (y: bigint): bigint {',
   '    return y + total',
   '  }',
-  '  const g = (total: bigint): bigint => total + base',
-  '  const h = (y: bigint) => ({ total, y })',
-  '  return f(total) + g(total) + h(base).y',
+  '  const h = (y: bigint): Pair => ({ total, y })',
+  '  const above = xs.filter(function (y) { return y > total })',
+  '  return f(total) + h(base).y + above.reduce((sum, y) => sum + y, total)',
   '}',
   '',
 ]
@@ -509,12 +511,12 @@ const BOUNDED = [
   '}',
   '',
   'export function values(boxes: readonly Box<bigint>[]): readonly bigint[] {',
-  '  return boxes.map(<V>(box: Box<bigint>): bigint => box.value)',
+  '  return boxes.map((box) => box.value)',
   '}',
   '',
 ]
 
-// matchesFrontend is false where the sample fails tsc or the frontend does not implement the construct yet.
+// matchesFrontend is false only where the sample fails tsc, which the frontend reports as S100 before anything else.
 type Sample = {
   readonly name: string
   readonly source: readonly string[]
@@ -562,6 +564,12 @@ const SAMPLES: readonly Sample[] = [
     ],
   },
   {
+    name: 'S118 at a function without a return type, which passes tsc',
+    source: ['export function untyped(b: bigint) {', '  return b', '}', ''],
+    matchesFrontend: true,
+    expected: [expected('1:17 subset/typed-signatures', 'S118', 'untyped')],
+  },
+  {
     name: 'S120 after a return and at a branch without one, S125 at a case without return and after a switch, S126 at a repeated or non-literal case, none in a switch on (x).tag',
     source: RETURNS,
     matchesFrontend: true,
@@ -601,7 +609,7 @@ const SAMPLES: readonly Sample[] = [
     name: 'S113 at a default, namespace or side-effect import, a path without a theorem suffix and a re-export, not at named imports from theorem files of each suffix',
     source: IMPORTS,
     others: OTHERS,
-    matchesFrontend: false,
+    matchesFrontend: true,
     expected: [
       expected('5:1 subset/no-imports', 'S113', "import halve from './halve.theorem.ts'"),
       expected('6:1 subset/no-imports', 'S113', "import * as both from './twice.zodac.ts'"),
@@ -615,7 +623,7 @@ const SAMPLES: readonly Sample[] = [
     name: 'S108 at a method other than reduce, map, filter, concat, every and some, not at an imported function, a parameter, a const, a field or a self call',
     source: FUNCTION_VALUES,
     others: OTHERS,
-    matchesFrontend: false,
+    matchesFrontend: true,
     expected: [expected('9:17 subset/earlier-calls', 'S108', 'xs.find((x) => x > op.topValue)')],
   },
   {
@@ -627,29 +635,29 @@ const SAMPLES: readonly Sample[] = [
   {
     name: 'S114 at a record literal whose spread is not the single first property, not at one leading spread',
     source: SPREADS,
-    matchesFrontend: false,
+    matchesFrontend: true,
     expected: [expected('7:20 subset/leading-spread', 'S114', '{ x: 1n, ...l }'), expected('8:20 subset/leading-spread', 'S114', '{ ...l, ...p }')],
   },
   {
-    name: 'S132 at a read of an outer let inside an arrow or function expression, not at a shadowing parameter or a read outside it',
+    name: 'S132 at a read of an outer let inside a function value, not inside an inline callback or outside every function',
     source: CAPTURES,
-    matchesFrontend: false,
+    matchesFrontend: true,
     expected: [
-      expected('5:46 subset/no-let-capture', 'S132', 'total'),
-      expected('8:16 subset/no-let-capture', 'S132', 'total'),
-      expected('11:31 subset/no-let-capture', 'S132', 'total'),
+      expected('10:16 subset/no-let-capture', 'S132', 'total'),
+      expected('12:37 subset/no-let-capture', 'S132', 'total'),
+      expected('13:53 subset/no-let-capture', 'S132', 'total'),
     ],
   },
   {
     name: 'generic types, functions and type arguments give no S108 or S119, and a generic record still needs readonly',
     source: GENERICS,
-    matchesFrontend: false,
+    matchesFrontend: true,
     expected: [expected('12:26 subset/readonly-data', 'S111', 'value: A')],
   },
   {
-    name: 'S133 at a type parameter with extends or a default, and a generic callback is not S108',
+    name: 'S133 at a type parameter with extends or a default',
     source: BOUNDED,
-    matchesFrontend: false,
+    matchesFrontend: true,
     expected: [expected('1:17 subset/unbounded-generics', 'S133', 'T extends bigint'), expected('3:26 subset/unbounded-generics', 'S133', 'U = bigint')],
   },
   {
@@ -677,10 +685,11 @@ const SAMPLES: readonly Sample[] = [
   },
 ]
 
-const FRONTEND_CODES: ReadonlySet<string> = new Set(['S108', 'S111', 'S113', 'S114', 'S116', 'S118', 'S119', 'S120', 'S125', 'S126'])
+const FRONTEND_CODES: ReadonlySet<string> = new Set(['S108', 'S111', 'S113', 'S114', 'S116', 'S118', 'S119', 'S120', 'S125', 'S126', 'S132', 'S133'])
 
-function frontendDiagnostics(file: string): readonly Diagnostic[] {
-  const result = compileFile(file, { sourceRoot: dirname(file) })
+function frontendDiagnostics(file: string, others: Readonly<Record<string, string>> = {}): readonly Diagnostic[] {
+  const modules = Object.fromEntries(Object.keys(others).map((name, i) => [name, `Other${i}`]))
+  const result = compileFile(file, { sourceRoot: dirname(file), modules })
   return result.ok ? [] : result.diagnostics
 }
 
@@ -779,7 +788,7 @@ for (const sample of SAMPLES) {
     expect(reports).toEqual(sample.expected)
     expect(oxlintReports(file)).toEqual(sample.expected)
     if (!sample.matchesFrontend) return
-    const diagnostics = frontendDiagnostics(file)
+    const diagnostics = frontendDiagnostics(file, sample.others)
     expect(diagnostics.filter((d) => d.code === 'S100')).toEqual([])
     expect(lintCodes(reports)).toEqual(frontendCodes(diagnostics))
     if (sample.expected.length === 0) expect(diagnostics).toEqual([])

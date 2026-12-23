@@ -14,6 +14,7 @@
     "@zodac/codec": "workspace:*",
     "@zodac/drt": "workspace:*",
     "@zodac/frontend": "workspace:*",
+    "@zodac/governance": "workspace:*",
     "fast-check": "4.11.0"
   }
 }

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import type { AstExpr, AstFunction, AstModule } from '@zodac/frontend'
@@ -7,8 +8,20 @@ import { MODULE_NAME } from './args.ts'
 
 export type ConfigModule = { readonly file: string; readonly module: string; readonly mustProve: boolean }
 
-/** A zodac.config.json with every path resolved against the config's directory. */
-export type Config = { readonly sourceRoot: string; readonly lean: string; readonly modules: readonly ConfigModule[] }
+/** A hand-written property file: its Lean module, the configured modules it is about, and a TypeScript file of arbitraries. */
+export type ConfigProperties = { readonly module: string; readonly covers: readonly string[]; readonly inputs?: string }
+
+export type ConfigApprovals = { readonly signers: string; readonly branch: string }
+
+/** A zodac.config.json with every path resolved against `dir`, the config's directory. */
+export type Config = {
+  readonly dir: string
+  readonly sourceRoot: string
+  readonly lean: string
+  readonly modules: readonly ConfigModule[]
+  readonly properties: readonly ConfigProperties[]
+  readonly approvals?: ConfigApprovals
+}
 
 export class ConfigError extends Error {}
 
@@ -18,14 +31,17 @@ function keyName(path: string, key: string): string {
   return path === '' ? key : `${path}.${key}`
 }
 
-function fields(value: unknown, path: string, keys: readonly string[]): Record<string, unknown> {
+type Keys = { readonly required: readonly string[]; readonly optional?: readonly string[] }
+
+function fields(value: unknown, path: string, { required, optional = [] }: Keys): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new ConfigError(`${path === '' ? 'the config' : path} must be a JSON object`)
   }
   const record = value as Record<string, unknown>
-  const unknown = Object.keys(record).find((key) => !keys.includes(key))
-  if (unknown !== undefined) throw new ConfigError(`unknown key '${keyName(path, unknown)}': use only ${keys.join(', ')}`)
-  const missing = keys.find((key) => !Object.hasOwn(record, key))
+  const known = [...required, ...optional]
+  const unknown = Object.keys(record).find((key) => !known.includes(key))
+  if (unknown !== undefined) throw new ConfigError(`unknown key '${keyName(path, unknown)}': use only ${known.join(', ')}`)
+  const missing = required.find((key) => !Object.hasOwn(record, key))
   if (missing !== undefined) throw new ConfigError(`missing key '${keyName(path, missing)}'`)
   return record
 }
@@ -35,8 +51,14 @@ function text(value: unknown, key: string): string {
   return value
 }
 
+/** `X.Equiv` is where the proofs of `X` are written, so no other module may take such a name. */
+function rejectProofName(module: string, key: string): void {
+  if (module.split('.').at(-1) === 'Equiv')
+    throw new ConfigError(`'${key}' is '${module}': a name whose last part is Equiv is kept for the proofs zodac writes`)
+}
+
 function parseModule(entry: unknown, path: string, roots: { readonly dir: string; readonly sourceRoot: string }): ConfigModule {
-  const record = fields(entry, path, ['file', 'module', 'mustProve'])
+  const record = fields(entry, path, { required: ['file', 'module', 'mustProve'] })
   const file = text(record.file, `${path}.file`)
   if (!SUFFIXES.some((suffix) => file.endsWith(suffix))) {
     throw new ConfigError(`'${path}.file' is '${file}': a theorem file ends in ${SUFFIXES.join(', ')}`)
@@ -46,6 +68,7 @@ function parseModule(entry: unknown, path: string, roots: { readonly dir: string
   if (isAbsolute(inside) || inside.split(sep)[0] === '..') throw new ConfigError(`'${path}.file' is '${file}', outside sourceRoot`)
   const module = text(record.module, `${path}.module`)
   if (!MODULE_NAME.test(module)) throw new ConfigError(`'${path}.module' is '${module}': use dotted capitalised names like Golden.Purchase`)
+  rejectProofName(module, `${path}.module`)
   if (typeof record.mustProve !== 'boolean') throw new ConfigError(`'${path}.mustProve' must be true or false`)
   return { file: absolute, module, mustProve: record.mustProve }
 }
@@ -58,9 +81,52 @@ function rejectRepeats(modules: readonly ConfigModule[], key: 'file' | 'module')
   }
 }
 
+function parseCovers(value: unknown, path: string, modules: readonly string[]): readonly string[] {
+  // A property file about no module would have nothing to go stale with.
+  if (!Array.isArray(value) || value.length === 0) throw new ConfigError(`'${path}' must be a non-empty array`)
+  let last = -1
+  return value.map((entry: unknown, i) => {
+    const key = `${path}[${i}]`
+    const module = text(entry, key)
+    const index = modules.indexOf(module)
+    if (index < 0) throw new ConfigError(`'${key}' is '${module}', which 'modules' does not list`)
+    if (index <= last) throw new ConfigError(`'${key}' is '${module}': list each covered module once, in the order of 'modules'`)
+    last = index
+    return module
+  })
+}
+
+function parseProperties(value: unknown, dir: string, modules: readonly string[]): readonly ConfigProperties[] {
+  if (!Array.isArray(value)) throw new ConfigError(`'properties' must be an array`)
+  const seen = new Set<string>()
+  return value.map((entry: unknown, i) => {
+    const path = `properties[${i}]`
+    const record = fields(entry, path, { required: ['module', 'covers'], optional: ['inputs'] })
+    const module = text(record.module, `${path}.module`)
+    // Its theorems live in the namespace before the last dot.
+    if (!MODULE_NAME.test(module) || !module.includes('.')) {
+      throw new ConfigError(`'${path}.module' is '${module}': use dotted capitalised names like Golden.Purchase.Properties`)
+    }
+    rejectProofName(module, `${path}.module`)
+    if (modules.includes(module)) throw new ConfigError(`'${path}.module' is '${module}', which 'modules' lists as a generated module`)
+    if (seen.has(module)) throw new ConfigError(`'${path}.module' repeats an earlier entry: list each module once`)
+    seen.add(module)
+    const covers = parseCovers(record.covers, `${path}.covers`, modules)
+    if (!Object.hasOwn(record, 'inputs')) return { module, covers }
+    const inputs = resolve(dir, text(record.inputs, `${path}.inputs`))
+    if (!existsSync(inputs)) throw new ConfigError(`'${path}.inputs' is '${String(record.inputs)}', and there is no such file`)
+    return { module, covers, inputs }
+  })
+}
+
+function parseApprovals(value: unknown, dir: string): ConfigApprovals {
+  const record = fields(value, 'approvals', { required: ['signers', 'branch'] })
+  return { signers: resolve(dir, text(record.signers, 'approvals.signers')), branch: text(record.branch, 'approvals.branch') }
+}
+
 /** Validates a parsed zodac.config.json; `dir` is the directory its paths are relative to. */
 export function parseConfig(json: unknown, dir: string): Config {
-  const top = fields(json, '', ['sourceRoot', 'lean', 'modules'])
+  const top = fields(json, '', { required: ['sourceRoot', 'lean', 'modules'], optional: ['properties', 'approvals'] })
   const sourceRoot = resolve(dir, text(top.sourceRoot, 'sourceRoot'))
   const lean = resolve(dir, text(top.lean, 'lean'))
   // An empty list would let verify pass with nothing proven.
@@ -68,7 +134,12 @@ export function parseConfig(json: unknown, dir: string): Config {
   const modules = top.modules.map((entry: unknown, i) => parseModule(entry, `modules[${i}]`, { dir, sourceRoot }))
   rejectRepeats(modules, 'file')
   rejectRepeats(modules, 'module')
-  return { sourceRoot, lean, modules }
+  const names = modules.map((m) => m.module)
+  const properties = Object.hasOwn(top, 'properties') ? parseProperties(top.properties, dir, names) : []
+  const base = { dir, sourceRoot, lean, modules, properties }
+  if (Object.hasOwn(top, 'approvals')) return { ...base, approvals: parseApprovals(top.approvals, dir) }
+  if (properties.length > 0) throw new ConfigError(`missing key 'approvals': 'properties' needs it, with 'signers' and 'branch'`)
+  return base
 }
 
 export async function loadConfig(path: string): Promise<Config> {

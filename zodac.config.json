@@ -10,5 +10,15 @@
     { "file": "examples/golden/src/credit-wallet/rules.lean.ts", "module": "Golden.CreditWallet.Rules", "mustProve": true },
     { "file": "examples/golden/src/credit-wallet/wallet.lean.ts", "module": "Golden.CreditWallet.Wallet", "mustProve": true },
     { "file": "examples/golden/src/credit-wallet/cycles.lean.ts", "module": "Golden.CreditWallet.Cycles", "mustProve": true }
-  ]
+  ],
+  "properties": [
+    { "module": "Golden.Purchase.Properties", "covers": ["Golden.Purchase"] },
+    { "module": "Golden.Decision.Properties", "covers": ["Golden.Decision"] },
+    { "module": "Golden.Ledger.Properties", "covers": ["Golden.Ledger"] },
+    {
+      "module": "Golden.CreditWallet.Properties",
+      "covers": ["Golden.CreditWallet.Money", "Golden.CreditWallet.Rules", "Golden.CreditWallet.Wallet", "Golden.CreditWallet.Cycles"]
+    }
+  ],
+  "approvals": { "signers": "approvers", "branch": "main" }
 }

@@ -1,0 +1,63 @@
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, cpSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+const M = '/builder/.claude/jobs/bbe8fd7a/tmp/p5-merged/lean'
+const build = `${M}/.lake/build/lib/lean`
+const sysroot = spawnSync('lean', ['--print-prefix'], { cwd: M, encoding: 'utf8' }).stdout.trim()
+const dir = mkdtempSync(join(tmpdir(), 'outside-'))
+const out = join(dir, 'out')
+const exe = (name, args, leanPath) => spawnSync(`${M}/.lake/build/bin/${name}`, args, { cwd: M, encoding: 'utf8', env: { ...process.env, LEAN_PATH: leanPath }, maxBuffer: 1 << 28 })
+const props = (files, leanPath = build, generated = []) => {
+  const path = join(dir, 'request.json')
+  writeFileSync(path, JSON.stringify({ files, generated }))
+  const r = exe('check-properties', [path], leanPath)
+  return `exit ${r.status} stderr ${JSON.stringify(r.stderr.slice(0, 400))}\n${r.stdout
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => { const j = JSON.parse(l); return `   ${j.module}: ${j.error ? `ERROR ${j.error.slice(0, 200)}` : j.theorems.map((t) => `${t.name} ${JSON.stringify(t.reasons)} items=${(t.items ?? []).map((i) => `${i.kind} ${i.name}`).join(', ')}`).join('; ')}` })
+    .join('\n')}`
+}
+const compile = (module, text, leanPath) => {
+  const source = join(dir, 'src', `${module.replaceAll('.', '/')}.lean`)
+  const olean = join(out, `${module.replaceAll('.', '/')}.olean`)
+  mkdirSync(dirname(source), { recursive: true })
+  mkdirSync(dirname(olean), { recursive: true })
+  writeFileSync(source, text)
+  const r = spawnSync('lean', ['-R', join(dir, 'src'), '-o', olean, source], { cwd: M, encoding: 'utf8', env: { ...process.env, LEAN_PATH: leanPath } })
+  if (r.status !== 0) throw new Error(`${module}: ${r.stdout}${r.stderr}`)
+}
+const R = 'PropertyFixtures.Rejected'
+console.log('A several files, one absent, one rejected')
+console.log(props([{ module: R, theorems: [`${R}.accepted`], print: false }, { module: 'PropertyFixtures.Absent', theorems: ['x'], print: true }, { module: R, theorems: [`${R}.by_axiom`], print: true }, { module: R, theorems: [`${R}.accepted`], print: true }]))
+console.log('B only a rejected one', props([{ module: R, theorems: [`${R}.unchecked`], print: false }]))
+console.log('C initializer', props([{ module: 'PropertyFixtures.Hook', theorems: ['PropertyFixtures.Hook.accepted'], print: true }]))
+console.log('C2 initializer after a printed file', props([{ module: R, theorems: [`${R}.accepted`], print: true }, { module: 'PropertyFixtures.Hook', theorems: ['PropertyFixtures.Hook.accepted'], print: true }]))
+console.log('D no files', props([]))
+
+const forge = 'open Lean Meta in\nset_option debug.skipKernelTC true in\n#eval show MetaM Unit from do addDecl (.thmDecl { name := `Lean.Zodac.forged, levelParams := [], type := mkConst ``False, value := mkConst ``True.intro })\n'
+for (const root of ['Lean', 'Std']) {
+  mkdirSync(out, { recursive: true })
+  // Links to the toolchain's own files, so the project's directory can stand in for the whole library.
+  spawnSync('cp', ['-rs', `${sysroot}/lib/lean/${root}`, `${out}/${root}`])
+  for (const ext of ['olean', 'ir', 'ilean', 'olean.server', 'olean.private', 'ir.sig']) if (existsSync(`${sysroot}/lib/lean/${root}.${ext}`)) cpSync(`${sysroot}/lib/lean/${root}.${ext}`, `${out}/${root}.${ext}`)
+}
+const p = `${out}:${build}`
+compile('Lean.Zodac', `import Lean\n${forge}def Lean.Zodac.zero : Int := 0\n`, p)
+compile('Std.Zodac', 'axiom Std.Zodac.cheat : False\ndef Std.Zodac.zero : Int := 0\n', p)
+compile('Shadow', 'import Lean.Zodac\nimport Std.Zodac\ntheorem Shadow.a : (0 : Int) = 1 := Lean.Zodac.forged.elim\ntheorem Shadow.b : (0 : Int) = 1 := Std.Zodac.cheat.elim\ntheorem Shadow.c : Lean.Zodac.zero = Std.Zodac.zero := rfl\n', p)
+console.log('E modules inside a shadowing Lean and Std', props([{ module: 'Shadow', theorems: ['Shadow.a', 'Shadow.b', 'Shadow.c'], print: false }], p))
+
+// A whole Init of the project's own, whose root module adds an axiom and a definition.
+spawnSync('cp', ['-rs', `${sysroot}/lib/lean/Init`, `${out}/Init`])
+const real = readFileSync(`${sysroot}/src/lean/Init.lean`, 'utf8')
+compile('Init', `${real}\npublic axiom Init.cheat : False\n@[expose] public def Init.zero : Nat := 0\n`, p)
+compile('Uses', 'theorem Uses.a : (0 : Nat) = 1 := Init.cheat.elim\ntheorem Uses.b : (0 : Nat) = 0 := rfl\n', p)
+compile('Names', 'theorem Names.c : Init.zero = Init.zero := rfl\n', p)
+console.log('F a shadowing Init', props([{ module: 'Uses', theorems: ['Uses.a', 'Uses.b'], print: false }, { module: 'Names', theorems: ['Names.c'], print: false }], p))
+const s = exe('check-statements', [`${M}/Golden/Purchase.ast.json`, 'Golden.Purchase'], p)
+console.log('G check-statements under the shadowing libraries', s.status, s.stdout.trim(), s.stderr)
+const run = join(dir, 'run.jsonl')
+writeFileSync(run, '{"theorem":"absent","inputs":[]}\n')
+const q = exe('property-run', ['run', 'PropertyRun.Fixtures', run], build)
+console.log('H property-run absent theorem', q.status, q.stdout, q.stderr)

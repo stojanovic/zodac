@@ -1,0 +1,93 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { parseArgs } from 'node:util'
+import { requestsFor } from './inputs.ts'
+import { copySources } from './measure-mutants.ts'
+import { type Compiled, compileMutants } from './mutants.ts'
+import { compile, functionsOf, leanFile, PROPERTY_FILES } from './project.ts'
+import { describe, mutate, type MutantResult, type Requests, type Spec } from './runner.ts'
+import { inputs } from './wallet-inputs.ts'
+
+// Usage: node mutate.ts [--module Wallet] [--runs 300] [--seed 1] [--all] [--mode inline|module] [--near 0.2] [--out <file.json>]
+const { values: flags } = parseArgs({
+  options: {
+    module: { type: 'string' },
+    runs: { type: 'string', default: '300' },
+    seed: { type: 'string', default: '20261222' },
+    near: { type: 'string', default: '0.2' },
+    mode: { type: 'string', default: 'inline' },
+    all: { type: 'boolean', default: false },
+    batch: { type: 'string', default: '200' },
+    out: { type: 'string', default: '/tmp/claude-transient/p5-props-mutants.json' },
+  },
+})
+
+const properties = 'Golden.CreditWallet.Properties'
+const entries = PROPERTY_FILES[properties] ?? []
+const chosen = entries.filter((entry) => flags.module === undefined || entry.module.endsWith(`.${flags.module}`))
+
+const t0 = performance.now()
+const specs = new Map<string, Spec>(describe(properties).flatMap((d) => (d.spec === undefined ? [] : [[d.theorem, d.spec]])))
+const requests: Requests = requestsFor(specs, {
+  runs: Number(flags.runs),
+  seed: Number(flags.seed),
+  nearMiss: Number(flags.near),
+  functions: await functionsOf(entries),
+  ...(flags.mode === 'module' ? { inputs } : { inline: true }),
+})
+const t1 = performance.now()
+
+const root = copySources()
+const compiled = new Map<string, Compiled>()
+for (const entry of chosen) for (const c of compileMutants(root, entries, entry)) compiled.set(`${entry.file}:${c.mutant.line}:${c.mutant.column} ${c.mutant.label}`, c)
+const t2 = performance.now()
+
+const job = {
+  modules: entries.map(({ module }) => ({ module, file: leanFile(module) })),
+  properties: { module: properties, file: leanFile(properties) },
+  requests,
+  all: flags.all,
+  batch: Number(flags.batch),
+}
+const mutants = [...compiled].flatMap(([id, c]) => (c.ast === undefined ? [] : [{ id, module: c.module, ast: c.ast, fn: c.mutant.fn }]))
+// The unchanged modules go through the same steps first: if one property fails on them, no kill means anything.
+const unchanged = chosen.map((entry) => ({ id: `unchanged ${entry.module}`, module: entry.module, ast: compile(entries, entry) }))
+const attack = await mutate({ ...job, mutants: unchanged.flatMap((each) => [each, ...mutants.filter((mutant) => mutant.module === each.module)]) })
+const t3 = performance.now()
+
+const isBaseline = (r: MutantResult) => r.mutant.startsWith('unchanged ')
+const [baseline, results] = [attack.results.filter(isBaseline), attack.results.filter((r) => !isBaseline(r))]
+for (const b of baseline) if (b.status !== 'survived') throw new Error(`${b.mutant} should pass every property: ${JSON.stringify(b)}`)
+
+const lineOf = (id: string) => id.slice(id.lastIndexOf('/') + 1)
+const count = (rs: readonly MutantResult[], status: MutantResult['status']) => rs.filter((r) => r.status === status).length
+for (const entry of chosen) {
+  const mine = results.filter((r) => compiled.get(r.mutant)?.module === entry.module)
+  const rejected = [...compiled.values()].filter((c) => c.module === entry.module && c.ast === undefined).length
+  console.log(
+    `${entry.module}: ${mine.length + rejected} mutants, ${rejected} rejected by the frontend, ${count(mine, 'invalid')} invalid in Lean, ` +
+      `${count(mine, 'killed')} killed, ${count(mine, 'survived')} survived, ${count(mine, 'timeout')} timed out`,
+  )
+}
+for (const r of results) {
+  if (r.status === 'killed') continue
+  // No input met a hypothesis of any theorem under this mutant, so nothing was tested: that is not a survivor.
+  const status = r.status === 'survived' && r.tested === 0 ? 'not tested' : r.status
+  console.log(`${status} ${lineOf(r.mutant)} in ${compiled.get(r.mutant)?.mutant.fn}, ${r.tested ?? 0} evaluations${r.reason === undefined ? '' : `: ${r.reason}`}`)
+}
+const ms = results.flatMap((r) => (r.ms === undefined ? [] : [r.ms])).sort((a, b) => a - b)
+const mean = (xs: readonly number[]) => (xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(0)
+console.log(
+  `time: inputs ${(t1 - t0).toFixed(0)} ms, frontend ${(t2 - t1).toFixed(0)} ms, Lean ${(t3 - t2).toFixed(0)} ms, total ${(t3 - t0).toFixed(0)} ms; ` +
+    `per mutant in Lean: mean ${mean(ms)}, median ${ms[ms.length >> 1]}, max ${ms.at(-1)} ms, of which elaboration ${mean(results.flatMap((r) => (r.elabMs === undefined ? [] : [r.elabMs])))} ms; ` +
+    `peak ${attack.peakMb.toFixed(0)} MB, ${attack.processes} process(es)`,
+)
+const confirmed = results.flatMap((r) => r.kills ?? []).map((k) => String(k.kernel))
+console.log(`kernel on the counterexamples: ${['false', 'null', 'true'].map((v) => `${v} ${confirmed.filter((c) => c === v).length}`).join(', ')}`)
+if (flags.all) {
+  const kills = new Map([...specs.keys()].map((name) => [name, 0]))
+  for (const r of results) for (const k of r.kills ?? []) kills.set(k.theorem, (kills.get(k.theorem) ?? 0) + 1)
+  console.log(`kills per property: ${[...kills].map(([name, n]) => `${name} ${n}`).join(', ')}`)
+}
+fs.mkdirSync(path.dirname(flags.out), { recursive: true })
+fs.writeFileSync(flags.out, JSON.stringify(results, null, 2))

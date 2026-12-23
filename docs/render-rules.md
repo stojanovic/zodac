@@ -482,7 +482,9 @@ The first bullet's lemmas are the plain list without the definition and without 
 
 ## Known proof limits
 
-**A callback that branches on a value it computes, outside the whole result**, proves only with `steps` hints (above). None are written when one of the cases under "No hint is written" holds, or when the branch is a `??` on a value the callback computes or a union `match`, which the step's goal does not split even with its step known. Such a function's equivalence theorem does not prove: the function is not reported proven, and DRT still tests it. Workaround: write a computed nullable as `const v = …; if (v === null)`, or move the callback body into a function of its own and call it from the callback.
+**A callback that branches on a value it computes, outside the whole result**, proves only with `steps` hints (above). None are written when one of the cases under "No hint is written" holds, or when the branch is a union `match`, which the step's goal does not split even with its step known. Such a function's equivalence theorem does not prove: the function is not reported proven, and DRT still tests it. Workaround: write a computed nullable as `const v = …; if (v === null)`, or move the callback body into a function of its own and call it from the callback.
+
+**A filtered array as the argument of a generic function.** `g(xs.filter(f), h)` with a generic `g` fails in the caller's proof: a rewrite does not find its pattern. Workaround: call `g` from a function with concrete types and pass the filtered array to that.
 
 **`emptyMap` at two value types.** A function whose body contains `emptyMap` at two different value types gets one `Semantics.encode_emptyMap (V := v)` per type, but every hint has the same left side, `.array []`, so the tactic cannot tell the two maps apart and the module fails to build. Workaround: move each `emptyMap` at a further value type into a function of its own and call it.
 

@@ -1,3 +1,5 @@
+// A failed proof here is not a kill: a proof can break on a change that leaves its statement true. Mutation testing
+// (`zodac mutate`) decides kills, by a counterexample the Lean kernel evaluates to false.
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'

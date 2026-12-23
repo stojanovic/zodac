@@ -1,0 +1,44 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { requestsFor } from './inputs.ts'
+import { copySources } from './measure-mutants.ts'
+import { compile, functionsOf, leanFile, PROPERTY_FILES, WORKSPACE } from './project.ts'
+import { describe, type Mutant, mutate } from './runner.ts'
+
+// The six known bugs of the credit wallet, applied to the TypeScript and run like any other mutant.
+type Variant = { readonly name: string; readonly ts: readonly [file: string, from: string, to: string]; readonly caughtBy: string }
+
+const properties = 'Golden.CreditWallet.Properties'
+const entries = PROPERTY_FILES[properties] ?? []
+const variants = JSON.parse(fs.readFileSync(path.join(WORKSPACE, 'examples/golden/fixtures/credit-wallet-variants.json'), 'utf8')) as Variant[]
+const root = copySources()
+
+const mutants = variants.map(({ name, ts: [file, from, to] }): Mutant => {
+  const entry = entries.find((each) => each.file.endsWith(`/${file}`))
+  if (entry === undefined) throw new Error(`no module for ${file}`)
+  const target = path.join(root, entry.file)
+  const original = fs.readFileSync(target, 'utf8')
+  if (original.split(from).length !== 2) throw new Error(`${name}: the text to replace is not there exactly once`)
+  fs.writeFileSync(target, original.replace(from, () => to))
+  try {
+    return { id: name, module: entry.module, ast: compile(entries, entry, root) }
+  } finally {
+    fs.writeFileSync(target, original)
+  }
+})
+
+const specs = new Map(describe(properties).flatMap((d) => (d.spec === undefined ? [] : [[d.theorem, d.spec] as const])))
+const requests = requestsFor(specs, { runs: 1000, seed: 20261222, nearMiss: 0.2, functions: await functionsOf(entries), inline: true })
+const { results } = await mutate({
+  modules: entries.map(({ module }) => ({ module, file: leanFile(module) })),
+  properties: { module: properties, file: leanFile(properties) },
+  requests,
+  all: true,
+  mutants,
+})
+for (const r of results) {
+  const expected = variants.find((v) => v.name === r.mutant)?.caughtBy
+  console.log(`${r.mutant}: ${r.status} by ${r.kills?.map((k) => k.theorem).join(', ') || 'nothing'} (expected: ${expected}) ${r.reason ?? ''}`)
+  const named = r.kills?.find((k) => expected?.split(' / ').includes(k.theorem))
+  if (named !== undefined) console.log(`   ${named.theorem}: ${JSON.stringify(named.input).replaceAll(/\{"\$bigint":"(-?\d+)"\}/g, '$1n')} : ${named.conjunct}: ${named.sides}, kernel ${named.kernel}`)
+}

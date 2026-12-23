@@ -1,0 +1,160 @@
+import { spawn, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { toJson, type Value } from '@zodac/codec'
+import type { AstExpr, AstModule, AstType, AstTypeDecl } from '@zodac/frontend'
+
+/** A hypothesis or a term as `property-run describe` prints it: the AST's expressions and four kinds of its own. */
+export type Term =
+  | AstExpr
+  | { readonly kind: 'perm'; readonly left: Term; readonly right: Term }
+  | { readonly kind: 'other'; readonly text: string }
+
+export type BinderType = AstType | { readonly kind: 'nat' }
+
+export type Spec = {
+  readonly binders: readonly { readonly name: string; readonly type: BinderType }[]
+  readonly hypotheses: readonly Term[]
+  readonly types: readonly AstTypeDecl[]
+}
+
+export type Described = { readonly theorem: string; readonly statement?: string; readonly spec?: Spec; readonly reason?: string }
+
+export type Counterexample = { readonly input: unknown; readonly conjunct: string; readonly sides: string }
+
+export type Tested = {
+  readonly theorem: string
+  readonly status: 'tested' | 'untestable' | 'timeout'
+  readonly reason?: string
+  readonly inputs: number
+  readonly held: number
+  readonly failed: number
+  readonly noPremise: number
+  readonly invalid: number
+  readonly firstInvalid?: string
+  readonly hypotheses: readonly { readonly text: string; readonly firstUnmet: number }[]
+  readonly conjuncts: readonly { readonly text: string; readonly reached: number }[]
+  readonly derivedInstances: readonly string[]
+  readonly compileUs: number
+  readonly runUs: number
+  readonly counterexample?: Counterexample
+}
+
+export type Requests = ReadonlyMap<string, readonly (readonly Value[])[]>
+
+export type Mutant = { readonly id: string; readonly module: string; readonly ast: AstModule; /** The changed function: only theorems that reach it are evaluated. */ readonly fn?: string }
+
+export type MutantResult = {
+  readonly mutant: string
+  readonly status: 'invalid' | 'killed' | 'survived' | 'timeout'
+  readonly reason?: string
+  readonly ms?: number
+  readonly elabMs?: number
+  readonly tested?: number
+  /** `kernel` is what kernel reduction says of the statement at the input: false confirms the kill, null is stuck. */
+  readonly kills?: readonly (Counterexample & { readonly theorem: string; readonly kernel: boolean | null })[]
+  readonly skipped?: readonly { readonly theorem: string; readonly reason: string }[]
+  readonly theorem?: string
+  readonly input?: unknown
+}
+
+export const LEAN = path.join(import.meta.dirname, '../lean')
+const EXE = path.join(LEAN, '.lake/build/bin/property-run')
+const TIMED_OUT = 3
+const BATCH = 200
+
+const leanPath = path.join(LEAN, '.lake/build/lib/lean')
+
+function lines<T>(stdout: string): T[] {
+  return stdout
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as T)
+}
+
+export function describe(module: string): readonly Described[] {
+  const run = spawnSync(EXE, ['describe', module], { env: { ...process.env, LEAN_PATH: leanPath }, encoding: 'utf8', maxBuffer: 2 ** 30 })
+  if (run.status !== 0) throw new Error(`property-run describe exited with ${run.status}: ${run.stderr}`)
+  return lines(run.stdout)
+}
+
+function temporary(name: string, contents: string): string {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'property-run-')), name)
+  fs.writeFileSync(file, contents)
+  return file
+}
+
+function requestLines(requests: Requests): string {
+  return [...requests].map(([theorem, inputs]) => `${JSON.stringify({ theorem, inputs: inputs.map((args) => args.map((arg) => toJson(arg))) })}\n`).join('')
+}
+
+export function run(module: string, requests: Requests): readonly Tested[] {
+  const file = temporary('requests.jsonl', requestLines(requests))
+  const result = spawnSync(EXE, ['run', module, file], { env: { ...process.env, LEAN_PATH: leanPath }, encoding: 'utf8', maxBuffer: 2 ** 30 })
+  fs.rmSync(path.dirname(file), { recursive: true })
+  if (result.status !== 0 && result.status !== TIMED_OUT) throw new Error(`property-run run exited with ${result.status}: ${result.stderr}`)
+  return lines(result.stdout)
+}
+
+export type Job = {
+  /** In dependency order, each with its unchanged generated Lean file. */
+  readonly modules: readonly { readonly module: string; readonly file: string }[]
+  readonly properties: { readonly module: string; readonly file: string }
+  readonly requests: Requests
+  /** Evaluate every theorem on every mutant instead of stopping at the first counterexample. */
+  readonly all?: boolean
+  /** Mutants per process. */
+  readonly batch?: number
+  readonly mutants: readonly Mutant[]
+}
+
+export type Attack = { readonly results: readonly MutantResult[]; readonly peakMb: number; readonly processes: number }
+
+/** Runs every mutant in one process, and starts another for the rest when one mutant hangs or crashes it. */
+export async function mutate(job: Job): Promise<Attack> {
+  const inputs = temporary('inputs.jsonl', requestLines(job.requests))
+  const results: MutantResult[] = []
+  let peakMb = 0
+  let processes = 0
+  let rest = job.mutants
+  while (rest.length > 0) {
+    // One process per changed module: a second import in one process cannot map the toolchain at its address and copies it.
+    const other = rest.findIndex((mutant) => mutant.module !== rest[0]?.module)
+    const batch = rest.slice(0, Math.min(job.batch ?? BATCH, other === -1 ? rest.length : other))
+    const file = temporary('job.json', JSON.stringify({ modules: job.modules, properties: job.properties, all: job.all ?? false, inputs, mutants: batch }))
+    const attempt = await once(file)
+    processes += 1
+    peakMb = Math.max(peakMb, attempt.peakMb)
+    results.push(...attempt.results)
+    rest = rest.slice(attempt.results.length)
+    if (attempt.code === 0 || rest.length === 0 || attempt.code === TIMED_OUT) continue
+    if (attempt.code === 2) throw new Error(`property-run mutate: ${attempt.stderr}`)
+    const [crashed] = rest
+    if (crashed !== undefined) results.push({ mutant: crashed.id, status: 'timeout', reason: `the process ended with ${attempt.code}: ${attempt.stderr.slice(-400)}` })
+    rest = rest.slice(1)
+  }
+  return { results, peakMb, processes }
+}
+
+function once(file: string): Promise<{ results: MutantResult[]; code: number | string | null; stderr: string; peakMb: number }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(EXE, ['mutate', file], { env: { ...process.env, LEAN_PATH: leanPath } })
+    let stdout = ''
+    let stderr = ''
+    let peakMb = 0
+    const timer = setInterval(() => {
+      try {
+        const peak = /VmHWM:\s+(\d+) kB/.exec(fs.readFileSync(`/proc/${child.pid}/status`, 'utf8'))
+        if (peak) peakMb = Math.max(peakMb, Number(peak[1]) / 1024)
+      } catch {}
+    }, 200)
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk))
+    child.on('error', reject)
+    child.on('close', (code, signal) => {
+      clearInterval(timer)
+      resolve({ results: lines(stdout), code: code ?? signal, stderr, peakMb })
+    })
+  })
+}

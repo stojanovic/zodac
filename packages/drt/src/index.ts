@@ -1,6 +1,7 @@
-export { argumentsFor, arbitraryFor, sampleCalls } from './arbitrary.ts'
+export { argumentsFor, arbitraryFor, type Drawing, sampleCalls, UndrawableError } from './arbitrary.ts'
 export { compare, type Disagreement } from './compare.ts'
 export { runEndToEnd, type E2eOptions, type E2eResult } from './e2e.ts'
+export { shapesOf } from './pool.ts'
 export { parseReply, requestLine, type Call, type NodeName, type Outcome } from './protocol.ts'
 export { loadRegressions, saveRegressions } from './regressions.ts'
 export { runLean, type LeanRun } from './run-lean.ts'

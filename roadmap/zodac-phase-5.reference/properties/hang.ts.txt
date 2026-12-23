@@ -1,0 +1,18 @@
+import { run } from './runner.ts'
+import { describe } from './runner.ts'
+import { requestsFor } from './inputs.ts'
+
+// What an evaluation that is too large does: closeCycles recurses once per cycle, and k is the cycle count.
+const module = 'Golden.CreditWallet.Properties'
+const spec = describe(module).find((d) => d.theorem === 'closeCycles_iterates')?.spec
+if (spec === undefined) throw new Error('no spec')
+const [input] = requestsFor(new Map([['closeCycles_iterates', spec]]), { runs: 1, seed: 1 }).get('closeCycles_iterates') ?? []
+for (const k of [1000n, 100000n, 1000000n, 10000000n, 1000000000000n]) {
+  const start = performance.now()
+  try {
+    const [r] = run(module, new Map([['closeCycles_iterates', [[input?.[0] ?? null, k]]]]))
+    console.log(`k = ${k}: ${r?.status} held ${r?.held} in ${(performance.now() - start).toFixed(0)} ms`)
+  } catch (error) {
+    console.log(`k = ${k}: ${String(error).slice(0, 300)} after ${(performance.now() - start).toFixed(0)} ms`)
+  }
+}

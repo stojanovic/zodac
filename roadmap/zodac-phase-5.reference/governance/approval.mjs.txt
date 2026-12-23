@@ -1,0 +1,40 @@
+// Signs and verifies the text of one property approval with an SSH key.
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const NAMESPACE = 'property-approval'
+const sshKeygen = process.env.SSH_KEYGEN ?? 'ssh-keygen'
+
+/** What the approver signs. JSON strings keep a line break in a sentence from forging another field. */
+export const approvalText = ({ module, theorem, hash, sentence, assumptions, process: how, date, lean }) =>
+  [
+    'property-approval 1',
+    ...Object.entries({ module, theorem, hash, sentence, assumptions, process: how, date, lean }).map(
+      ([key, value]) => `${key}: ${JSON.stringify(value)}`,
+    ),
+    '',
+  ].join('\n')
+
+export function sign(entry, key, namespace = NAMESPACE) {
+  const file = join(mkdtempSync(join(tmpdir(), 'approval-')), 'approval.txt')
+  writeFileSync(file, approvalText(entry))
+  const run = spawnSync(sshKeygen, ['-Y', 'sign', '-f', key, '-n', namespace, file], { encoding: 'utf8' })
+  if (run.status !== 0) throw new Error(run.stderr)
+  return readFileSync(`${file}.sig`, 'utf8')
+}
+
+/** The approver's name from the allowed list, or the reason there is none. */
+export function verify(entry, allowedSigners) {
+  if (!entry.signature) return { reason: 'not signed' }
+  const file = join(mkdtempSync(join(tmpdir(), 'approval-')), 'approval.sig')
+  writeFileSync(file, entry.signature)
+  const at = `verify-time=${entry.date.replaceAll('-', '')}`
+  const found = spawnSync(sshKeygen, ['-Y', 'find-principals', '-s', file, '-f', allowedSigners, '-O', at], { encoding: 'utf8' })
+  if (found.status !== 0) return { reason: 'the signing key is not an approver' }
+  const signer = found.stdout.trim().split('\n')[0]
+  const args = ['-Y', 'verify', '-f', allowedSigners, '-I', signer, '-n', NAMESPACE, '-s', file, '-O', at]
+  const checked = spawnSync(sshKeygen, args, { encoding: 'utf8', input: approvalText(entry) })
+  return checked.status === 0 ? { signer } : { reason: 'the signature does not match this approval' }
+}

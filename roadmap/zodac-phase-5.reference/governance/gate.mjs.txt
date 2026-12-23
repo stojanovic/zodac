@@ -1,0 +1,84 @@
+// Freezes and checks the business properties of one property module.
+//   node gate.mjs show <lean dir> <Module> theorem ...    hashes, reasons and the printed form
+// Theorem names are full names.
+//   node gate.mjs freeze <lean dir> <Module> <registry.json> theorem ...
+//   node gate.mjs check <lean dir> <registry.json>
+import { createHash } from 'node:crypto'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+export const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex')
+
+/** Modules whose AST the gate has just rebuilt from the TypeScript: the config's list. */
+const generatedModules = (lean) =>
+  JSON.parse(readFileSync(join(lean, '../zodac.config.json'), 'utf8')).modules.map(({ module }) => ({
+    module,
+    ast: join(lean, `${module.replaceAll('.', '/')}.ast.json`),
+  }))
+
+export function describe({ lean, module, theorems, print = false, generated = generatedModules(lean), leanPath = join(lean, '.lake/build/lib/lean') }) {
+  const request = join(mkdtempSync(join(tmpdir(), 'properties-')), 'request.json')
+  writeFileSync(request, JSON.stringify({ module, theorems, generated, print }))
+  const env = { ...process.env, LEAN_PATH: leanPath }
+  const run = spawnSync(join(lean, '.lake/build/bin/check-properties'), [request], {
+    cwd: lean,
+    encoding: 'utf8',
+    env,
+    maxBuffer: 1 << 28,
+  })
+  if (run.status !== 0 && run.status !== 1) throw new Error(run.stderr || `check-properties: signal ${run.signal}`)
+  const output = JSON.parse(run.stdout)
+  return { stderr: run.stderr, lean: output.lean, theorems: output.theorems.map(withHashes) }
+}
+
+const withHashes = (t) =>
+  t.freeze === undefined
+    ? t
+    : {
+        ...t,
+        hash: sha256(t.freeze),
+        parts: Object.fromEntries([['statement', sha256(t.statement)], ...t.items.map((i) => [i.name, sha256(i.text)])]),
+        assumed: Object.fromEntries(t.assumes.map((a) => [a.name, sha256(a.text)])),
+      }
+
+/** Compares by hash; `parts` only names what moved. */
+export function compare(approved, actual) {
+  const reasons = [...actual.reasons]
+  if (actual.hash === undefined || actual.hash === approved.hash) return reasons
+  const names = new Set([...Object.keys(approved.parts), ...Object.keys(actual.parts)])
+  const changed = [...names].filter((n) => approved.parts[n] !== actual.parts[n])
+  return [...reasons, `differs from the approved property: ${changed.join(', ') || 'hash only'}`]
+}
+
+function main([command, leanDir, ...rest]) {
+  const lean = resolve(leanDir)
+  if (command === 'show') {
+    const [module, ...theorems] = rest
+    const result = describe({ lean, module, theorems, print: true })
+    for (const t of result.theorems) {
+      console.log(`=== ${t.name}\nhash ${t.hash}\nreasons ${JSON.stringify(t.reasons)}`)
+      console.log(`parts ${Object.keys(t.parts ?? {}).join(' ')}\nassumes ${Object.keys(t.assumed ?? {}).join(' ')}`)
+      console.log(`notes ${JSON.stringify(t.notes)}\n\n${t.print}`)
+    }
+  } else if (command === 'freeze') {
+    const [module, registry, ...theorems] = rest
+    const result = describe({ lean, module, theorems })
+    const properties = result.theorems.map(({ name, hash, parts, assumed }) => ({ theorem: name, hash, parts, assumed }))
+    writeFileSync(registry, `${JSON.stringify({ module, lean: result.lean, properties }, null, 2)}\n`)
+  } else {
+    const registry = JSON.parse(readFileSync(rest[0], 'utf8'))
+    const theorems = registry.properties.map((p) => p.theorem)
+    const result = describe({ lean, module: registry.module, theorems })
+    let failed = false
+    result.theorems.forEach((actual, i) => {
+      const reasons = compare(registry.properties[i], actual)
+      failed ||= reasons.length > 0
+      console.log(`${reasons.length === 0 ? 'ok    ' : 'FAILED'} ${actual.name}${reasons.map((r) => `\n       ${r}`).join('')}`)
+    })
+    process.exitCode = failed ? 1 : 0
+  }
+}
+
+if (process.argv[1] === import.meta.filename) main(process.argv.slice(2))

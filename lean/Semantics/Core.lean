@@ -491,6 +491,12 @@ instance : Encode DivisionByZero := ⟨fun | .divisionByZero => .record [("kind"
     (if p then (Except.ok a : Result) else Except.ok b) = Except.ok (if p then a else b) := by
   split <;> rfl
 
+/-- `o ?? d` on a value the proof has no variable for, such as a record's field: it folds into `getD` in one
+step, since a case split would leave nothing that ties `encode o` to `encode (o.getD d)`. -/
+@[translation_simp] theorem ite_none_encode [Encode α] (o : Option α) (d : α) [Decidable (o = none)] :
+    (if o = none then encode d else encode o) = encode (o.getD d) := by
+  cases o <;> simp [encode_some]
+
 /-- `let x = v; x`, which a loop leaves when the function returns its only accumulator. Applied before
 `eval` unfolds, so a fold that is the whole result stays the whole goal. -/
 @[translation_simp ↓] theorem eval_let_self (calls : Calls) (x : String) (v : Expr) (env : Env) :

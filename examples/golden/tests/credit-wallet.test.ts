@@ -178,6 +178,9 @@ test(
     const entries = walletEntries.map((entry) => ({ ...entry, file: path.join(repoRoot, entry.file) }))
     fs.writeFileSync(config, JSON.stringify({ sourceRoot: repoRoot, lean: leanProject, modules: entries }))
     const cli = path.join(repoRoot, 'packages/cli/src/main.ts')
+    // The lock lies beside the config, so this one needs its own.
+    const compiled = spawnSync(process.execPath, [cli, 'compile', '--config', config], { cwd: repoRoot, encoding: 'utf8' })
+    expect(compiled.status, compiled.stderr).toBe(0)
     const run = spawnSync(process.execPath, [cli, 'verify', '--config', config], { cwd: repoRoot, encoding: 'utf8' })
     fs.rmSync(dir, { recursive: true, force: true })
     expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0)

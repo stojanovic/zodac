@@ -1,0 +1,319 @@
+import Lean
+import PropertyRun.Decode
+
+/-!
+Compiles a theorem's own statement into a check that reads JSON arguments, tests the hypotheses and evaluates the
+conclusion. Binders, hypotheses and readers all come from the elaborated type; record keys and union tags come from
+each type's `Encode` instance, so the JSON read here is the JSON the codec writes.
+-/
+
+open Lean Meta
+
+namespace PropertyRun
+
+private def jsonType := mkConst ``Lean.Json
+private def stringType := mkConst ``String
+private def leavesType := mkApp (mkConst ``List [0]) (mkConst ``Leaf)
+private def outcomeType := mkConst ``Outcome
+private def readType (t : Expr) : Expr := mkApp (mkConst ``Read) t
+private def result (t : Expr) : Expr := mkApp2 (mkConst ``Except [0, 0]) stringType t
+
+structure Shape where
+  ctor : Name
+  /-- The JSON key and value of the tag; a record has none. -/
+  tag : Option (String × Json) := none
+  /-- The JSON key and type of each constructor argument, in order. -/
+  fields : Array (String × Expr)
+
+private def stringLit (e : Expr) : MetaM String := do
+  let .lit (.strVal s) ← whnf e | throwError "expected a literal string, got {e}"
+  return s
+
+private partial def listItems (e : Expr) : MetaM (List Expr) := do
+  match (← whnf e).getAppFnArgs with
+  | (``List.nil, _) => return []
+  | (``List.cons, #[_, x, xs]) => return x :: (← listItems xs)
+  | _ => throwError "an encoder does not give a literal field list: {e}"
+
+private def tagValue (e : Expr) : MetaM (Option Json) := do
+  match (← whnf e).getAppFnArgs with
+  | (``Semantics.Value.str, #[s]) => return some (.str (← stringLit s))
+  | (``Semantics.Value.bool, #[b]) => return some (.bool ((← whnf b).isConstOf ``Bool.true))
+  | _ => return none
+
+/-- The constructors of a record or union, with the JSON keys its `Encode` instance writes. -/
+def shapesOf (t : Expr) : MetaM (List Shape) := do
+  let some (.inductInfo info) := (t.getAppFn.constName?).bind (← getEnv).find? | throwError "no JSON form for the type {t}"
+  let some inst ← synthInstance? (mkApp (mkConst ``Semantics.Encode) t) | throwError "no Encode instance for the type {t}"
+  info.ctors.mapM fun ctor => do
+    let make := mkAppN (mkConst ctor t.getAppFn.constLevels!) t.getAppArgs
+    forallTelescopeReducing (← inferType make) fun xs _ => do
+      let value ← whnf (mkApp3 (mkConst ``Semantics.Encode.encode) t inst (mkAppN make xs))
+      let (``Semantics.Value.record, #[items]) := value.getAppFnArgs | throwError "{t} is not encoded as a record"
+      let mut tag := none
+      let mut keys := #[]
+      for item in ← listItems items do
+        let (``Prod.mk, #[_, _, k, v]) := (← whnf item).getAppFnArgs | throwError "{t} has an encoded field that is not a pair"
+        let key ← stringLit k
+        match ← if v.hasFVar then pure none else tagValue v with
+        | some j => tag := some (key, j)
+        | none => keys := keys.push key
+      unless keys.size == xs.size do throwError "{t} encodes {keys.size} fields for {xs.size} constructor arguments"
+      let types ← xs.mapM inferType
+      if types.any (·.hasFVar) then throwError "{ctor} has a field whose type depends on another field"
+      return { ctor, tag, fields := keys.zip types }
+
+/-- `t` with abbreviations unfolded down to a type the readers know. An `IntMap` stays one: its keys must increase. -/
+partial def headType (t : Expr) : MetaM Expr := do
+  let t ← whnfCore (← instantiateMVars t)
+  if t.isAppOf ``Semantics.IntMap then return t
+  match ← unfoldDefinition? t with
+  | some t' => headType t'
+  | none => return t
+
+/-- Whether `null` is a value of `t`. A brand's check leaves no trace in JSON, so it is looked through. -/
+private partial def isNullable (t : Expr) : MetaM Bool := do
+  let t ← headType t
+  if t.isAppOfArity ``Subtype 2 then isNullable t.appFn!.appArg! else return t.isAppOf ``Option
+
+/-- The premise `x ∈ xs → p` directly under the binder of `∀ x`: a bounded quantifier, which is evaluated. -/
+def isBounded (t : Expr) : Bool :=
+  match t with
+  | .forallE _ _ (.forallE _ m _ _) _ => m.isAppOfArity ``Membership.mem 5 && m.appArg! == .bvar 0
+  | _ => false
+
+/-! ## Readers -/
+
+structure Built where
+  readers : List (Expr × Name) := []
+  /-- Each reader's name, type and body. -/
+  bodies : List (Name × Expr × Expr) := []
+  /-- Each conjunct of the conclusion, in order, as text. -/
+  leaves : Array String := #[]
+  hypotheses : Array String := #[]
+  /-- Decidable instances found only by looking through a `match` or a definition. -/
+  derived : Array String := #[]
+
+abbrev BuildM := ReaderT Name (StateRefT Built MetaM)
+
+private def jsonExpr : Json → MetaM Expr
+  | .str s => return mkApp (mkConst ``Lean.Json.str) (mkStrLit s)
+  | .bool b => return mkApp (mkConst ``Lean.Json.bool) (toExpr b)
+  | _ => throwError "a union tag is neither a string nor a boolean"
+
+mutual
+/-- The Lean term of type `Read t`. -/
+partial def readerFor (t : Expr) : BuildM Expr := do
+  let t ← headType t
+  if t.isForall then throwError "a function value cannot be read from JSON: {t}"
+  if t.isSort then throwError "a type parameter has no values to draw"
+  if t.hasFVar then throwError "a type that depends on another binder cannot be read: {t}"
+  match t.getAppFnArgs with
+  | (``Int, _) => return mkConst ``readInt
+  | (``Nat, _) => return mkConst ``readNat
+  | (``Bool, _) => return mkConst ``readBool
+  | (``String, _) => return mkConst ``readString
+  | (``List, #[a]) => return mkApp2 (mkConst ``readList) a (← readerFor a)
+  | (``Option, #[a]) =>
+    if ← isNullable a then throwError "`some none` and `none` are one value in JSON, so {t} cannot be read"
+    return mkApp2 (mkConst ``readOption) a (← readerFor a)
+  | (``Except, #[e, a]) => return mkApp4 (mkConst ``readExcept) e a (← readerFor e) (← readerFor a)
+  | (``Semantics.IntMap, #[a]) => return mkApp2 (mkConst ``readMap) a (← readerFor a)
+  | (``Prod, #[k, a]) =>
+    unless ← isDefEq k (mkConst ``Int) do throwError "a pair is read only as a map entry, not as {t}"
+    return mkApp2 (mkConst ``readEntry) a (← readerFor a)
+  | (``Subtype, #[a, p]) =>
+    let pred ← withLocalDeclD `x a fun x => do
+      mkLambdaFVars #[x] (← synthInstance (mkApp (mkConst ``Decidable) (p.beta #[x])))
+    return mkApp4 (mkConst ``readSubtype) a p pred (← readerFor a)
+  | _ =>
+    if let some name := (← get).readers.lookup t then return mkConst name
+    let name := (← read) ++ .mkSimple s!"read{(← get).readers.length}"
+    -- Registered before the body is built, so a recursive union's reader can name itself.
+    modify fun s => { s with readers := (t, name) :: s.readers }
+    let body ← inductiveReader t
+    modify fun s => { s with bodies := (name, readType t, body) :: s.bodies }
+    return mkConst name
+
+private partial def inductiveReader (t : Expr) : BuildM Expr := do
+  let shapes ← shapesOf t
+  if let [s] := shapes then if s.tag.isNone then return ← variantReader t s
+  shapes.foldrM (init := mkApp (mkConst ``noVariant) t) fun s next => do
+    let some (key, value) := s.tag | throwError "{s.ctor} has no tag"
+    return mkApp5 (mkConst ``readVariant) t (mkStrLit key) (← jsonExpr value) (← variantReader t s) next
+
+private partial def variantReader (t : Expr) (s : Shape) : BuildM Expr := do
+  let keys := (s.tag.map (·.1)).toList ++ s.fields.toList.map (·.1)
+  let read ← withLocalDeclD `j jsonType fun j => do
+    let rec go (fields : List (String × Expr)) (xs : Array Expr) : BuildM Expr := do
+      match fields with
+      | [] =>
+        let value := mkAppN (mkAppN (mkConst s.ctor t.getAppFn.constLevels!) t.getAppArgs) xs
+        return mkApp3 (mkConst ``Except.ok [0, 0]) stringType t value
+      | (key, ty) :: rest =>
+        let one := mkApp4 (mkConst ``readField) ty (← readerFor ty) (mkStrLit key) j
+        let k ← withLocalDeclD (.mkSimple key) ty fun x => do mkLambdaFVars #[x] (← go rest (xs.push x))
+        return mkApp4 (mkConst ``andThen) ty t one k
+    mkLambdaFVars #[j] (← go s.fields.toList #[])
+  return mkApp3 (mkConst ``withKeys) t (← mkListLit stringType (keys.map mkStrLit)) read
+end
+
+/-! ## Deciding -/
+
+/-- An instance of `Decidable p`. Where instance search fails on a `match`, the instance is the same `match` over each
+arm's instance; where it fails on a definition, the definition is unfolded. -/
+partial def decidable (p : Expr) : BuildM Expr := do
+  let p ← instantiateMVars p
+  if let some inst ← (try synthInstance? (mkApp (mkConst ``Decidable) p) catch _ => pure none) then return inst
+  if let .letE _ _ v b _ := p then return ← decidable (b.instantiate1 v)
+  if let .forallE n d b _ := p then
+    if ← isProp d then
+      let inst ← decidable d
+      let insts ← withLocalDeclD n d fun h => do mkLambdaFVars #[h] (← decidable (b.instantiate1 h))
+      return mkApp4 (mkConst ``forall_prop_decidable) d (.lam n d b .default) inst insts
+  if let some app ← matchMatcherApp? p then
+    modify fun s => { s with derived := s.derived.push s!"match in {app.matcherName}" }
+    return ← overMatch app (mkApp (mkConst ``Decidable) ·) decidable
+  match ← unfoldDefinition? p with
+  | some q =>
+    modify fun s => { s with derived := s.derived.push s!"unfolded {p.getAppFn}" }
+    decidable q
+  | none => throwError "no Decidable instance for {p}"
+where
+  /-- The `match` `app` of propositions, with each arm `q` replaced by a term of type `type q`. -/
+  overMatch (app : MatcherApp) (type : Expr → Expr) (arm : Expr → BuildM Expr) : BuildM Expr := do
+    let motive ← lambdaTelescope app.motive fun xs _ =>
+      mkLambdaFVars xs (type { app with discrs := xs }.toExpr)
+    let alts ← app.alts.mapM fun alt => lambdaTelescope alt fun xs q => do mkLambdaFVars xs (← arm q)
+    return { app with motive, alts }.toExpr
+
+private def text (e : Expr) : MetaM String := return (← ppExpr e).pretty 200
+
+/-- `leaf` for one conjunct. An equation or a comparison can also show its two sides. -/
+private def leafFor (p : Expr) : BuildM Expr := do
+  let index := (← get).leaves.size
+  let shown ← text p
+  modify fun s => { s with leaves := s.leaves.push shown }
+  let held := mkApp2 (mkConst ``Decidable.decide) p (← decidable p)
+  let sides ← match p.getAppFnArgs with
+    | (``Eq, #[t, a, b]) | (``LE.le, #[t, _, a, b]) | (``LT.lt, #[t, _, a, b])
+    | (``GE.ge, #[t, _, a, b]) | (``GT.gt, #[t, _, a, b]) =>
+      match ← (try synthInstance? (mkApp (mkConst ``Semantics.Encode) t) catch _ => pure none) with
+      | some inst => pure (mkApp4 (mkConst ``showSides) t inst a b)
+      | none => pure (mkStrLit "")
+    | _ => pure (mkStrLit "")
+  return mkApp3 (mkConst ``leaf) (mkRawNatLit index) held (.lam `_u (mkConst ``Unit) sides .default)
+
+/-- The conjuncts of a conclusion. A premise inside it guards its conjuncts, so an input that misses the premise does
+not count as having tested them. -/
+partial def conclusion (p : Expr) : BuildM Expr := do
+  let p ← instantiateMVars p
+  match p with
+  | .letE n t v b _ =>
+    withLetDecl n t v fun x => do mkLetFVars #[x] (← conclusion (b.instantiate1 x)) (usedLetOnly := false)
+  | .mdata _ e => conclusion e
+  | .forallE n d b _ =>
+    if isBounded p || !(← isProp d) then return ← leafFor p
+    let inst ← decidable d
+    let met ← withLocalDeclD n d fun h => do mkLambdaFVars #[h] (← conclusion (b.instantiate1 h))
+    let missed := .lam `h (mkNot d) (← mkListLit (mkConst ``Leaf) []) .default
+    return mkApp5 (mkConst ``dite [1]) leavesType d inst met missed
+  | _ =>
+    if let (``And, #[a, b]) := p.getAppFnArgs then
+      return mkApp3 (mkConst ``List.append [0]) (mkConst ``Leaf) (← conclusion a) (← conclusion b)
+    if let some app ← matchMatcherApp? p then
+      return ← decidable.overMatch app (fun _ => leavesType) conclusion
+    leafFor p
+
+/-- The body of a check: reads each argument, tests each hypothesis, then evaluates the conclusion. -/
+private partial def statement (args : Expr) (next : Nat) (t : Expr) : BuildM Expr := do
+  match t with
+  | .mdata _ e => statement args next e
+  | .letE n ty v b _ =>
+    withLetDecl n ty v fun x => do
+      mkLetFVars #[x] (← statement args next (b.instantiate1 x)) (usedLetOnly := false)
+  | .forallE n d b _ =>
+    if ← isProp d then
+      let index := (← get).hypotheses.size
+      let shown ← text d
+      modify fun s => { s with hypotheses := s.hypotheses.push shown }
+      let inst ← decidable d
+      let met ← withLocalDeclD n d fun h => do mkLambdaFVars #[h] (← statement args next (b.instantiate1 h))
+      let missed := mkApp3 (mkConst ``Except.ok [0, 0]) stringType outcomeType (mkApp (mkConst ``Outcome.notMet) (mkRawNatLit index))
+      return mkApp5 (mkConst ``dite [1]) (result outcomeType) d inst met (.lam `h (mkNot d) missed .default)
+    if isBounded t then return ← finish t
+    let one := mkApp4 (mkConst ``readArg) d (← readerFor d) args (mkRawNatLit next)
+    let k ← withLocalDeclD n d fun x => do mkLambdaFVars #[x] (← statement args (next + 1) (b.instantiate1 x))
+    return mkApp4 (mkConst ``andThen) d outcomeType one k
+  | _ => finish t
+where
+  finish (p : Expr) : BuildM Expr := do
+    return mkApp3 (mkConst ``Except.ok [0, 0]) stringType outcomeType (mkApp (mkConst ``Outcome.checked) (← conclusion p))
+
+/-- What makes the compiled code of `n` something other than its definition, which is all a theorem speaks of. -/
+private def override? (env : Environment) (n : Name) : Option String :=
+  if (Compiler.getImplementedBy? env n).isSome then some "it has @[implemented_by]"
+  else if isExtern env n then some "it has @[extern]"
+  else match env.find? n with
+    | some (.opaqueInfo _) => some "it is opaque or partial, so no theorem knows its value"
+    | _ => none
+
+/-- Whether a name's module is the toolchain's. A constant added since the import has no module. -/
+def isToolchain (env : Environment) (n : Name) : Bool :=
+  (env.getModuleIdxFor? n).any fun i => [`Init, `Std, `Lean].contains env.header.moduleNames[i.toNat]!.getRoot
+
+/-- The readers and the code that shows a value, which a check calls and no statement means. -/
+private def isReader (env : Environment) (n : Name) : Bool :=
+  (env.getModuleIdxFor? n).any fun i => env.header.moduleNames[i.toNat]! == `PropertyRun.Decode
+
+/-- Every constant outside the toolchain that `roots` reach, with the toolchain constants they name directly. -/
+partial def reachable (env : Environment) (roots : NameSet) : NameSet := go roots.toList {}
+where
+  go (todo : List Name) (seen : NameSet) : NameSet := match todo with
+    | [] => seen
+    | n :: rest =>
+      if seen.contains n then go rest seen
+      else
+        let next := match env.find? n with
+          | some info =>
+            -- A theorem's proof is never run.
+            if isToolchain env n || isReader env n || info matches .thmInfo _ then [] else info.getUsedConstantsAsSet.toList
+          | none => []
+        go (next ++ rest) (seen.insert n)
+
+/-- Fails when evaluating `roots` would run code that differs from the definitions they mean. A toolchain constant's own
+override is accepted; one that a project's `@[csimp]` lemma puts in its place is not. -/
+private def checkEvaluation (roots : NameSet) : MetaM Unit := do
+  let env ← getEnv
+  let replaced := (Compiler.CSimp.ext.getState env).map
+  for n in reachable env roots do
+    unless isToolchain env n || isReader env n do
+      if let some reason := override? env n then throwError "evaluating {n} may not give what it means: {reason}"
+    if let some entry := replaced.find? n then
+      unless isToolchain env entry.thmName do throwError "evaluating {n} may not give what it means: {entry.thmName} is @[csimp]"
+
+structure Compiled where
+  check : Check
+  leaves : Array String
+  hypotheses : Array String
+  derived : Array String
+
+/-- Compiles the statement `type`. `home` is a name no other check in the environment uses. -/
+unsafe def compile (home : Name) (type : Expr) : MetaM Compiled := do
+  let args := mkApp (mkConst ``Array [0]) jsonType
+  let (body, built) ← (withLocalDeclD `args args fun xs => do mkLambdaFVars #[xs] (← statement xs 0 type)).run home |>.run {}
+  let used := built.bodies.foldl (fun s (_, _, e) => s.append e.getUsedConstantsAsSet) (type.getUsedConstantsAsSet.append body.getUsedConstantsAsSet)
+  checkEvaluation used
+  let check := home ++ `check
+  let define (name : Name) (type value : Expr) : DefinitionVal :=
+    { name, levelParams := [], type, value, hints := .opaque, safety := .unsafe }
+  -- Readers can be mutually recursive, and unsafe definitions may refer to each other without a termination proof.
+  let readers := built.bodies.map fun (n, t, v) => define n t v
+  unless readers.isEmpty do addAndCompile (.mutualDefnDecl readers)
+  addAndCompile (.defnDecl (define check (mkConst ``Check) body))
+  let run ← match (← getEnv).evalConst Check (← getOptions) check (checkMeta := false) with
+    | .ok f => pure f
+    | .error e => throwError e
+  return { check := run, leaves := built.leaves, hypotheses := built.hypotheses, derived := built.derived }
+
+end PropertyRun

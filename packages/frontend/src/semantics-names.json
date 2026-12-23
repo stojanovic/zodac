@@ -136,6 +136,7 @@
   "instReprShape",
   "instReprValue",
   "ite_encode",
+  "ite_none_encode",
   "ite_ok",
   "ite_valueBool",
   "itemsEq",

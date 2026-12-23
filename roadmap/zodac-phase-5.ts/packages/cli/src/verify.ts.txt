@@ -1,0 +1,217 @@
+import { readFile, writeFile } from 'node:fs/promises'
+import { join, relative } from 'node:path'
+import type { AstModule } from '@zodac/frontend'
+import type { Command } from './args.ts'
+import type { Config } from './config.ts'
+import { compileModules, type GeneratedModule, readIfExists, renderModules, staleFiles } from './generate.ts'
+import { astPath, modulePath, runLake } from './lake.ts'
+import { compareFingerprint, currentLock, type Lock, lockPath, lockProblems, parseLock, renderLock } from './lock.ts'
+import { loadDrt, moduleReport, type ModuleReport, type Report, summary, type Verdict } from './report.ts'
+
+/** A failure of the tooling, not of a proof: reported with exit code 2, never as a verdict. */
+class CheckError extends Error {}
+
+type Target = { readonly module: string; readonly ast: AstModule }
+
+function isVerdict(v: unknown): v is Verdict {
+  if (typeof v !== 'object' || v === null) return false
+  const { name, status, reasons } = v as Record<string, unknown>
+  return typeof name === 'string' && typeof status === 'string' && Array.isArray(reasons) && reasons.every((r) => typeof r === 'string')
+}
+
+/** One line of check-statements output per module, in the order they were asked for. */
+function parseVerdicts(stdout: string, targets: readonly Target[]): readonly (readonly Verdict[])[] {
+  // Lake's build log may come first.
+  const lines = stdout.trimEnd().split('\n').slice(-targets.length)
+  return targets.map(({ module, ast }, i) => {
+    const line = lines[i] ?? ''
+    let functions: unknown
+    try {
+      const parsed = JSON.parse(line) as { module?: unknown; functions?: unknown }
+      if (parsed.module === module) functions = parsed.functions
+    } catch {
+      // Falls through to the error below: lake's build log or nothing at all.
+    }
+    if (!Array.isArray(functions) || !functions.every(isVerdict)) {
+      throw new CheckError(`check-statements printed no verdicts for ${module}; it printed: ${line || '(nothing)'}`)
+    }
+    // The verdicts must cover exactly the AST's functions.
+    const found = functions.map((v) => v.name).join(', ')
+    const declared = ast.functions.map((f) => f.name).join(', ')
+    if (found !== declared) throw new CheckError(`check-statements reported ${found} for ${module}, but the AST declares ${declared}`)
+    return functions
+  })
+}
+
+/** The functions whose proofs Lean rejected, with its message, from the lines of its errors in the equivalence file. */
+async function brokenProofs(leanProject: string, target: Target, log: string): Promise<ReadonlyMap<string, string>> {
+  const file = `${modulePath(target.module)}/Equiv.lean`
+  const text = (await readIfExists(join(leanProject, file)))?.split('\n') ?? []
+  const names = new Set(target.ast.functions.map((f) => f.name))
+  const broken = new Map<string, string>()
+  for (const [, path, line, message] of log.matchAll(/^error: (.+?\.lean):(\d+):\d+: (.*)$/gm)) {
+    if (path !== file) continue
+    const theorem = text.slice(0, Number(line)).findLast((l) => l.startsWith('theorem '))
+    const name = /^theorem (\w+)__(?:limit|within|correct|returns|applies|imported)\b/.exec(theorem ?? '')?.[1]
+    if (name !== undefined && names.has(name) && !broken.has(name)) broken.set(name, `${message} (${file}:${line})`)
+  }
+  return broken
+}
+
+/** Verdicts for a module that did not build: Lean's error for each function it names, and what stopped the others. */
+async function notBuilt(leanProject: string, target: Target, log: string): Promise<readonly Verdict[]> {
+  const broken = await brokenProofs(leanProject, target, log)
+  const elsewhere = [...log.matchAll(/^- (\S+)$/gm)].map((m) => m[1]).filter((m) => m !== `${target.module}.Equiv`)
+  const cause =
+    broken.size > 0 ? `: the proof of ${[...broken.keys()].join(', ')} failed` : elsewhere.length > 0 ? `: ${elsewhere.join(', ')} did not build` : ''
+  return target.ast.functions.map(({ name }) => {
+    const own = broken.get(name)
+    return { name, status: 'unproven', reasons: [own === undefined ? `equivalence module did not build${cause}` : `Lean rejected the proof: ${own}`] }
+  })
+}
+
+async function checkStatements(leanProject: string, targets: readonly Target[]): Promise<readonly (readonly Verdict[])[]> {
+  if (targets.length === 0) return []
+  const check = await runLake(leanProject, ['exe', 'check-statements', ...targets.flatMap((t) => [astPath(t.module), t.module])])
+  if (check.code !== 0 && check.code !== 1) throw new CheckError(`check-statements failed (exit ${check.code}): ${check.stderr.trimEnd()}`)
+  const found = parseVerdicts(check.stdout, targets)
+  const allProven = found.flat().every((v) => v.status === 'proven')
+  if (allProven !== (check.code === 0)) throw new CheckError(`check-statements exited ${check.code}, which disagrees with its verdicts`)
+  return found
+}
+
+/** Each target's verdicts, from one build and one checker process. A module that does not build does not stop the others. */
+async function verdicts(leanProject: string, targets: readonly Target[]): Promise<ReadonlyMap<string, readonly Verdict[]>> {
+  const empty = targets.find(({ ast }) => ast.functions.length === 0)
+  if (empty !== undefined) throw new CheckError(`${astPath(empty.module)} declares no functions, so there is nothing to verify`)
+  const build = async (modules: readonly Target[]) => {
+    const run = await runLake(leanProject, ['build', ...modules.map((t) => `${t.module}.Equiv`)])
+    if (run.code === null) throw new CheckError('lake build was killed before it finished')
+    return { ok: run.code === 0, log: run.stdout + run.stderr }
+  }
+  const found = new Map<string, readonly Verdict[]>()
+  const all = await build(targets)
+  if (!all.ok) {
+    process.stderr.write(all.log.trimEnd().split('\n').slice(-40).join('\n') + '\n')
+    // The exit code covers the whole build, so each module is asked for on its own; what built is not built again.
+    for (const target of targets) {
+      const one = targets.length === 1 ? all : await build([target])
+      if (!one.ok) found.set(target.module, await notBuilt(leanProject, target, one.log))
+    }
+  }
+  const built = targets.filter((t) => !found.has(t.module))
+  for (const [i, v] of (await checkStatements(leanProject, built)).entries()) found.set(built[i]?.module ?? '', v)
+  return found
+}
+
+/** The single-module form has no TypeScript to compare with, so it reports the translation of the committed AST alone. */
+export function toReport(module: string, found: readonly Verdict[]) {
+  return {
+    module,
+    functions: found.map((v) => ({
+      name: v.name,
+      translation: { status: v.status === 'proven' ? ('proven' as const) : ('unproven' as const), reasons: v.reasons },
+      nodeComparison: { status: 'not-run' as const },
+      properties: { status: 'not-tracked' as const },
+    })),
+  }
+}
+
+export async function verify(command: Extract<Command, { command: 'verify' }>): Promise<number> {
+  let found: readonly Verdict[]
+  try {
+    const ast = JSON.parse(await readFile(join(command.leanProject, astPath(command.module)), 'utf8')) as AstModule
+    found = (await verdicts(command.leanProject, [{ module: command.module, ast }])).get(command.module) ?? []
+  } catch (error) {
+    process.stderr.write(`zodac verify: ${(error as Error).message}\n`)
+    return 2
+  }
+  if (command.json) process.stdout.write(JSON.stringify(toReport(command.module, found)) + '\n')
+  else
+    for (const v of found) {
+      const translation = v.status === 'proven' ? 'proven' : `unproven (${v.reasons.join('; ')})`
+      process.stdout.write(`${v.name}: translation from AST ${translation} | Node comparison: not run | properties: not tracked\n`)
+    }
+  return found.length > 0 && found.every((v) => v.status === 'proven') ? 0 : 1
+}
+
+/** Every way the committed files differ from what the current source generates. Empty means they are the same program. */
+export async function generatedProblems(config: Config, modules: readonly GeneratedModule[], current: Lock): Promise<readonly string[]> {
+  const problems: string[] = []
+  const text = await readIfExists(lockPath(config))
+  let committed: Lock | undefined
+  if (text === undefined) problems.push('zodac.lock is missing')
+  else {
+    try {
+      committed = parseLock(text)
+      problems.push(...lockProblems(committed, current).map((p) => `zodac.lock: ${p}`))
+      // Reordered or repeated lines hold the same entries, and still are not the file compile writes.
+      if (problems.length === 0 && renderLock(current) !== text) problems.push('zodac.lock is not in the form compile writes')
+    } catch (error) {
+      problems.push((error as Error).message)
+    }
+  }
+  for (const [module, files] of await staleFiles(config, modules)) {
+    // The lock says which side moved: with the module's entries unchanged, only an edit explains a different file.
+    const own = [...current.entries].filter(([key]) => key.slice(0, key.lastIndexOf('.')) === module)
+    const sameSource = committed?.zodac === current.zodac && own.every(([key, entry]) => committed.entries.get(key)?.ast === entry.ast)
+    for (const path of files) {
+      const why = sameSource
+        ? 'is not what the source generates, though no function changed: it was edited by hand, or declarations moved'
+        : `is out of date: ${module} changed`
+      problems.push(`${join(relative(config.dir, config.lean), path)} ${why}`)
+    }
+  }
+  return problems
+}
+
+/**
+ * Compares the committed files with what the current source generates, then builds and checks every module. Proofs of an
+ * outdated file would be about another program, so a difference stops here with exit 1.
+ */
+export async function verifyProject(config: Config, options: { readonly json: boolean }): Promise<number> {
+  const { formatDiagnostic } = await import('@zodac/frontend')
+  let report: Report
+  try {
+    const compiled = await compileModules(config)
+    if (compiled.diagnostics.length > 0) {
+      for (const d of compiled.diagnostics) process.stderr.write(formatDiagnostic(d) + '\n')
+      return 1
+    }
+    const modules = await renderModules(config, compiled.modules)
+    const lock = await currentLock(config, modules)
+    const problems = await generatedProblems(config, modules, lock)
+    if (problems.length > 0) {
+      for (const p of problems) process.stderr.write(`error: ${p}\n`)
+      process.stderr.write('The committed files are not what the TypeScript generates: run zodac compile --config and commit the result.\n')
+      return 1
+    }
+    report = { version: 1, lean: lock.lean, zodac: lock.zodac, modules: await moduleReports(config, modules, lock), properties: [] }
+  } catch (error) {
+    process.stderr.write(`zodac verify: ${(error as Error).message}\n`)
+    return 2
+  }
+  for (const r of report.modules) {
+    for (const f of r.functions.filter((g) => g.translation.status !== 'proven')) {
+      process.stderr.write(`${r.mustProve ? 'error' : 'warning'}: ${r.module}.${f.name} is unproven (${f.translation.reasons.join('; ')})\n`)
+    }
+  }
+  process.stdout.write(options.json ? JSON.stringify(report) + '\n' : summary(report))
+  return report.modules.some((r) => r.mustProve && r.proven < r.total) ? 1 : 0
+}
+
+async function moduleReports(config: Config, modules: readonly GeneratedModule[], lock: Lock): Promise<readonly ModuleReport[]> {
+  // A module of types only, which other modules import, has no statement to check: it reports 0/0.
+  const targets = modules.filter((m) => m.ast.functions.length > 0).map((m) => ({ module: m.entry.module, ast: m.ast }))
+  const found = targets.length === 0 ? new Map<string, readonly Verdict[]>() : await verdicts(config.lean, targets)
+  const hashes = new Map([...lock.entries].map(([key, entry]) => [key, entry.ast]))
+  const drtTool = await compareFingerprint(config)
+  const reports: ModuleReport[] = []
+  for (const { entry, ast } of modules) {
+    const report = moduleReport({ entry, ast, verdicts: found.get(entry.module) ?? [], hashes, drt: await loadDrt(config, entry.module), drtTool })
+    // Always written, so its time says when the module was last verified.
+    await writeFile(join(config.lean, `${modulePath(entry.module)}.report.json`), JSON.stringify(report, null, 2) + '\n')
+    reports.push(report)
+  }
+  return reports
+}

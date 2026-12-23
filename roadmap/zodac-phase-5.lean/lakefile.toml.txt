@@ -1,0 +1,90 @@
+name = "zodac"
+defaultTargets = ["Semantics", "Ast", "Translate", "StatementCheck", "CheckFixtures", "Golden", "Acceptance", "Codec", "Drt", "PropertyCheck", "PropertyFixtures", "PropertyRun", "translate", "check-statements", "drt-eval", "check-properties", "property-run"]
+
+# Every library builds all of its modules through `globs`, so test modules run in
+# `lake build` without a root module importing them into everything downstream.
+# Each root module imports only the library's public modules.
+
+# The meaning of the subset: values, the AST, eval, and the translation tactic. Trusted.
+[[lean_lib]]
+name = "Semantics"
+globs = ["Semantics.*"]
+
+# Reads the frontend's AST JSON.
+[[lean_lib]]
+name = "Ast"
+globs = ["Ast.*"]
+
+# Renders generated Lean from the AST JSON. Untrusted: its output is checked.
+[[lean_lib]]
+name = "Translate"
+globs = ["Translate.*"]
+
+# Confirms each equivalence theorem is the exact expected statement.
+[[lean_lib]]
+name = "StatementCheck"
+globs = ["StatementCheck.*"]
+
+# Deliberately wrong theorems the statement checker must reject.
+[[lean_lib]]
+name = "CheckFixtures"
+globs = ["CheckFixtures.*"]
+
+# The golden example: generated definitions, equivalence theorems, business properties.
+[[lean_lib]]
+name = "Golden"
+globs = ["Golden.*"]
+
+# Phase 1 acceptance checks that need Lean: the golden example refactored with an extracted helper.
+[[lean_lib]]
+name = "Acceptance"
+globs = ["Acceptance.*"]
+
+# Runtime values to and from the canonical JSON the DRT loops compare: {"$bigint": "..."}.
+[[lean_lib]]
+name = "Codec"
+globs = ["Codec.*"]
+
+# Runs `eval` on AST JSON for the DRT loops.
+[[lean_lib]]
+name = "Drt"
+globs = ["Drt.*"]
+
+[[lean_exe]]
+name = "translate"
+root = "Translate.Main"
+
+[[lean_exe]]
+name = "check-statements"
+root = "StatementCheck.Main"
+supportInterpreter = true
+
+[[lean_exe]]
+name = "drt-eval"
+root = "Drt.Main"
+
+# Freezes, checks and prints business properties. Trusted.
+[[lean_lib]]
+name = "PropertyCheck"
+globs = ["PropertyCheck.*"]
+
+# Property files the property check must reject, freeze alike, or freeze differently.
+[[lean_lib]]
+name = "PropertyFixtures"
+globs = ["PropertyFixtures.*"]
+
+# Evaluates a theorem's own statement on generated inputs, for built modules and for mutants. Untrusted: it only
+# looks for counterexamples.
+[[lean_lib]]
+name = "PropertyRun"
+globs = ["PropertyRun.*"]
+
+[[lean_exe]]
+name = "check-properties"
+root = "PropertyCheck.Main"
+supportInterpreter = true
+
+[[lean_exe]]
+name = "property-run"
+root = "PropertyRun.Main"
+supportInterpreter = true

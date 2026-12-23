@@ -2,21 +2,57 @@ import { join, relative, resolve } from 'node:path'
 import { expect, test } from 'vitest'
 import { parseArgs } from '../packages/cli/src/args.ts'
 import { loadConfig } from '../packages/cli/src/config.ts'
-import { CONFIG, commands, parseOptions } from './drt-ci.mjs'
+import { CONFIG, commands, parseOptions, runAll } from './drt-ci.mjs'
 
 const root = resolve(import.meta.dirname, '..')
+const numbers = { runs: 7, programs: 3, semanticsRuns: 5 }
+const BASE = 'c04c7d8000000000000000000000000000000000'
 
-test('commands runs drt on zodac.config.json, then semantics, with the given numbers', () => {
-  expect(commands({ runs: 7, programs: 3, semanticsRuns: 5 })).toEqual([
+test('commands runs drt, semantics, test, mutate and last verify', () => {
+  expect(commands(numbers)).toEqual([
     ['node', 'packages/cli/src/main.ts', 'drt', '--config', 'zodac.config.json', '--runs', '7'],
     ['node', 'packages/cli/src/main.ts', 'semantics', '--programs', '3', '--runs', '5'],
+    ['node', 'packages/cli/src/main.ts', 'test', '--config', 'zodac.config.json'],
+    ['node', 'packages/cli/src/main.ts', 'mutate', '--config', 'zodac.config.json'],
+    ['node', 'packages/cli/src/main.ts', 'verify', '--config', 'zodac.config.json'],
   ])
 })
 
-test('the CLI reads the drt command as the project form over every config module, wallet modules included', async () => {
-  const [drt, semantics] = commands({ runs: 7, programs: 3, semanticsRuns: 5 }).map(([, , ...args]) => parseArgs(args))
+test('commands gives the base to mutate and verify', () => {
+  expect(commands({ ...numbers, base: BASE }).slice(2)).toEqual([
+    ['node', 'packages/cli/src/main.ts', 'test', '--config', 'zodac.config.json'],
+    ['node', 'packages/cli/src/main.ts', 'mutate', '--config', 'zodac.config.json', '--base', BASE],
+    ['node', 'packages/cli/src/main.ts', 'verify', '--config', 'zodac.config.json', '--base', BASE],
+  ])
+})
+
+test('commands with a weekly seed gives it to test and mutate, and mutates at 1000 runs', () => {
+  expect(commands({ ...numbers, weeklySeed: 42 }).slice(2)).toEqual([
+    ['node', 'packages/cli/src/main.ts', 'test', '--config', 'zodac.config.json', '--seed', '42'],
+    ['node', 'packages/cli/src/main.ts', 'mutate', '--config', 'zodac.config.json', '--runs', '1000', '--seed', '42'],
+    ['node', 'packages/cli/src/main.ts', 'verify', '--config', 'zodac.config.json'],
+  ])
+})
+
+test('runAll runs every command after a failure and reports that one failed', () => {
+  const ran = []
+  const run = (command) => {
+    ran.push(command)
+    return command !== 'drt'
+  }
+  expect(runAll(['drt', 'mutate', 'verify'], run)).toBe(false)
+  expect(ran).toEqual(['drt', 'mutate', 'verify'])
+  expect(runAll(['mutate', 'verify'], run)).toBe(true)
+})
+
+test('the CLI accepts the commands, and drt is the project form over every config module, wallet modules included', async () => {
+  const parsed = commands({ ...numbers, base: BASE, weeklySeed: 42 }).map(([, , ...args]) => parseArgs(args))
+  const [drt, semantics, properties, mutate, verify] = parsed
   expect(drt).toEqual({ command: 'project', action: 'drt', config: CONFIG, runs: 7, seed: undefined })
   expect(semantics).toEqual({ command: 'semantics', leanProject: 'lean', programs: 3, runs: 5, seed: undefined })
+  expect(properties).toEqual({ command: 'project', action: 'test', config: CONFIG, runs: 1000, seed: 42 })
+  expect(mutate).toEqual({ command: 'project', action: 'mutate', config: CONFIG, base: BASE, module: undefined, runs: 1000, seed: 42 })
+  expect(verify).toEqual({ command: 'project', action: 'verify', config: CONFIG, base: BASE, json: false })
   const config = await loadConfig(join(root, drt.config))
   expect(config.modules.map((m) => [relative(root, m.file), m.module])).toEqual([
     ['examples/golden/src/purchase.theorem.ts', 'Golden.Purchase'],
@@ -31,11 +67,14 @@ test('the CLI reads the drt command as the project form over every config module
 })
 
 test('parseOptions reads every option', () => {
-  expect(parseOptions(['--runs', '1000', '--programs', '200', '--semantics-runs', '20'])).toEqual({
-    runs: 1000,
-    programs: 200,
-    semanticsRuns: 20,
-  })
+  const required = ['--runs', '1000', '--programs', '200', '--semantics-runs', '20']
+  const read = { runs: 1000, programs: 200, semanticsRuns: 20 }
+  expect(parseOptions(required)).toEqual({ ...read, base: undefined, weekly: false })
+  expect(parseOptions([...required, '--base', BASE, '--weekly'])).toEqual({ ...read, base: BASE, weekly: true })
+})
+
+test.each(['', '0'.repeat(40)])("parseOptions reads --base '%s', a push without an earlier commit, as no base", (base) => {
+  expect(parseOptions(['--runs', '1', '--programs', '1', '--semantics-runs', '1', '--base', base]).base).toBeUndefined()
 })
 
 test('parseOptions rejects a missing option', () => {

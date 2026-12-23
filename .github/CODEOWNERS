@@ -1,0 +1,43 @@
+# What decides whether a proof or an approval counts. These lines have an effect only while the `main` ruleset
+# requires a review from code owners.
+
+# This file and CI
+/.github/ @stojanovic
+/devtools/docker/ @stojanovic
+/scripts/ @stojanovic
+
+# Who may approve, and what is checked
+/approvers @stojanovic
+/zodac.config.json @stojanovic
+
+# The checkers, and the language definition their verdicts are about
+/lean/StatementCheck/ @stojanovic
+/lean/StatementCheck.lean @stojanovic
+/lean/PropertyCheck/ @stojanovic
+/lean/PropertyCheck.lean @stojanovic
+/lean/PropertyRun/ @stojanovic
+/lean/PropertyRun.lean @stojanovic
+/lean/Semantics/ @stojanovic
+/lean/Semantics.lean @stojanovic
+/lean/Ast/ @stojanovic
+/lean/Ast.lean @stojanovic
+/lean/Codec/ @stojanovic
+/lean/Codec.lean @stojanovic
+/lean/Drt/ @stojanovic
+/lean/Drt.lean @stojanovic
+
+# The commands that run them, and the packages those commands import
+/packages/cli/ @stojanovic
+/packages/governance/ @stojanovic
+/packages/frontend/ @stojanovic
+/packages/codec/ @stojanovic
+/packages/drt/ @stojanovic
+/packages/properties/ @stojanovic
+
+# Versions and build settings
+/lean/lakefile.toml @stojanovic
+/lean/lake-manifest.json @stojanovic
+/lean/lean-toolchain @stojanovic
+/package.json @stojanovic
+/pnpm-lock.yaml @stojanovic
+/pnpm-workspace.yaml @stojanovic

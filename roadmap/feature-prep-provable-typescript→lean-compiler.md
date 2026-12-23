@@ -31,20 +31,20 @@ The desired end state:
 
 Ordinary TypeScript and JavaScript functions import the theorem files like any other module, and production keeps running that original TypeScript. Lean runs only at build time.
 
-The tool, named Zodac, is a separate, generic open-source project. Its first adopter is Vacation Tracker, starting with its balance calculation.
+The tool, named Zodac, is a separate, generic open-source project. Its first adopter is chosen when phase 7 starts: Vacation Tracker, starting with its balance calculation, or graphybara.
 
 ## Scope
 
-Zodac is generic, and nothing specific to an adopter lives in it. Vacation Tracker is the first adopter and keeps its own material in its own repository.
+Zodac is generic, and nothing specific to an adopter lives in it. The first adopter keeps its own material in its own repository.
 
 | Where | What it holds |
 | --- | --- |
-| Zodac, open source | The subset and lint plugin, the frontend, `eval`, the elaborator, the statement checker, the gate, the lock file, the codec, the DRT and replay harnesses, and the golden example. |
-| Vacation Tracker, private | Its real balance rules as theorem files, its days and hours converter, recorded production cases, its properties and its policy decisions. |
+| Zodac, open source | The subset and lint plugin, the frontend, `eval`, the elaborator, the statement checker, the gate, the lock file, the codec, the DRT and replay harnesses, the golden example, and the documentation for people and AI agents. |
+| The first adopter, its own repository | Its real rules as theorem files, recorded production cases, its properties and its policy decisions. For Vacation Tracker, also its days and hours converter. |
 
 The golden example is an approval policy for buying AI API tokens, the kind of rule a software factory needs around its agents' spending. Purchases within a month are auto-approved while the month's committed spend stays at or under $250, escalated to a person up to $1,000, and rejected beyond that. Amounts are held in cents. It ships with an old-style implementation, written with floating-point dollars the way such code usually is, to replay against. It is invented, so it carries hard cases (thresholds, ties, float rounding) without carrying any adopter's rules.
 
-v1 covers all six phases. Phases 1 to 5 build Zodac against the golden example. Phase 6 is the first adoption, which tests whether Zodac is usable on real code.
+v1 covers all seven phases. Phases 1 to 5 build Zodac against the golden example. Phase 6 documents it for the people and AI agents who will write theorem files. Phase 7 is the first adoption, which tests whether Zodac is usable on real code.
 
 ## Approach
 
@@ -227,7 +227,7 @@ Each property climbs its own ladder: stated, randomly tested, proven. The verdic
 - **Mutation testing.** The TypeScript is mutated: a comparison flipped, a branch dropped, a constant changed. A mutant is killed only by a counterexample or another demonstrated violation. A proof that merely stops going through is inconclusive, because a harmless refactor can do the same. Random testing of the stated properties against each mutant is the main killer, with refutation in Lean as the fallback. Mutants skip the equivalence proofs. Surviving mutants list the lines that nothing constrains.
 - **Failed proofs.** A proof that gets stuck can point at a case nobody considered, or only at a missing lemma. It becomes a logic finding once a counterexample is found.
 
-Mutation score, the share of mutants killed, is a phase gate. It is reported from phase 5. Phase 6 passes only when every surviving mutant in the first adopter's module is killed by a new property or explicitly accepted. There is no numeric target.
+Mutation score, the share of mutants killed, is a phase gate. It is reported from phase 5. Phase 7 passes only when every surviving mutant in the first adopter's module is killed by a new property or explicitly accepted. There is no numeric target.
 
 ## Property governance
 
@@ -263,9 +263,10 @@ The work starts with a tracer bullet that exercises the whole trust chain on a t
 | 3. Collections | Immutable arrays and their combinators, the ordered map, `for…of`. | Standard-library lemmas proven for every combinator in the subset. |
 | 4. Recursion and modules | Structural recursion, imports across files, generics, higher-order functions. | Every function in a must-prove module has its translation proven. Elsewhere the share is reported, with a recorded reason for each unproven function. If it is low, the subset is narrowed. |
 | 5. Developer loop | Subset diagnostics in the editor, verdict report, DRT and proofs in CI. Random testing of stated properties. Mutation testing. Property governance: read-back, freeze, guard and gate. | A code change that breaks a theorem or leaves the subset fails CI with a readable message. Mutation score is reported per module. |
-| 6. First adopter | Vacation Tracker's balance calculation ported into theorem files in its own repository. Surviving mutants triaged. | Its chosen invariants are proven, the port matches the current calculator on recorded cases apart from approved differences, and the cost of porting and proving is known. Every surviving mutant is killed by a new property or explicitly accepted. |
+| 6. Docs | First, packaging: another repository can install the CLI, the lint plugin, the governance agents and the Lean package, and the licence is chosen. Then documentation for people and for AI agents, from the developer loop phase 5 settles. For people: getting started, the subset by what you want to write, one page per diagnostic with its rewrite, what each verdict claims and does not, stating and freezing properties, and the JavaScript and Lean mismatches. For agents: an entry point an adopter repository installs, with a compact subset reference, the code-to-rewrite table and the report formats. | Every example in the docs compiles in CI, and every example that claims a proof proves. A fresh agent session given only the installed docs takes a new rule from plain TypeScript to a proven, DRT-checked theorem file without repository context. |
+| 7. First adopter | The first adopter's core calculation (Vacation Tracker's balance calculation, or graphybara's, chosen when the phase starts) ported into theorem files in its own repository. Surviving mutants triaged. | Its chosen invariants are proven, the port matches the current calculator on recorded cases apart from approved differences, and the cost of porting and proving is known. Every surviving mutant is killed by a new property or explicitly accepted. |
 
-Phase 1 is the cheapest test of the riskiest idea: that equivalence theorems can be proven automatically. Phase 6 is the test of whether the subset is livable for real code.
+Phase 1 is the cheapest test of the riskiest idea: that equivalence theorems can be proven automatically. Phase 7 is the test of whether the subset is livable for real code.
 
 ### Phase 1 acceptance checks
 
@@ -391,7 +392,7 @@ The risk that decides the project is whether equivalence theorems can be proven 
 | --- | --- | --- |
 | Automatic equivalence proofs fail on recursion and folds | Without them, generated definitions are only tested, which is where Thales already is. | Phase 1 tests a fold over a list of purchase requests first. Restrict recursion to shapes with a generated induction. A hand-written proof is the escape hatch for a hard function. The verdict ladder keeps failures non-blocking. |
 | `eval` differs from V8 where DRT does not look | Theorems would be about the wrong semantics. | Type-directed program generators, a small standard library, and the matching slice of test262. Track what the generators actually produce. |
-| The subset is too strict for real business logic | Nobody ports code into it. | Phase 6 ports a real module. Widen the subset on demand, not by guesswork. |
+| The subset is too strict for real business logic | Nobody ports code into it. | Phase 7 ports a real module. Widen the subset on demand, not by guesswork. |
 | Proof churn | Code changes break theorems. Cedar's proofs ran about 3.4 lines per line of model. | State theorems about stable invariants. Use AI provers for repair. Keep failed proofs visible, not blocking. |
 | False confidence from DRT | Derived Lean cannot disagree with the TypeScript about logic, so green DRT says nothing about logic bugs. | Say so in the verdict report. Logic assurance comes from theorems, the independent checks and mutation score. |
 | Standard-library modelling cost | Strings, maps and sorting are where the two languages differ most. | Keep the library tiny. Treat strings as opaque. Add built-ins only with a proven lemma. |
@@ -440,7 +441,7 @@ Strata's README, architecture document and parts of its Lean-export and verifica
 
 ## Adoption Tasks for Vacation Tracker
 
-These belong to the first adopter and live in its own repository. None of them blocks Zodac's phases 1 to 5.
+These apply if Vacation Tracker is chosen as the first adopter, and live in its own repository. None of them blocks Zodac's phases 1 to 6.
 
 - [ ] Document the rounding and half-day rules of today's calculator, and where they apply when values become scaled integers.
 - [ ] Settle the policy decisions its properties force: the tie-breaker for same-time events, when a cap applies, how clipped and expired credits are recorded, and what counts as already applied.

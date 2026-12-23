@@ -27,8 +27,22 @@ type Session = {
 }
 
 // `modules` maps a source-root-relative path to its Lean module name, for the imports a version 5 AST lists.
-export function compileFile(file: string, options: { readonly sourceRoot: string; readonly modules?: Readonly<Record<string, string>> }): CompileResult {
-  if (!SUFFIXES.some((suffix) => file.endsWith(suffix))) throw new Error(`${file} is not a theorem file: its name must end in ${SUFFIXES.join(', ')}`)
+type CompileOptions = { readonly sourceRoot: string; readonly modules?: Readonly<Record<string, string>> }
+
+export function compileFile(file: string, options: CompileOptions): CompileResult {
+  const { modules, diagnostics } = compileFiles([file], options)
+  const module = modules[0]
+  return module === undefined ? { ok: false, diagnostics } : { ok: true, module }
+}
+
+/**
+ * Compiles every file, each once, however many others import it: `diagnostics` holds each file's reports one time.
+ * `modules` follows the order of `files`, with undefined for a file that was rejected or imports one that was.
+ */
+export function compileFiles(
+  files: readonly string[],
+  options: CompileOptions,
+): { readonly modules: readonly (AstModule | undefined)[]; readonly diagnostics: readonly Diagnostic[] } {
   const session: Session = {
     sourceRoot: options.sourceRoot,
     modules: new Map(Object.entries(options.modules ?? {})),
@@ -36,8 +50,12 @@ export function compileFile(file: string, options: { readonly sourceRoot: string
     open: new Set(),
     diagnostics: [],
   }
-  const module = compileModule(session, path.resolve(file))
-  return module === undefined ? { ok: false, diagnostics: session.diagnostics } : { ok: true, module }
+  const modules = files.map((file) => {
+    if (!SUFFIXES.some((suffix) => file.endsWith(suffix))) throw new Error(`${file} is not a theorem file: its name must end in ${SUFFIXES.join(', ')}`)
+    const resolved = path.resolve(file)
+    return session.done.has(resolved) ? session.done.get(resolved) : compileModule(session, resolved)
+  })
+  return { modules, diagnostics: session.diagnostics }
 }
 
 function compileModule(session: Session, file: string): AstModule | undefined {

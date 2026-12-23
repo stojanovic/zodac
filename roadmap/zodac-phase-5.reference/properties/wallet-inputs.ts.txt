@@ -1,0 +1,41 @@
+import type { Value } from '@zodac/codec'
+import fc from 'fast-check'
+import type { ModuleInputs } from './inputs.ts'
+
+const MAX_AMOUNT = 1_000_000_000n
+
+const amount = fc.oneof(
+  { arbitrary: fc.bigInt({ min: 0n, max: 20n }).map((n) => n * 500n), weight: 6 },
+  { arbitrary: fc.bigInt({ min: 0n, max: 5n }), weight: 2 },
+  { arbitrary: fc.bigInt({ min: 0n, max: MAX_AMOUNT }), weight: 1 },
+  { arbitrary: fc.constantFrom(MAX_AMOUNT, MAX_AMOUNT - 1n), weight: 1 },
+)
+
+const cycle = (cycleLength: bigint): fc.Arbitrary<Value> => {
+  const day = fc.oneof(fc.bigInt({ min: 0n, max: cycleLength - 1n }), fc.constantFrom(0n, cycleLength - 1n))
+  return fc.record(
+    {
+      rules: fc.record(
+        {
+          cycleGrant: amount,
+          carryOverCap: amount,
+          carryOverLastDay: fc.option(day, { nil: null, freq: 5 }),
+          overdraftAllowed: fc.boolean(),
+          overdraftLimit: amount,
+        },
+        { noNullPrototype: true },
+      ),
+      previousBalance: fc.tuple(amount, fc.boolean()).map(([n, isDebt]) => (isDebt ? -n : n)),
+      cycleLength: fc.constant(cycleLength),
+      activeFrom: day,
+      spends: fc.array(fc.record({ day, amount }, { noNullPrototype: true }), { maxLength: 6 }),
+      today: day,
+    },
+    { noNullPrototype: true },
+  )
+}
+
+/** Wallet inputs whose days all fall inside the cycle, which no generator can guess field by field. */
+export const inputs: ModuleInputs = {
+  'Golden.CreditWallet.Wallet.CycleInput': fc.oneof(fc.bigInt({ min: 1n, max: 31n }), fc.constantFrom(1n, 2n, 400n)).chain(cycle),
+}

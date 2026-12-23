@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// What DRT covers in CI: every module of zodac.config.json, then the semantics run. Both workflows run this script.
+// The deep run in CI: DRT on every module of zodac.config.json, the semantics run, then the property tests, the mutation
+// run and the report. Both workflows run this script.
 import { spawnSync } from 'node:child_process'
+import { randomInt } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
@@ -13,11 +15,22 @@ export const CONFIG = 'zodac.config.json'
 
 // The project form, not one single-file drt per module: only it hands the frontend the config's module map, without
 // which a module that imports another is rejected before any comparison runs.
-export function commands({ runs, programs, semanticsRuns }) {
+// verify comes last, so the log ends with one report that holds every result saved before it.
+export function commands({ runs, programs, semanticsRuns, base, weeklySeed }) {
+  const against = base === undefined ? [] : ['--base', base]
+  const seed = weeklySeed === undefined ? [] : ['--seed', String(weeklySeed)]
+  const mutateRuns = weeklySeed === undefined ? [] : ['--runs', '1000']
   return [
     [...CLI, 'drt', '--config', CONFIG, '--runs', String(runs)],
     [...CLI, 'semantics', '--programs', String(programs), '--runs', String(semanticsRuns)],
+    [...CLI, 'test', '--config', CONFIG, ...seed],
+    [...CLI, 'mutate', '--config', CONFIG, ...against, ...mutateRuns, ...seed],
+    [...CLI, 'verify', '--config', CONFIG, ...against],
   ]
+}
+
+export function runAll(list, run) {
+  return list.map((command) => run(command)).every(Boolean)
 }
 
 function positiveInteger(values, option) {
@@ -34,24 +47,31 @@ export function parseOptions(argv) {
       runs: { type: 'string' },
       programs: { type: 'string' },
       'semantics-runs': { type: 'string' },
+      base: { type: 'string' },
+      weekly: { type: 'boolean', default: false },
     },
   })
   return {
     runs: positiveInteger(values, 'runs'),
     programs: positiveInteger(values, 'programs'),
     semanticsRuns: positiveInteger(values, 'semantics-runs'),
+    // GitHub sends all zeros as the commit before the first push of a branch.
+    base: /[^0]/.test(values.base ?? '') ? values.base : undefined,
+    weekly: values.weekly,
   }
 }
 
+function runCommand([command, ...args]) {
+  console.log(`\n$ ${[command, ...args].join(' ')}`)
+  const { status, error } = spawnSync(command, args, { stdio: 'inherit', cwd: ROOT })
+  if (error) console.error(error.message)
+  return status === 0
+}
+
 function main(argv) {
-  let failed = false
-  for (const [command, ...args] of commands(parseOptions(argv))) {
-    console.log(`\n$ ${[command, ...args].join(' ')}`)
-    const { status, error } = spawnSync(command, args, { stdio: 'inherit', cwd: ROOT })
-    if (error) console.error(error.message)
-    if (status !== 0) failed = true
-  }
-  if (failed) process.exit(1)
+  const { weekly, ...options } = parseOptions(argv)
+  const weeklySeed = weekly ? randomInt(2 ** 31) : undefined
+  if (!runAll(commands({ ...options, weeklySeed }), runCommand)) process.exit(1)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv.slice(2))

@@ -1,0 +1,20 @@
+{
+  "name": "@zodac/properties",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Property testing and mutation testing: evaluates the stated theorems in Lean on generated inputs.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zodac/codec": "workspace:*",
+    "@zodac/drt": "workspace:*",
+    "@zodac/frontend": "workspace:*",
+    "fast-check": "4.11.0",
+    "typescript": "6.0.3"
+  }
+}

@@ -1,0 +1,48 @@
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+process.env.SSH_KEYGEN ??= join(import.meta.dirname, 'openssh-deb/root/usr/bin/ssh-keygen')
+const { sign, verify } = await import('./approval.mjs')
+
+const dir = mkdtempSync(join(tmpdir(), 'keys-'))
+const newKey = (name) => {
+  const file = join(dir, name)
+  const run = spawnSync(process.env.SSH_KEYGEN, ['-q', '-t', 'ed25519', '-N', '', '-C', name, '-f', file], { encoding: 'utf8' })
+  if (run.status !== 0) throw new Error(run.stderr)
+  return { file, public: readFileSync(`${file}.pub`, 'utf8').split(' ').slice(0, 2).join(' ') }
+}
+const [owner, agent, retired] = ['owner', 'agent', 'retired'].map(newKey)
+const allowed = join(dir, 'allowed')
+const scope = 'namespaces="property-approval"'
+writeFileSync(allowed, `owner ${scope} ${owner.public}\nretired ${scope},valid-before="20261201" ${retired.public}\n`)
+
+const registry = JSON.parse(readFileSync(join(import.meta.dirname, 'registries/CreditWallet.json'), 'utf8'))
+const property = registry.properties.find((p) => p.theorem.endsWith('.more_spend_never_raises_balance'))
+const entry = {
+  module: registry.module, theorem: property.theorem, hash: property.hash,
+  sentence: 'Spending more never raises the balance.', assumptions: ['The spend is not negative.'],
+  process: 'full', date: '2026-12-22', lean: registry.lean,
+}
+const signed = { ...entry, signature: sign(entry, owner.file) }
+const show = (label, expected, e, list = allowed) => {
+  const result = verify(e, list)
+  const ok = (result.signer !== undefined) === expected
+  console.log(`${ok ? 'as expected' : 'NOT AS EXPECTED'} | ${label} | ${result.signer ? `accepted, ${result.signer}` : `rejected: ${result.reason}`}`)
+}
+show('right key', true, signed)
+show('no signature', false, entry)
+show('key not on the list', false, { ...entry, signature: sign(entry, agent.file) })
+show('hash changed after signing', false, { ...signed, hash: '0'.repeat(64) })
+show('sentence changed after signing', false, { ...signed, sentence: 'Spending is safe.' })
+show('signature moved to another theorem', false, { ...signed, theorem: 'Golden.CreditWallet.balance_identity' })
+show('signature made for git commits, same key', false, { ...entry, signature: sign(entry, owner.file, 'git') })
+show('key past its end date', false, { ...entry, signature: sign(entry, retired.file) })
+const old = { ...entry, date: '2026-11-01' }
+show('approval dated before the key ended', true, { ...old, signature: sign(old, retired.file) })
+const reordered = JSON.parse(JSON.stringify([{ theorem: 'other' }, Object.fromEntries(Object.entries(signed).reverse())]))
+show('entry moved in the file, keys reordered, reformatted', true, reordered[1])
+const widened = join(dir, 'widened')
+writeFileSync(widened, `${readFileSync(allowed, 'utf8')}agent ${scope} ${agent.public}\n`)
+show('agent adds its own key to the list', true, { ...entry, signature: sign(entry, agent.file) }, widened)

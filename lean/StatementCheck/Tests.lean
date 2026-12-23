@@ -15,6 +15,7 @@ import Golden.Ledger.Equiv
 import CheckFixtures.MissingApplies
 import CheckFixtures.WeakResult
 import CheckFixtures.GenericNoEncode
+import CheckFixtures.SharedForgery
 import Semantics.FunctionTests
 import Semantics.RecursionTests
 import Semantics.ImportTests
@@ -742,5 +743,40 @@ private def walletModules : List (String × Name × List String) :=
     unless actual == functions.map proven do
       failures := failures ++ [s!"{module}: {repr (actual.filter (·.status != "proven"))}, verdicts for {actual.map (·.name)}"]
   unless failures.isEmpty do throwError "credit wallet: {String.intercalate "\n" failures}"
+
+/-! One session checks several modules, and a proof the kernel accepted is not replayed again. Reuse must never
+change a verdict. -/
+
+private def plusAst (names : List String) : Ast.Module where
+  version := 1
+  source := "sharedForgery.theorem.ts"
+  types := []
+  functions := names.map fun name =>
+    { name, params := [{ name := "x", type := .int }], result := .int, body := .bin .add (.var "x") (.int 1) }
+
+private def unchecked := "proof does not pass the kernel"
+
+-- `three` fails after `two` did, and `four` passes after both: a rejected theorem never enters what later proofs reuse.
+#eval show MetaM Unit from do
+  expectVerdicts "proofs sharing a forged theorem"
+    (← checkModule (plusAst ["one", "two", "three", "four"]) `CheckFixtures.SharedForgery `CheckFixtures.SharedForgery)
+    [proven "one", rejected "two" [unchecked], rejected "three" [unchecked], proven "four"]
+
+-- Every `SameName` module declares `addHundred` and its theorem. What the kernel accepted for the first module of a
+-- list must not stand for the same names in the next: `Control`'s definitions and lemma, then `Axiom`'s axiom.
+#eval show MetaM Unit from do
+  let own (module : Name) : Verdict := match module with
+    | `Control => proven "addHundred"
+    | `Axiom => rejected "addHundred" ["unapproved axioms: CheckFixtures.SameName.cheat"]
+    | _ => rejected "addHundred" [unchecked]
+  let session ← Session.start
+  for modules in [[`Control, `Redefined, `Dangling, `Forged, `Control], [`Axiom, `Laundered, `Control], [`Laundered, `Forged, `Dangling, `Redefined]] do
+    session.replayer.accepted.set session.replayer.base
+    for module in modules do
+      let env ← session.importModule (`CheckFixtures.SameName ++ module)
+      let context : Core.Context := { fileName := "<tests>", fileMap := default }
+      let ns : Namespaces := ⟨`CheckFixtures.SameName, `CheckFixtures.SameName⟩
+      let (verdicts, _) ← (checkModuleWith session.replayer literalAst ns).toIO context { env }
+      expectVerdicts s!"{module}, checked in the order {modules}" verdicts [own module]
 
 end StatementCheck.Tests

@@ -1,0 +1,51 @@
+import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+const root = '/builder/.claude/jobs/bbe8fd7a/tmp/p5-verify'
+const src = `${root}/examples/golden/src`
+const lean = `${root}/lean/Golden`
+const lock = `${root}/zodac.lock`
+const run = () => spawnSync('node', ['packages/cli/src/main.ts', 'compile', '--config', 'zodac.config.json', '--check'], { cwd: root, encoding: 'utf8' })
+const sub = (a, b) => (s) => {
+  if (!s.includes(a)) throw new Error(`no ${a}`)
+  return s.replace(a, () => b)
+}
+const cases = [
+  ['nothing', lock, (s) => s],
+  ['comment and formatting only', `${src}/credit-wallet/money.lean.ts`, (s) => `// a new comment\n${s.replaceAll('\n}', '\n\n}')}`],
+  ['body of isAmount', `${src}/credit-wallet/money.lean.ts`, sub('0n <= x', '0n < x')],
+  ['body of a lambda in onOrBefore', `${src}/credit-wallet/wallet.lean.ts`, sub('s.day <= ', 's.day < ')],
+  ['brand condition of Cents', `${src}/decision.theorem.ts`, sub('n > 0n', 'n >= 0n')],
+  ['order of two functions', `${src}/credit-wallet/wallet.lean.ts`, sub('export function maxCycleLength(): bigint {\n  return 400n\n}\n\nexport function maxSpends(): bigint {\n  return 1000n\n}', 'export function maxSpends(): bigint {\n  return 1000n\n}\n\nexport function maxCycleLength(): bigint {\n  return 400n\n}')],
+  ['hand-edited definition', `${lean}/CreditWallet/Money.lean`, sub('(0 ≤ x)', '(0 < x)')],
+  ['hand-edited type in Lean', `${lean}/CreditWallet/Wallet.lean`, sub('  day : Int', '  day : Nat')],
+  ['hand-edited Equiv', `${lean}/CreditWallet/Money/Equiv.lean`, sub('translation_call maxAmount__ast', 'sorry -- ')],
+  ['hand-edited AST JSON', `${lean}/CreditWallet/Money.ast.json`, sub('1000000000', '2000000000')],
+  ['missing Equiv', `${lean}/CreditWallet/Money/Equiv.lean`, () => undefined],
+  ['hand-edited lock hash', lock, (s) => s.replace(/(Money\.isAmount ast:)./, '$1z').replace('ast:z', 'ast:0')],
+  ['missing lock entry', lock, (s) => s.replace(/^Golden\.Purchase\.decideMonth.*\n/m, '')],
+  ['extra lock entry', lock, (s) => s.replace(/^Golden\.Purchase\.decideMonth( .*\n)/m, '$&Golden.Purchase.gone$1')],
+  ['reordered lock', lock, (s) => { const l = s.trimEnd().split('\n'); return [...l.slice(0, 4), ...l.slice(4).toReversed()].join('\n') + '\n' }],
+  ['merge conflict in lock', lock, (s) => s.replace('Golden.Purchase.decideMonth', '<<<<<<< HEAD\nGolden.Purchase.decideMonth')],
+  ['missing lock', lock, () => undefined],
+  ['another Lean version in lock', lock, sub('v4.36.0', 'v4.35.0')],
+  ['translator changed', `${root}/lean/Translate/Render.lean`, (s) => s + '-- x\n'],
+  ['frontend changed', `${root}/packages/frontend/src/typed.ts`, (s) => s + '// x\n'],
+  ['trusted Lean changed', `${root}/lean/Semantics/Core.lean`, (s) => s + '-- x\n'],
+]
+for (const [name, file, change] of cases) {
+  const saved = readFileSync(file, 'utf8')
+  try {
+    const next = change(saved)
+    if (next === undefined) rmSync(file)
+    else writeFileSync(file, next)
+    if (name !== 'nothing' && next === saved) throw new Error('unchanged')
+    const t = performance.now()
+    const r = run()
+    console.log(`\n== ${name}: exit ${r.status} (${Math.round(performance.now() - t)} ms)\n${(r.stdout + r.stderr).trimEnd().slice(0, 2600)}`)
+  } catch (e) { console.log(`\n== ${name}: SCRIPT ${e.message}`) } finally {
+    writeFileSync(file, saved)
+  }
+}
+// The translator exe was rebuilt by the "translator changed" case; build it again from the restored source.
+spawnSync('lake', ['build', 'translate', 'check-statements'], { cwd: `${root}/lean` })
+console.log('\nafter', run().status, existsSync(lock))

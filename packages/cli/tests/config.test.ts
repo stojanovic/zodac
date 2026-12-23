@@ -12,13 +12,35 @@ const valid = { sourceRoot: 'src', lean: 'lean', modules: [entry('src/a.theorem.
 
 test('parseConfig resolves every path against the config directory', () => {
   expect(parseConfig(valid, '/p')).toEqual({
+    dir: '/p',
     sourceRoot: '/p/src',
     lean: '/p/lean',
     modules: [
       { file: '/p/src/a.theorem.ts', module: 'A', mustProve: true },
       { file: '/p/src/sub/b.lean.ts', module: 'Sub.B', mustProve: false },
     ],
+    properties: [],
   })
+})
+
+const approvals = { signers: 'keys/approvers', branch: 'main' }
+const covered = (properties: unknown) => ({ ...valid, properties, approvals })
+
+test('parseConfig reads property files and approvals, with their paths resolved', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'zodac-config-'))
+  writeFileSync(join(dir, 'inputs.ts'), 'export const inputs = {}\n')
+  const properties = [
+    { module: 'A.Properties', covers: ['A', 'Sub.B'], inputs: 'inputs.ts' },
+    { module: 'Sub.Properties', covers: ['Sub.B'] },
+  ]
+  const config = parseConfig(covered(properties), dir)
+  expect(config.properties).toEqual([{ ...properties[0], inputs: join(dir, 'inputs.ts') }, properties[1]])
+  expect(config.approvals).toEqual({ signers: join(dir, 'keys/approvers'), branch: 'main' })
+})
+
+test('approvals may be left out only while no property file is listed', () => {
+  expect(parseConfig({ ...valid, properties: [] }, '/p').approvals).toBeUndefined()
+  expect(() => parseConfig({ ...valid, properties: [{ module: 'A.Properties', covers: ['A'] }] }, '/p')).toThrow("missing key 'approvals'")
 })
 
 test('modulesMap keys each file by its path relative to sourceRoot', () => {
@@ -68,6 +90,42 @@ test.each([
     json: { ...valid, modules: [entry('src/a.theorem.ts', 'A'), entry('src/b.theorem.ts', 'A')] },
     message: "'modules[1].module' repeats",
   },
+  { label: 'properties as an object', json: covered({}), message: "'properties' must be an array" },
+  { label: 'a null properties', json: covered(null), message: "'properties' must be an array" },
+  { label: 'a property file without covers', json: covered([{ module: 'A.Properties' }]), message: "missing key 'properties[0].covers'" },
+  {
+    label: 'an unknown property file key',
+    json: covered([{ module: 'A.Properties', covers: ['A'], input: 'x.ts' }]),
+    message: "unknown key 'properties[0].input'",
+  },
+  { label: 'empty covers', json: covered([{ module: 'A.Properties', covers: [] }]), message: "'properties[0].covers' must be a non-empty array" },
+  {
+    label: 'a covered module that is not configured',
+    json: covered([{ module: 'A.Properties', covers: ['A', 'C'] }]),
+    message: "'properties[0].covers[1]' is 'C', which 'modules' does not list",
+  },
+  { label: 'a repeated covered module', json: covered([{ module: 'A.Properties', covers: ['A', 'A'] }]), message: "'properties[0].covers[1]'" },
+  { label: 'covers in another order', json: covered([{ module: 'A.Properties', covers: ['Sub.B', 'A'] }]), message: "in the order of 'modules'" },
+  { label: 'a property module without a namespace', json: covered([{ module: 'Properties', covers: ['A'] }]), message: "'properties[0].module'" },
+  { label: 'a property module named as proofs are', json: covered([{ module: 'A.Equiv', covers: ['A'] }]), message: "'properties[0].module' is 'A.Equiv'" },
+  { label: 'a module named as proofs are', json: { ...valid, modules: [entry('src/a.theorem.ts', 'A.Equiv')] }, message: "'modules[0].module' is 'A.Equiv'" },
+  { label: 'a property module that is generated', json: covered([{ module: 'Sub.B', covers: ['A'] }]), message: "'properties[0].module' is 'Sub.B'" },
+  {
+    label: 'a repeated property module',
+    json: covered([
+      { module: 'A.Properties', covers: ['A'] },
+      { module: 'A.Properties', covers: ['Sub.B'] },
+    ]),
+    message: "'properties[1].module' repeats",
+  },
+  {
+    label: 'a missing inputs file',
+    json: covered([{ module: 'A.Properties', covers: ['A'], inputs: 'none.ts' }]),
+    message: "'properties[0].inputs' is 'none.ts', and there is no such file",
+  },
+  { label: 'approvals without a branch', json: { ...valid, approvals: { signers: 'approvers' } }, message: "missing key 'approvals.branch'" },
+  { label: 'empty signers', json: { ...valid, approvals: { ...approvals, signers: '' } }, message: "'approvals.signers' must be a non-empty string" },
+  { label: 'an unknown approvals key', json: { ...valid, approvals: { ...approvals, key: 'k' } }, message: "unknown key 'approvals.key'" },
 ])('parseConfig rejects $label', ({ json, message }) => {
   expect(() => parseConfig(json, '/p')).toThrow(ConfigError)
   expect(() => parseConfig(json, '/p')).toThrow(message)
@@ -98,6 +156,14 @@ test('the repository config lists the CI targets, and each file exists', async (
     ['Golden.CreditWallet.Cycles', true],
   ])
   for (const m of config.modules) expect(existsSync(m.file), m.file).toBe(true)
+  const wallet = ['Money', 'Rules', 'Wallet', 'Cycles'].map((name) => `Golden.CreditWallet.${name}`)
+  expect(config.properties).toEqual([
+    { module: 'Golden.Purchase.Properties', covers: ['Golden.Purchase'] },
+    { module: 'Golden.Decision.Properties', covers: ['Golden.Decision'] },
+    { module: 'Golden.Ledger.Properties', covers: ['Golden.Ledger'] },
+    { module: 'Golden.CreditWallet.Properties', covers: wallet },
+  ])
+  expect(config.approvals).toEqual({ signers: join(root, 'approvers'), branch: 'main' })
 })
 
 const int = { kind: 'int' } as const
