@@ -7,21 +7,83 @@
       "theorem": "conservation",
       "sentence": "The approved, escalated and rejected totals together grow by exactly the amount requested.",
       "assumptions": [],
-      "process": "before-process"
+      "process": "before-process",
+      "frozen": {
+        "statement": "d3ae57a7f2abf14a4a150768dc8e3905e48961f75411718dce20d47bd541e83d",
+        "parts": {
+          "Golden.Purchase.Limits": "6fc5e52b41981df7072e440d94fe334377eb2a62a046c0d88d455f3ab645acd3",
+          "Golden.Purchase.Request": "0e2e73c44f40bb6df10cfb8607db88fa8cb4f3f5884688a0d5ca7470f7dc8c97",
+          "Golden.Purchase.Request.amount": "bbfce76e5653d219658ffcb1ef83485472cb62bc3353156ddc94647de238fd41",
+          "Golden.Purchase.Totals": "02a2b81d884588be25522154762c212b71ff218db71ad8e64e82f5f0c3940012",
+          "Golden.Purchase.Totals.approved": "48d85d80e02908941c83a43ab55418584e100b2ad52c283727ad5ced083d62fe",
+          "Golden.Purchase.Totals.escalated": "5ed3c246397f739b6f5a79f9f9f01b8994efd4c35c6e5758c128c7ae83f8b147",
+          "Golden.Purchase.Totals.rejected": "dff22b3f364b86f66351e46c4e37ba37dfbb93362e92d81c185b9d8205939ef9",
+          "Golden.Purchase.decideMonth": "965ee5d1af5f3d8e3376536ae6b048538c3c952e46b055a01c58eaa2203b0011"
+        },
+        "assumes": {}
+      }
     },
     {
       "theorem": "exact_tiers",
-      "sentence": "A request is approved up to the auto-approve limit, escalated up to the hard limit and rejected above it, changing only that total.",
+      "sentence": "A request is approved if the approved and escalated totals plus its amount are within the auto-approve limit, escalated if they are above that but within the hard limit, and rejected if they are above both, changing only that total.",
       "assumptions": [],
-      "process": "before-process"
+      "process": "before-process",
+      "frozen": {
+        "statement": "6ee3cbaccbab6374dd66ba7bb0f8d38d998659f06961cd5843fe65f4d1978d05",
+        "parts": {
+          "Golden.Purchase.Limits": "6fc5e52b41981df7072e440d94fe334377eb2a62a046c0d88d455f3ab645acd3",
+          "Golden.Purchase.Limits.autoApprove": "d65dc7311eef135d47a84aca18db287154c2aac1bb13a1f415b6d1645ca8a200",
+          "Golden.Purchase.Limits.hard": "b8c53bbc44e61f17ae0b3ea2912eca361205e40856e09b4fb82bdced7021a488",
+          "Golden.Purchase.Request": "0e2e73c44f40bb6df10cfb8607db88fa8cb4f3f5884688a0d5ca7470f7dc8c97",
+          "Golden.Purchase.Request.amount": "bbfce76e5653d219658ffcb1ef83485472cb62bc3353156ddc94647de238fd41",
+          "Golden.Purchase.Totals": "02a2b81d884588be25522154762c212b71ff218db71ad8e64e82f5f0c3940012",
+          "Golden.Purchase.Totals.approved": "48d85d80e02908941c83a43ab55418584e100b2ad52c283727ad5ced083d62fe",
+          "Golden.Purchase.Totals.escalated": "5ed3c246397f739b6f5a79f9f9f01b8994efd4c35c6e5758c128c7ae83f8b147",
+          "Golden.Purchase.Totals.rejected": "dff22b3f364b86f66351e46c4e37ba37dfbb93362e92d81c185b9d8205939ef9",
+          "Golden.Purchase.decideRequest": "ae5a9e60cda1a288173e5c1a2912014d8174deae77da7bea9e5d864290f21576"
+        },
+        "assumes": {}
+      }
     },
     {
       "theorem": "saved_example_200_plus_40",
       "sentence": "With $200 committed, a $40 request is approved under limits of $250 and $1,000.",
       "assumptions": [],
-      "process": "before-process"
+      "process": "before-process",
+      "frozen": {
+        "statement": "3424fcfc937582d12c90f8bc55be361d126e7d98496bc8fc0f2354b8e9450341",
+        "parts": {
+          "Golden.Purchase.Limits": "6fc5e52b41981df7072e440d94fe334377eb2a62a046c0d88d455f3ab645acd3",
+          "Golden.Purchase.Request": "0e2e73c44f40bb6df10cfb8607db88fa8cb4f3f5884688a0d5ca7470f7dc8c97",
+          "Golden.Purchase.Totals": "02a2b81d884588be25522154762c212b71ff218db71ad8e64e82f5f0c3940012",
+          "Golden.Purchase.Totals.approved": "48d85d80e02908941c83a43ab55418584e100b2ad52c283727ad5ced083d62fe",
+          "Golden.Purchase.Totals.escalated": "5ed3c246397f739b6f5a79f9f9f01b8994efd4c35c6e5758c128c7ae83f8b147",
+          "Golden.Purchase.Totals.rejected": "dff22b3f364b86f66351e46c4e37ba37dfbb93362e92d81c185b9d8205939ef9",
+          "Golden.Purchase.decideRequest": "ae5a9e60cda1a288173e5c1a2912014d8174deae77da7bea9e5d864290f21576"
+        },
+        "assumes": {}
+      }
     }
   ],
   "acceptedSurvivors": [],
-  "approvals": []
+  "approvals": [
+    {
+      "date": "2026-12-23",
+      "lean": "4.36.0",
+      "entries": [
+        "approve Golden.Purchase.conservation c0f799bba69ddbbf61d152baf8286e7775ecaec2670630fa515e9112d715e7e3",
+        "approve Golden.Purchase.exact_tiers 1d3b461dc31ed5aead664f0a85c3b330e309b2185a0138f53e64f0532356238e",
+        "approve Golden.Purchase.saved_example_200_plus_40 f3f6e07c012853d81e72688ed3944c49f7fe76771c3b5247c8a213be5979b9bc"
+      ],
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgUQG4grBPSkiOp+pXMNpE5/T1NS\nsqcDTepLuaR4svh4EAAAARcHJvcGVydHktYXBwcm92YWwAAAAAAAAABnNoYTUxMgAAAFMA\nAAALc3NoLWVkMjU1MTkAAABATANoE69VFImaYdeYPlYkMosPXqGK6m8kty3piHlMJOB2LH\nbn2584rUFPaTD7lqwQktLjeMbxHjBd5+/bRPiTAg==\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "date": "2026-12-23",
+      "lean": "4.36.0",
+      "entries": [
+        "approve Golden.Purchase.exact_tiers a7e803cbe4e9c1f095d3c2da17a240f16335de11b02aac096b29605106914e68"
+      ],
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgUQG4grBPSkiOp+pXMNpE5/T1NS\nsqcDTepLuaR4svh4EAAAARcHJvcGVydHktYXBwcm92YWwAAAAAAAAABnNoYTUxMgAAAFMA\nAAALc3NoLWVkMjU1MTkAAABAewq9GDi9mCchSlEWzPUZwj+h11XOpYto2xmCtsp1YtDZez\nJkq1FFWVBZq/N6ub8SgRlV/wtmPUz5s1WHcq7rDw==\n-----END SSH SIGNATURE-----\n"
+    }
+  ]
 }
