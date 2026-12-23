@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { Readable } from 'node:stream'
 import { encode, fromJson, toJson, type Value } from '@zodac/codec'
 
 /** With `then`, the function's result is a function value, applied to each argument list in turn. */
@@ -9,6 +10,7 @@ export type Outcome = { readonly kind: 'ok'; readonly value: string } | { readon
 export type NodeName = 'node' | 'node22'
 
 const STDERR_TAIL = 4000
+const CHUNK_CALLS = 200
 
 // A function whose work grows with an argument (a range over a 2^70 bound) never answers; a hang reports nothing, so
 // the process is killed and the run fails instead. The limit is on the wait for each reply, not on the whole batch,
@@ -20,6 +22,16 @@ export function requestLine(call: Call): string {
   const encoded = (values: readonly Value[]) => values.map((value) => toJson(value))
   const request = { function: call.function, args: encoded(call.args) }
   return JSON.stringify(call.then === undefined ? request : { ...request, then: call.then.map(encoded) })
+}
+
+// In chunks, because the requests of a large run together are longer than the longest string Node allows.
+function* requestChunks(calls: readonly Call[]): Generator<string> {
+  for (let start = 0; start < calls.length; start += CHUNK_CALLS) {
+    yield calls
+      .slice(start, start + CHUNK_CALLS)
+      .map((call) => `${requestLine(call)}\n`)
+      .join('')
+  }
 }
 
 export function parseReply(line: string): Outcome {
@@ -83,6 +95,6 @@ export function exchange(options: Exchange): Promise<readonly Outcome[]> {
         fail(error)
       }
     })
-    child.stdin.end(options.calls.map((call) => `${requestLine(call)}\n`).join(''))
+    Readable.from(requestChunks(options.calls)).on('error', fail).pipe(child.stdin)
   })
 }

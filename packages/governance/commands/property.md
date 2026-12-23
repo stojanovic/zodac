@@ -78,7 +78,7 @@ The person judges cases before seeing any verdict on them. Half of the cases com
 zodac property examples <Full.Name> --config zodac.config.json
 ```
 
-Show every case's input and sides, and ask for "right" or "wrong" on each. Do not say what you think, which cases look odd, or that some come from mutants. **STOP** until every case has an answer.
+Show every case's input and sides, and ask for "right" or "wrong" on each. If you have a tool that shows the person options to select, use it: one question per case, with only the options "Right" and "Wrong", always in that order, and neither marked as recommended. Do not say what you think, which cases look odd, or that some come from mutants. **STOP** until every case has an answer.
 
 Write the answers, exactly as given, to a JSON file outside the project, as `{ "<id>": "right" }` or `"wrong"` for each case. Then run:
 

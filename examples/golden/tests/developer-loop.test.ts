@@ -135,14 +135,15 @@ afterEach(() => {
 
 afterAll(() => fs.rmSync(temporary, { recursive: true, force: true }))
 
-test('the committed project verifies: 49 functions proven, 33 properties proven and approved from before the process', { timeout: TIMEOUT }, () => {
+test('the committed project verifies: 49 functions proven, 34 properties proven and approved, one through the full process', { timeout: TIMEOUT }, () => {
   const { modules, properties: files, approvals } = verifiedReport()
   const sum = (key: 'proven' | 'total') => modules.reduce((total, each) => total + each[key], 0)
   expect([sum('proven'), sum('total')]).toEqual([49, 49])
   const properties = files.flatMap((file) => file.properties)
-  expect(properties).toHaveLength(33)
+  expect(properties).toHaveLength(34)
   for (const { name, status, approval } of properties) {
-    expect({ name, status, approval }).toMatchObject({ name, status: 'proven', approval: { status: 'approved', signer: 'owner', process: 'before-process' } })
+    const process = name === 'Golden.CreditWallet.credit_carries_up_to_cap' ? 'full' : 'before-process'
+    expect({ name, status, approval }).toMatchObject({ name, status: 'proven', approval: { status: 'approved', signer: 'owner', process } })
   }
   expect(files.flatMap((file) => file.problems)).toEqual([])
   expect(approvals).toMatchObject({ commit: git('rev-parse', 'main'), approverList: 'base', notes: [], problems: [] })
@@ -164,7 +165,7 @@ test('the same operator change with compile fails and names the property that no
   expect(wallet, 'the translation is still right, only the property is not').toMatch(/^\n.*\n {2}translation proven +17\/17 /)
   const rejected = complaints(stdout).filter((line) => line.includes('Lean rejected the theorem'))
   expect(rejected).toEqual([expect.stringMatching(/^Golden\.CreditWallet\.debt_carries_in_full: unproven: Lean rejected the theorem: unsolved goals /)])
-  expect(stdout).toContain('23 listed, 0 proven')
+  expect(stdout).toContain('24 listed, 0 proven')
 })
 
 test('a while loop fails with its code and line', { timeout: TIMEOUT }, () => {
@@ -190,14 +191,14 @@ function weakenBalanceIdentity(): void {
 test('a weakened statement with a correct proof awaits approval', { timeout: TIMEOUT }, () => {
   weakenBalanceIdentity()
   const { stdout } = verifyFails()
-  expect(stdout).toContain('23 listed, 23 proven')
+  expect(stdout).toContain('24 listed, 24 proven')
   expect(complaints(stdout)).toEqual(['Golden.CreditWallet.balance_identity: awaits approval: the statement changed'])
 })
 
 test('a changed helper of a statement makes that property await approval', { timeout: TIMEOUT }, () => {
   edit(PROPERTIES, 'CycleInput := nextCycle j (closeCycle j)', 'CycleInput :=\n  let closed := closeCycle j\n  nextCycle j closed')
   const { stdout } = verifyFails()
-  expect(stdout).toContain('23 listed, 23 proven')
+  expect(stdout).toContain('24 listed, 24 proven')
   expect(complaints(stdout)).toEqual([
     'Golden.CreditWallet.closeCycles_iterates: awaits approval: Golden.CreditWallet.openNext, which the statement uses, changed',
   ])
@@ -208,7 +209,7 @@ test('an amount check that accepts nothing makes every property that assumes a v
   edit(MONEY, 'x <= maxAmount()', 'x <= maxAmount() && x < 0n')
   compile()
   const { stdout } = verifyFails()
-  expect(stdout).toContain('23 listed, 23 proven')
+  expect(stdout).toContain('24 listed, 24 proven')
   expect(complaints(stdout)).toEqual(
     ['expired_le_carried', 'only_spent_carry_survives', 'order_independent', 'ruleGrant_nonneg'].map(
       (name) => `Golden.CreditWallet.${name}: awaits approval: Golden.CreditWallet.Money.isAmount, which its assumptions rely on, changed`,

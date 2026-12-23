@@ -211,6 +211,11 @@ theorem carried_le_previous (p c : Int) : carriedOver p c ≤ p := by
 theorem debt_carries_in_full (p c : Int) (hp : p ≤ 0) : carriedOver p c = p := by
   simp [carriedOver, hp]
 
+/-- A positive balance carries over in full, up to the cap. -/
+theorem credit_carries_up_to_cap (p c : Int) (credit : 0 < p) (_cap : 0 ≤ c) : carriedOver p c = min p c := by
+  simp only [carriedOver]
+  split <;> omega
+
 /-! ## Expiry -/
 
 theorem expired_nonneg (i : CycleInput) (c : Int) : 0 ≤ expiredAmount i c := by

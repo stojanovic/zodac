@@ -7,6 +7,22 @@
   ],
   "properties": [
     {
+      "theorem": "credit_carries_up_to_cap",
+      "sentence": "A positive balance carries over in full, up to the cap.",
+      "assumptions": [
+        "credit: the previous balance is positive",
+        "cap: the cap is not negative"
+      ],
+      "process": "full",
+      "frozen": {
+        "statement": "31d2025e35dac91c0c364b9638a49b83d08a44075ce75baed45372195abd2f50",
+        "parts": {
+          "Golden.CreditWallet.Wallet.carriedOver": "36adc7b5c9a507384b8360fe665fc7f5bf6e8554799b8c693844dafbf8e44e9b"
+        },
+        "assumes": {}
+      }
+    },
+    {
       "theorem": "proratedGrant_nonneg",
       "sentence": "A prorated grant is never negative when the full grant isn't and the start is inside the cycle.",
       "assumptions": [
@@ -553,6 +569,14 @@
         "approve Golden.CreditWallet.closeCycles_iterates 3e133c3cf75d3b1c371f995527329ad2dff996084b7111e04343f25c684a1ae4"
       ],
       "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgUQG4grBPSkiOp+pXMNpE5/T1NS\nsqcDTepLuaR4svh4EAAAARcHJvcGVydHktYXBwcm92YWwAAAAAAAAABnNoYTUxMgAAAFMA\nAAALc3NoLWVkMjU1MTkAAABAJ6YqAt/3E9A+ujOlYMIzLyRjYaYqV0Sw/33/KfP5Paa+in\ndS1tKfclPEyd/aY0mwIA2A9o3H4SyWHzSYcbh/Cw==\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "date": "2026-12-23",
+      "lean": "4.36.0",
+      "entries": [
+        "approve Golden.CreditWallet.credit_carries_up_to_cap cdbd4b84c274626145c05898af0e3c55a34560bb754204c930f2b211082a8c39"
+      ],
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgUQG4grBPSkiOp+pXMNpE5/T1NS\nsqcDTepLuaR4svh4EAAAARcHJvcGVydHktYXBwcm92YWwAAAAAAAAABnNoYTUxMgAAAFMA\nAAALc3NoLWVkMjU1MTkAAABA0MWh7Ote+3OcHa1MObpVBJca+BtH5hxhwS+7AksZDqLSCB\n3kR3n2XYASjtr8GFpWwyihC+VMPsExhEztvPYzBg==\n-----END SSH SIGNATURE-----\n"
     }
   ]
 }

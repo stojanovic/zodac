@@ -1,3 +1,4 @@
+import { constants } from 'node:buffer'
 import { FunctionRef } from '@zodac/codec'
 import { describe, expect, test } from 'vitest'
 import { exchange, parseReply, requestLine } from '../src/protocol.ts'
@@ -58,6 +59,16 @@ describe('parseReply', () => {
 })
 
 describe('exchange', () => {
+  test('sends more request text than one string can hold', { timeout: 120_000 }, async () => {
+    const countsLines = String.raw`let n = 0
+process.stdin.on('data', (d) => { for (let at = d.indexOf(10); at !== -1; at = d.indexOf(10, at + 1)) n += 1 })
+process.stdin.on('end', () => process.stdout.write('{"ok":null}\n'.repeat(n)))`
+    const call = { function: 'f', args: ['x'.repeat(2 ** 20)] }
+    const calls = Array.from({ length: Math.ceil(constants.MAX_STRING_LENGTH / 2 ** 20) + 1 }, () => call)
+    const outcomes = await exchange({ label: 'counter', command: process.execPath, args: ['-e', countsLines], calls })
+    expect(outcomes).toHaveLength(calls.length)
+  })
+
   test('kills a process that stops answering and names the pending call', async () => {
     const answersOnce = String.raw`process.stdin.once('data', () => process.stdout.write('{"ok":null}\n')); setInterval(() => {}, 1000)`
     const calls = [
