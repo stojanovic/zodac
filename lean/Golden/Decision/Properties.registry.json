@@ -7,7 +7,21 @@
       "theorem": "one_decision_one_total",
       "sentence": "A decision changes only the total it names, by its amount.",
       "assumptions": [],
-      "process": "before-process"
+      "process": "before-process",
+      "frozen": {
+        "statement": "4418f3dddbbc7f7ba757582b268c05854da39cc4f8c7439b81168b4a041a16ac",
+        "parts": {
+          "Golden.Decision.Cents": "7b067d7afc0bc2937ae1650c0e01ea4d6f5d9495c6d79313349a5cf5ebc5fd34",
+          "Golden.Decision.Decision": "987a9d1f22392cc3af8792d8721e21c4a3d65f03fbbd1614d82ace25ff4030cd",
+          "Golden.Decision.Decision.casesOn": "13ded54176f69119f3c453e81d52aac655ae403f9b57d290c1b78be8bbf5f9ab",
+          "Golden.Decision.Totals": "e8cb793ec29031b8105b12249da7db4cf9477fc454d3c8a3e9d76dda00289600",
+          "Golden.Decision.Totals.approved": "e5bcced8efb650bbb12649e4e7bb23961eab4e49736550493773f5bbf82f391d",
+          "Golden.Decision.Totals.escalated": "c59889b75a2a81098b2ddfb6b36078bc24495621e1b3efe719e0cf472129e397",
+          "Golden.Decision.Totals.rejected": "2b868456b884bd0767aaeb6ab3ee09da5fcc8d4a4e7211c26a708e9ab8ab435c",
+          "Golden.Decision.apply": "96f757d226a5f70e2c45bd23bf0aaf66bfff0337cde87c0d3193695a88f654b1"
+        },
+        "assumes": {}
+      }
     },
     {
       "theorem": "validated_amount_positive",
@@ -16,7 +30,23 @@
         "validated: validation returned the request"
       ],
       "process": "before-process",
-      "killsNothing": "The request type only holds positive amounts, so no change to the code can break this."
+      "killsNothing": "The request type only holds positive amounts, so no change to the code can break this.",
+      "frozen": {
+        "statement": "eb69d118c6363431afe6f572173ff78daca02b6d3e9292e77869009f61d5ca60",
+        "parts": {
+          "Golden.Decision.Cents": "7b067d7afc0bc2937ae1650c0e01ea4d6f5d9495c6d79313349a5cf5ebc5fd34",
+          "Golden.Decision.RawRequest": "3e217a6f8533970cd70bcbe89d761d9e362c3869da82e662ae0d3febc2220cfb",
+          "Golden.Decision.Request": "713e4be9cf82c79f500cd91b9a69c43a1b5927da5d348e3d3e7439d01c3480f8",
+          "Golden.Decision.Request.amount": "e6a5b66f1502deec786831eb6b62992697e8817783c2609d77466b6a50e5067e",
+          "Golden.Decision.RequestError": "8ade2b5bf6cb5faba775d422ce1ea7390690cbac2efecdc746c3da4214739162",
+          "Golden.Decision.RequestId": "376635224321bfeb27627540856bad890e47ea5551da3d42f7ce049eb7db9178",
+          "Golden.Decision.validate": "6255317ef420e103c68deeb0c49c9916be0b77466bcadd2ecde2786f2848bb0a"
+        },
+        "assumes": {
+          "Golden.Decision.cents": "681f55db273bd3864e6e889b2e5e5b5101b78a84310e493f5a104644df6c28e4",
+          "Golden.Decision.validate": "dff34d73e1ed630c609439e0bdf15d4995c85ef7bd900f26fedd5f7eec4f32dd"
+        }
+      }
     },
     {
       "theorem": "budget_used_in_range",
@@ -24,9 +54,33 @@
       "assumptions": [
         "committed: committed spend is between zero and the hard limit"
       ],
-      "process": "before-process"
+      "process": "before-process",
+      "frozen": {
+        "statement": "5c4592f9b7c42cdf81fb61c2c00d52e392368bd3c84a0a764c847f56b1ce6839",
+        "parts": {
+          "Golden.Decision.Limits": "27bccff23467dcf36452ae97c895225fd00d9009c92d5b1d4722fda31cdfe60c",
+          "Golden.Decision.Limits.hard": "2b16f1c10d8782d05b2607c6f2f5bd67c0a14b1584f31a5eaef5cd80b6dee079",
+          "Golden.Decision.Totals": "e8cb793ec29031b8105b12249da7db4cf9477fc454d3c8a3e9d76dda00289600",
+          "Golden.Decision.Totals.approved": "e5bcced8efb650bbb12649e4e7bb23961eab4e49736550493773f5bbf82f391d",
+          "Golden.Decision.Totals.escalated": "c59889b75a2a81098b2ddfb6b36078bc24495621e1b3efe719e0cf472129e397",
+          "Golden.Decision.budgetUsedBasisPoints": "71c08db631bc7ab98d8f6b387a651621e47331c95d6999625af78ab48584df3f",
+          "Semantics.NonZero": "66bc47c1cb151b578305b3201b2b7bd19a57a323715f3c456e73458b16b69b1a"
+        },
+        "assumes": {}
+      }
     }
   ],
   "acceptedSurvivors": [],
-  "approvals": []
+  "approvals": [
+    {
+      "date": "2026-12-23",
+      "lean": "4.36.0",
+      "entries": [
+        "approve Golden.Decision.one_decision_one_total 08e2051d528c4d030b438779f3bb5d8ae363c923f13c2dd9420ba076ad45de73",
+        "approve Golden.Decision.validated_amount_positive b45e62f275d032c00898383712b4e9a2fd5efcaa03d96ec70c67a2cde51c1725",
+        "approve Golden.Decision.budget_used_in_range 156a27c3ecf231dce1b7ce28a09b487c4ab8b1695bd4b34f475cd8a9248d71df"
+      ],
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgUQG4grBPSkiOp+pXMNpE5/T1NS\nsqcDTepLuaR4svh4EAAAARcHJvcGVydHktYXBwcm92YWwAAAAAAAAABnNoYTUxMgAAAFMA\nAAALc3NoLWVkMjU1MTkAAABAKXAmrtatkVdj2BIyNlRXrJkzJWt3FJ+thnzv3/CHIvtdfP\nl9NI/MemgLDfkCjFpbr1ceXMmYDsfkAQimd3cnBQ==\n-----END SSH SIGNATURE-----\n"
+    }
+  ]
 }

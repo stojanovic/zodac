@@ -2,6 +2,19 @@
 node_modules/
 dist/
 coverage/
+*.log
+*.tsbuildinfo
+# Files the operating system, an editor or one person's setup makes
+.DS_Store
+.idea/
+.vscode/
+*.swp
+.claude/settings.local.json
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
 lean/.lake/
 # Per-module reports `zodac verify` writes next to the generated Lean
 lean/**/*.report.json

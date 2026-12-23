@@ -20,7 +20,8 @@ const INTEGER = /^-?(0|[1-9][0-9]*)$/
 const TAG = '$bigint'
 const FN_TAG = '$fn'
 const LONE_SURROGATE = /\p{Cs}/u
-const TOKEN = /"[^"\\]*(?:\\.[^"\\]*)*"|[{}[\],:]/g
+// The closing quote is optional so that a match never fails and backtracks. JSON.parse has already required it.
+const TOKEN = /"[^"\\]*(?:\\.[^"\\]*)*"?|[{}[\],:]/g
 
 type Step<T> = (found: unknown, path: string) => T
 

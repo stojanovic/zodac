@@ -102,10 +102,16 @@ export function sourceMutants(file: string, text: string): readonly SourceMutant
 export function applied(text: string, mutant: SourceMutant): string {
   const changed = text.slice(0, mutant.start) + mutant.to + text.slice(mutant.end)
   if (mutant.operator !== 'min-max') return changed
+  const source = ts.createSourceFile('module.ts', changed, ts.ScriptTarget.ESNext, true)
+  const [names] = source.statements.flatMap((statement) => {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) return []
+    const bindings = statement.importClause?.namedBindings
+    return statement.moduleSpecifier.text === '@zodac/stdlib' && bindings !== undefined && ts.isNamedImports(bindings) ? [bindings] : []
+  })
+  if (names === undefined || names.elements.some((element) => element.getText(source) === mutant.to)) return changed
   // On the line of the brace, so every other line keeps its number, and first, so a trailing comma stays valid.
-  return changed.replace(/import\s*\{([^}]*)\}(?=\s*from\s*(['"])@zodac\/stdlib\2)/, (whole, names: string) =>
-    names.split(',').some((name) => name.trim() === mutant.to) ? whole : `import { ${mutant.to},${names}}`,
-  )
+  const brace = names.getStart(source) + 1
+  return `${changed.slice(0, brace)} ${mutant.to},${changed.slice(brace)}`
 }
 
 /**

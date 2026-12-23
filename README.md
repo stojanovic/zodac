@@ -1,3 +1,5 @@
+<img src="docs/assets/zodac.svg" alt="Zodac logo" width="320">
+
 # Zodac
 
 Zodac compiles business logic written in a strict subset of TypeScript into Lean, so that important properties of that logic can be proven in Lean while production keeps running the original TypeScript.

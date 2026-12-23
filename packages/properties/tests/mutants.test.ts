@@ -153,6 +153,15 @@ test('a min-max mutant imports the other name once and keeps every line where it
   expect(applied(quoted, sourceMutants('f.lean.ts', quoted)[0] as SourceMutant)).toBe(quoted.replace('{ min', '{ max, min').replace('min(a', 'max(a'))
 })
 
+test('a min-max mutant changes the import itself and not a comment that looks like one', () => {
+  const comment = "// import { min } from '@zodac/stdlib'\n"
+  const text = `${comment}import { min } from '@zodac/stdlib'\nexport function f(a: bigint): bigint {\n  return min(a, 1n)\n}\n`
+  const [mutant] = sourceMutants('f.lean.ts', text)
+  expect(applied(text, mutant as SourceMutant)).toBe(
+    `${comment}import { max, min } from '@zodac/stdlib'\nexport function f(a: bigint): bigint {\n  return max(a, 1n)\n}\n`,
+  )
+})
+
 const LIMITS = `export function topAmount(): bigint {
   return 10n
 }
