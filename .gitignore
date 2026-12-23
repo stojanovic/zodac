@@ -11,6 +11,7 @@ coverage/
 *.swp
 .claude/settings.local.json
 # Secrets
+.mcp.json
 .env
 .env.*
 !.env.example
