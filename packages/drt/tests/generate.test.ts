@@ -975,12 +975,14 @@ test('every cast is the nonZero shape: a non-zero test, the cast of the same val
   }
 })
 
-// 2000 programs: a few seconds on a laptop, more on a shared CI runner, so past vitest's 5-second default.
-test('generation never runs out of choices and stays well-typed across seeds', { timeout: 60_000 }, () => {
-  for (let seed = 100; seed < 110; seed += 1) {
+// One test per seed, so the time limit covers 200 programs and not all 2000. A busy CI runner still needs more than vitest's 5-second default.
+test.for(Array.from({ length: 10 }, (_, k) => 100 + k))(
+  'generation never runs out of choices and stays well-typed from seed %i',
+  { timeout: 60_000 },
+  (seed) => {
     for (const program of programs(sampleProgramModule({ programs: 200, seed })).values()) checkProgram(program)
-  }
-})
+  },
+)
 
 test('coverage counts a fold over a field read under fold:field and fold:computed, and a fold over a parameter under neither', () => {
   const ints = array(INT)

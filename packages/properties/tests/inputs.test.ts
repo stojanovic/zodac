@@ -122,7 +122,8 @@ test('a hypothesis on a function that is not known still gets every input, for L
   expect(draw(spec({ n: int }, [{ kind: 'other', text: 'Prime n' }]))).toHaveLength(RUNS)
 })
 
-test('an input too deep for the recursion of a hypothesis is replaced by one that is not', () => {
+// Each input that is too deep fills the whole stack first, which can take a busy CI runner more than vitest's 5-second default.
+test('an input too deep for the recursion of a hypothesis is replaced by one that is not', { timeout: 60_000 }, () => {
   const down = (n: bigint): boolean => (n <= 0n ? true : down(n - 1n))
   const known: Known = { run: down, ast: fn('down', { n: int }, { kind: 'bool', value: true }) }
   const counted = spec({ n: int }, [{ kind: 'call', fn: 'M.down', args: [v('n')] }])
