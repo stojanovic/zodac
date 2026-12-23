@@ -5,29 +5,84 @@
   "properties": [
     {
       "theorem": "spend_per_requester_sums_to_total",
-      "sentence": "Spend per requester adds up to the total.",
+      "sentence": "Spend per requester adds up to the sum of all request amounts, refunds included.",
       "assumptions": [],
-      "process": "before-process"
+      "process": "before-process",
+      "frozen": {
+        "statement": "db32451a88e1c065dc43431ce84531ca9c68f864f8c94d2832779ff3234b3519",
+        "parts": {
+          "Golden.Ledger.Request": "2f3f0d436c7e755216634fdf3107b1ec010fc4b09fd0b8057767be4cf4d301eb",
+          "Golden.Ledger.Request.amount": "2a99255dfb17bce41ce5ae64b503c7325168b36de18b2bdbf7df8cf1b1a3d0d2",
+          "Golden.Ledger.spendByRequester": "949ef04a888fb540b39504e234130117c190d6b3df3b7b959b775db1790096b3",
+          "Semantics.IntMap": "b50d2de657398f48190d8048adb029684767846cc2a0706963d0404cfc04eeeb"
+        },
+        "assumes": {}
+      }
     },
     {
       "theorem": "sorting_keeps_requests_in_amount_order",
       "sentence": "Sorting keeps every request and orders them by amount.",
       "assumptions": [],
-      "process": "before-process"
+      "process": "before-process",
+      "frozen": {
+        "statement": "0bb8f7345a4a01e5f32a32fa6343af2b0747e531fda8d9d583a0570b911221e9",
+        "parts": {
+          "Golden.Ledger.Request": "2f3f0d436c7e755216634fdf3107b1ec010fc4b09fd0b8057767be4cf4d301eb",
+          "Golden.Ledger.Request.amount": "2a99255dfb17bce41ce5ae64b503c7325168b36de18b2bdbf7df8cf1b1a3d0d2",
+          "Golden.Ledger.byAmount": "6b2cbc7431df34f7017282b8d4c9fab545c929536123cf95bf5736babcad8329"
+        },
+        "assumes": {
+          "Golden.Ledger.byAmount": "6edf43ab29e545de320cd3cda07bdedbb20ed0995035c5b907ddbebe75be4533"
+        }
+      }
     },
     {
       "theorem": "kind_totals_add_up",
-      "sentence": "The purchase total matches the purchases, and purchases plus refunds equal the total.",
+      "sentence": "The purchases in the kind totals equal the purchase total, and purchases plus refunds equal the sum of all request amounts.",
       "assumptions": [],
-      "process": "before-process"
+      "process": "before-process",
+      "frozen": {
+        "statement": "220c5a236cb13be4a39d12a2a68d4b988bf6b4c79a6ee068e3fe9df056dd2fdd",
+        "parts": {
+          "Golden.Ledger.KindTotals": "99ccf4ad605be8dd6e4684a07e1e6e9cc5dcf77549787981194fffc9d7c8a44b",
+          "Golden.Ledger.KindTotals.purchases": "19313ad94b0768adcfb609354055059e9014038ee260df65b1ecf5d0322f5b67",
+          "Golden.Ledger.KindTotals.refunds": "3790a26e974510c14e095e5bbd56f33f14f9529cc1caab360a87b64dbb583537",
+          "Golden.Ledger.Request": "2f3f0d436c7e755216634fdf3107b1ec010fc4b09fd0b8057767be4cf4d301eb",
+          "Golden.Ledger.Request.amount": "2a99255dfb17bce41ce5ae64b503c7325168b36de18b2bdbf7df8cf1b1a3d0d2",
+          "Golden.Ledger.kindTotals": "9841aff63251d7be3a47f540641762f06f9835cd9955deed43a6d6bbe4243406",
+          "Golden.Ledger.purchaseTotal": "b7b7ee449326388d60b39437a3e63620a5c8168235a331fdcd115ed06db8b1a4"
+        },
+        "assumes": {}
+      }
     },
     {
       "theorem": "combined_purchases_add",
       "sentence": "Two months' purchases together equal the sum of each.",
       "assumptions": [],
-      "process": "before-process"
+      "process": "before-process",
+      "frozen": {
+        "statement": "ceaf9781031752f2dda49f6d87030b2d1eb12e5993fa5d34a3aea03612791b22",
+        "parts": {
+          "Golden.Ledger.Request": "2f3f0d436c7e755216634fdf3107b1ec010fc4b09fd0b8057767be4cf4d301eb",
+          "Golden.Ledger.combinedPurchases": "23b34701f2230a67546e7b374ee906e553b82d9a489c72ab1c10645d3869388c",
+          "Golden.Ledger.purchaseTotal": "b7b7ee449326388d60b39437a3e63620a5c8168235a331fdcd115ed06db8b1a4"
+        },
+        "assumes": {}
+      }
     }
   ],
   "acceptedSurvivors": [],
-  "approvals": []
+  "approvals": [
+    {
+      "date": "2026-12-23",
+      "lean": "4.36.0",
+      "entries": [
+        "approve Golden.Ledger.spend_per_requester_sums_to_total 3062348c7ec9e9824988783ae4805dc912802f2f3cec9b0a169958ddfcd341f2",
+        "approve Golden.Ledger.sorting_keeps_requests_in_amount_order 43625e3790ff76a9245ee85ed7839c5e92fae237ea80a22a6adb517a26bfc624",
+        "approve Golden.Ledger.kind_totals_add_up 3261d8be631840b9be23750d6d7359ad689028533a25c18a5e508b2a625138db",
+        "approve Golden.Ledger.combined_purchases_add e9e835499bb1220141baaa119d7e0064fa7ca5ada09deca581d6c5f23792b937"
+      ],
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgUQG4grBPSkiOp+pXMNpE5/T1NS\nsqcDTepLuaR4svh4EAAAARcHJvcGVydHktYXBwcm92YWwAAAAAAAAABnNoYTUxMgAAAFMA\nAAALc3NoLWVkMjU1MTkAAABAGXD+wKGYGvtGkC/6dF8BvJOX+4p+MAvW12tnB7J4bpTt6J\nq2vyM7oLnKR8ADEHnlADWVgUEYW4sfU9WsTgceDQ==\n-----END SSH SIGNATURE-----\n"
+    }
+  ]
 }
