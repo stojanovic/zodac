@@ -354,6 +354,12 @@ theorem canSpend_iff_balance_nonneg (i : CycleInput) (a : Int)
     canSpend i a = true ↔ 0 ≤ (closeCycle (withSpend i ⟨i.today, a⟩)).balance := by
   simp [canSpend, spendFloor, no_overdraft, positive]
 
+/-- With overdraft permission, a positive amount can be spent today exactly when closing the cycle today with that spend leaves a balance no lower than minus the overdraft limit. -/
+theorem canSpend_iff_balance_within_overdraft (i : CycleInput) (a : Int)
+    (overdraft : i.rules.overdraftAllowed = true) (positive : 0 < a) :
+    canSpend i a = true ↔ -i.rules.overdraftLimit ≤ (closeCycle (withSpend i ⟨i.today, a⟩)).balance := by
+  simp [canSpend, spendFloor, overdraft, positive]
+
 /-! ## Tiered grant rules (a recursive union) -/
 
 /-- A valid tiered rule never grants a negative amount. -/
