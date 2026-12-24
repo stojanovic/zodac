@@ -25,5 +25,9 @@ lean/**/*.properties.json
 lean/**/*.mutation.json
 # Session state for the status line and the decision ticker
 tmp/
+# Copies of packages/governance/agents and commands, which are the ones to edit
+.claude/agents/property-*.md
+.claude/commands/property.md
+.claude/commands/property-holes.md
 # /feature-prep briefs are working notes, not part of the record
 roadmap/prep/

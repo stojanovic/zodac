@@ -80,6 +80,17 @@ private unsafe def failingCase (env : Environment) : IO Unit := do
     \"cases\":[{\"outcome\":\"failed\",\"conjunct\":\"a + b = a\",\"sides\":\"left {\\\"$bigint\\\":\\\"3\\\"}, right {\\\"$bigint\\\":\\\"2\\\"}\"}],
     \"counterexample\":{\"input\":[{\"$bigint\":\"2\"},{\"$bigint\":\"1\"}],\"conjunct\":\"a + b = a\",\"sides\":\"left {\\\"$bigint\\\":\\\"3\\\"}, right {\\\"$bigint\\\":\\\"2\\\"}\"}}")
 
+-- The sides of an equivalence are whether each one holds.
+private unsafe def equivalence (env : Environment) : IO Unit := do
+  let text := "theorem apart (n : Int) : 0 < n ↔ 1 < n := by decide"
+  let env ← IO.ofExcept (← elaborate env "equivalence" text .statements)
+  let line ← runTheorem env 0 `apart (← request "{\"theorem\":\"apart\",\"each\":true,\"inputs\":[[{\"$bigint\":\"2\"}],
+    [{\"$bigint\":\"0\"}],[{\"$bigint\":\"1\"}]]}")
+  expect "equivalence" (only ["status", "held", "failed", "cases"] line) (← json "{\"status\":\"tested\",\"held\":2,\"failed\":1,\"cases\":[
+    {\"outcome\":\"held\",\"conjunct\":\"0 < n ↔ 1 < n\",\"sides\":\"left true, right true\"},
+    {\"outcome\":\"held\",\"conjunct\":\"0 < n ↔ 1 < n\",\"sides\":\"left false, right false\"},
+    {\"outcome\":\"failed\",\"conjunct\":\"0 < n ↔ 1 < n\",\"sides\":\"left true, right false\"}]}")
+
 -- On a mutant the lemma an instance is built on may be false, so what the instance says counts for nothing.
 private unsafe def withoutProofs (env : Environment) : IO Unit := do
   let text := "def Same (n : Int) : Prop := ∃ k, n = k
@@ -142,6 +153,7 @@ private unsafe def mutants (base : Environment) : IO Unit := do
   let env ← load #[`PropertyRun.Fixtures]
   fixtures env
   failingCase env
+  equivalence env
   withoutProofs env
   kernel env
   mutants env

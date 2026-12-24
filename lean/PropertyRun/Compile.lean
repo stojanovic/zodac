@@ -189,18 +189,23 @@ where
 
 private def text (e : Expr) : MetaM String := return (← ppExpr e).pretty 200
 
-/-- `leaf` for one conjunct. An equation or a comparison can also show its two sides. -/
+/-- `leaf` for one conjunct. An equation or a comparison can also show its two sides, and an equivalence whether each holds. -/
 private def leafFor (p : Expr) : BuildM Expr := do
   let index := (← get).leaves.size
   let shown ← text p
   modify fun s => { s with leaves := s.leaves.push shown }
   let held := mkApp2 (mkConst ``Decidable.decide) p (← decidable p)
+  let instance? (t : Expr) : BuildM (Option Expr) := try synthInstance? t catch _ => pure none
+  let sidesOf (t a b : Expr) : BuildM Expr := do
+    let some inst ← instance? (mkApp (mkConst ``Semantics.Encode) t) | return mkStrLit ""
+    return mkApp4 (mkConst ``showSides) t inst a b
   let sides ← match p.getAppFnArgs with
     | (``Eq, #[t, a, b]) | (``LE.le, #[t, _, a, b]) | (``LT.lt, #[t, _, a, b])
-    | (``GE.ge, #[t, _, a, b]) | (``GT.gt, #[t, _, a, b]) =>
-      match ← (try synthInstance? (mkApp (mkConst ``Semantics.Encode) t) catch _ => pure none) with
-      | some inst => pure (mkApp4 (mkConst ``showSides) t inst a b)
-      | none => pure (mkStrLit "")
+    | (``GE.ge, #[t, _, a, b]) | (``GT.gt, #[t, _, a, b]) => sidesOf t a b
+    | (``Iff, #[a, b]) =>
+      match ← instance? (mkApp (mkConst ``Decidable) a), ← instance? (mkApp (mkConst ``Decidable) b) with
+      | some da, some db => sidesOf (mkConst ``Bool) (mkApp2 (mkConst ``Decidable.decide) a da) (mkApp2 (mkConst ``Decidable.decide) b db)
+      | _, _ => pure (mkStrLit "")
     | _ => pure (mkStrLit "")
   return mkApp3 (mkConst ``leaf) (mkRawNatLit index) held (.lam `_u (mkConst ``Unit) sides .default)
 

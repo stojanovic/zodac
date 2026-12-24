@@ -96,7 +96,7 @@ Each takes `--config <path>`. Each first checks that the generated files match t
 { "theorem": "Wallet.doubled_sum", "cases": [{ "id": "4be0a1c29f3d", "input": [3], "sides": "left {\"$bigint\":\"6\"}, right {\"$bigint\":\"6\"}" }] }
 ```
 
-`input` lists the values in the order the statement takes them. `note` is there when there were too few cases of one kind.
+`input` lists the values in the order the statement takes them. `sides` shows what the two sides of an equation or a comparison came to. For an equivalence (`↔`) it shows whether each side holds, such as `left true, right false`. `note` is there when there were too few cases of one kind.
 
 Some cases show what the code does, and some what a changed version of it did when it broke the property. Nothing in the output says which. Write a file that gives each case's `id` the answer `"right"` or `"wrong"`, and pass it with `--answers <file>`. That prints only the cases where the answer differs or is missing, and exits 1 when there is one. `--seed` picks the cases, so give the same one both times.
 

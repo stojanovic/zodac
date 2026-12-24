@@ -8,3 +8,14 @@
   - The breaker reported no finding.
   - All six examples were judged as Zodac expected.
 - The person's time: about 2:15 minutes, as they said it
+
+## Golden.CreditWallet.canSpend_iff_balance_nonneg
+
+- Sentence: Without overdraft permission, a positive amount can be spent today exactly when closing the cycle today with that spend leaves a balance of zero or more.
+- Agents: property-writer twice, property-reader twice, property-breaker once
+- Differences found:
+  - The first sentence said "the balance after spending it" and named neither the day nor which balance. The person changed the sentence, and the theorem stayed the same.
+  - The reader noted that the theorem does not say what `withSpend` and `closeCycle` do, only that `canSpend` agrees with their result. The person accepted this.
+  - The breaker found that `canSpend` approves an amount over the maximum, which `isValidSpend` rejects, and that the theorem requires this. The person accepted it: a caller has to check both.
+  - The examples first came without the two sides to judge, because Zodac did not show them for an equivalence. That was fixed and the examples were drawn again.
+  - All six examples were judged as Zodac expected. The person first asked how the balance is calculated, and got the sum for each case with its numbers filled in.
