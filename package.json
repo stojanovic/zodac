@@ -18,6 +18,7 @@
     "@types/node": "^26.6.12",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
+    "rolldown": "1.4.0",
     "tsgo-20260222": "npm:@typescript/native-preview@7.0.0-dev.20260222.1",
     "tsgo-20260707": "npm:@typescript/native-preview@7.0.0-dev.20260707.2",
     "typescript": "^6.0.3",

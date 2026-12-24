@@ -17,6 +17,9 @@ importers:
       oxlint:
         specifier: ^1.97.0
         version: 1.97.0
+      rolldown:
+        specifier: 1.4.0
+        version: 1.4.0
       tsgo-20260222:
         specifier: npm:@typescript/native-preview@7.0.0-dev.20260222.1
         version: '@typescript/native-preview@7.0.0-dev.20260222.1'

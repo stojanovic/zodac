@@ -55,7 +55,7 @@ These rules apply to people and agents alike. The tooling in `.claude/` assumes 
 ## Theorem files and approvals
 
 - **Commit a change to a theorem file together with what `pnpm zodac compile --config zodac.config.json` writes**: the generated Lean, the AST JSON and `zodac.lock`. CI fails when they differ.
-- **Agents never sign approvals.** `zodac property approve` and `zodac property retire` are run by a person who has read the statement, with their own key. An agent stops at the property that awaits approval and names it.
+- **Agents never sign approvals.** `zodac property approve` and `zodac property retire` are run by a person who has read the statement, with their own key. An agent stops at the property that awaits approval and names it. The one exception is `scripts/install-test.mjs`, which signs an invented property in a temporary project with a key it makes and deletes.
 
 ## Lint policy
 
