@@ -3,7 +3,7 @@ import { npxRule } from './rules/npx.mjs'
 import { deployRule } from './rules/deploy.mjs'
 import { npmReadOnlyRule, npmRedirectRule, pnpmAllowedRule, pnpmInstallRule } from './rules/package-managers.mjs'
 import { lakeAllowedRule, lakeDependencyRule } from './rules/lean-toolchain.mjs'
-import { gitRemoteRule } from './rules/git-remote.mjs'
+import { gitBranchPushRule, gitRemoteRule } from './rules/git-remote.mjs'
 import { sudoRule } from './rules/sudo.mjs'
 import { envSplitStringRule } from './rules/env-split-string.mjs'
 import { editsFilesOutsideReviewRule } from './rules/edits-files-outside-review.mjs'
@@ -15,9 +15,10 @@ import { regexAllowRule } from './regex-allow-rule.mjs'
 /*
  * The ordered array IS the policy: first match wins, per segment.
  *
- * `git checkout/stash/commit/push` are absent. They are denied by
- * `permissions.deny` in .claude/settings.json, and a rule here that only
- * repeated that would be a second place to keep in sync. Anything this list
+ * `git checkout/stash` are absent. They are denied by `permissions.deny` in
+ * .claude/settings.json, and a rule here that only repeated that would be a
+ * second place to keep in sync. `git push` is only here: a deny there would
+ * also block the branch pushes this list allows. Anything this list
  * leaves unmatched falls through to settings.json and then to the user prompt.
  */
 const rules = [
@@ -36,6 +37,8 @@ const rules = [
   lakeDependencyRule,
   lakeAllowedRule,
 
+  // The allow MUST precede the deny, which matches every push.
+  gitBranchPushRule,
   gitRemoteRule,
   sudoRule,
 

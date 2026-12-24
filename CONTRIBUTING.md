@@ -74,4 +74,4 @@ Every decision gets a class from `.claude/DECISION-CLASS.md`, by what it costs t
 
 ## Staging and publishing
 
-Agents never `git add`, `git commit`, push or publish. Staging, commits and releases are the developer's.
+Agents do not `git add`, `git commit` or push unless a person asks them to create a pull request. Then they commit on a branch and push it with `git push origin <branch>`, the only push the Bash regulator allows. Agents never push to `main` and never publish: those are the developer's.

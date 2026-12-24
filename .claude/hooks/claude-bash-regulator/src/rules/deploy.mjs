@@ -8,8 +8,8 @@ import { effectiveSubcommand, scriptOf } from '../package-manager-subcommand.mjs
  * Three spellings reach the same place: the package manager directly
  * (`pnpm publish`, `pnpm -r publish`, `npm publish`), a script that wraps it
  * (`pnpm release`), and a release tool (`gh release create`, `changeset publish`).
- * `git push` is denied by git-remote. Local packing (`pnpm pack`) changes
- * nothing outside the tree and stays available.
+ * `git push` is git-remote's. Local packing (`pnpm pack`) changes nothing
+ * outside the tree and stays available.
  */
 const PUBLISH_SUBCOMMANDS = new Set(['publish', 'unpublish', 'deprecate', 'dist-tag', 'deploy'])
 const PUBLISH_SCRIPTS = new Set(['publish', 'release', 'deploy', 'prepublish', 'prepublishOnly', 'predeploy'])

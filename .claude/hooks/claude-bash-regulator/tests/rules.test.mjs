@@ -72,6 +72,7 @@ describe('expected rule ids', () => {
     'pnpm-allowed',
     'lean-toolchain-change',
     'lake-allowed',
+    'git-branch-push',
     'git-remote',
     'sudo',
     'env-split-string',
@@ -96,7 +97,8 @@ describe('ordering invariants', () => {
     expect(indexOf('node-absolute-path')).toBeLessThan(indexOf('common-allowed-commands'))
   })
 
-  test('git-remote deny precedes any git-* allows', () => {
+  test('git-remote deny follows only the branch-push allow and precedes the read-only one', () => {
+    expect(indexOf('git-branch-push')).toBeLessThan(indexOf('git-remote'))
     expect(indexOf('git-remote')).toBeLessThan(indexOf('git-readonly-subcommands'))
   })
 

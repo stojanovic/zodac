@@ -252,12 +252,10 @@ describe('git', () => {
     expect(decisionOf('git fetch origin develop --tags').reason).toMatch(/Ask the user to run `git fetch origin develop --tags` directly/)
   })
 
-  test.each(['git commit -m foo', 'git checkout develop', 'git stash'])('"%s" -> no-match (left to the settings.json deny)', (command) => {
+  test.each(['git commit -m foo', 'git checkout develop', 'git stash'])('"%s" -> no-match (left to settings.json and the prompt)', (command) => {
     expect(decisionOf(command).decision).toBe('no-match')
   })
 
-  // The settings.json deny is a prefix match, which `git -C . push` walks past,
-  // so the regulator owns push as well.
   test.each(['git push', 'git -C . push origin HEAD'])('"%s" -> deny', (command) => {
     expect(decisionOf(command).decision).toBe('deny')
   })
