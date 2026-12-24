@@ -250,7 +250,7 @@ The process is adapted from the factory's. The factory states goals about a hand
 
 Properties are stated against a module's exported functions, never its internals. Restructuring a function then changes the generated definition without breaking the properties.
 
-The process is heavy: several agents and a person for each property. Phase 1 measures that cost, and the scope is settled then. Until then, every property gets the full process.
+The process is heavy: several agents and a person for each property. The phase 5 pilot measured the cost on three properties (`roadmap/archive/zodac-phase-5.pilot.md`), and the scope is settled from the first adopter's experience in phase 7. Until then, every property gets the full process.
 
 ## Sequence
 
@@ -333,7 +333,7 @@ Trade-offs accepted:
 
 ## Key Decisions
 
-Every decision is settled for v1. One is provisional: governance scope is confirmed once phase 1 has measured its cost.
+Every decision is settled for v1. One is provisional: governance scope is confirmed from the first adopter's experience in phase 7.
 
 | Decision | Options | Deciding factors | Outcome |
 | --- | --- | --- | --- |
@@ -354,7 +354,7 @@ Every decision is settled for v1. One is provisional: governance scope is confir
 | Input preconditions | Branded types mapped to Lean subtypes, or plain data with preconditions as theorem hypotheses | Subtypes complicate the codec and the generators. Hypotheses keep the boundary plain, but something must establish them. | Decided: branded types mapped to Lean subtypes. Each such brand has a checked constructor whose predicate is in the subset. The codec re-checks the predicate on decode, and generators produce only values that satisfy it. |
 | Proof backend | Lean only, or Lean plus SMT solvers through Strata | Solvers could prove arithmetic properties automatically and give counterexamples. They add Strata, cvc5 and Z3, an unproven translation to Laurel, and a second trust base. A dependency has to be clearly worth it. | Decided: Lean only. Strata is added only if an optional spike shows it is clearly worth the dependency. |
 | Name | Zodac, a respelling such as Zodak, or an unrelated name | Zodac is a Mattel character name. Zodak is one too, and a one-letter change gives no real distance. For an open-source project, a rename is the accepted worst case. | Decided: Zodac. No Mattel artwork, lettering or taglines. The README says the project is not affiliated with Mattel. The name appears only where it is cheap to change. The npm name is free and no Lean repository uses it. The GitHub account name zodac is taken, so the repository lives under another owner. |
-| Governance scope | The full process for every property, or for critical ones only | The process takes several agents and a person per property. Its real cost is unknown until phase 1 measures it. | Decided: every property to start. The scope is settled for good once phase 1 has measured the cost. |
+| Governance scope | The full process for every property, or for critical ones only | The process takes several agents and a person per property. The phase 5 pilot measured 80,000 to 177,000 agent tokens and a few minutes per property, for one person on one small module. | Decided: every property to start. The scope is settled for good in phase 7. |
 | Gate tooling | Reuse the software factory's gate, auditor and guard, or build Zodac's own | The factory's tooling assumes a handler with a start state and a step, and would be a dependency to adapt. | Decided: Zodac builds its own, borrowing the factory's design. |
 | Reference specs | None by default, critical functions, or every exported function | A reference spec is a second code base. Replay against the current calculator and the properties already cover v1. | Decided: none by default. A reference spec is opt-in per function. |
 
@@ -401,7 +401,7 @@ The risk that decides the project is whether equivalence theorems can be proven 
 | Toolchain churn | Lean releases often, and tactics can break between versions. | Pin the toolchain. Upgrade deliberately. |
 | Lean expertise | Few people can maintain the elaborator and tactics. | Keep the trusted and clever parts small. Document the proof strategy per construct. |
 | Semantic mismatches inside the subset | Where JavaScript and Lean differ, eval and Node disagree silently, and DRT notices only if a generator hits the case. | Each known mismatch is ruled out by a subset rule. Generator coverage is reported from phase 1. |
-| Governance cost per property | Several agents and a person per property could make properties too expensive to write. | Phase 1 measures the cost. If it is high, keep the full process for critical properties only. |
+| Governance cost per property | Several agents and a person per property could make properties too expensive to write. | The first adopter's cost decides in phase 7. If it is high, keep the full process for critical properties only. |
 | Boundary cost | Result-only cores, scaled bigint values and no Date mean an adapter and a codec around every theorem module. Throw-based and date-heavy code pays the most. | Count it as migration cost. Share one adapter pattern and one codec. |
 | Owning the frontend and the trust chain | Very few maintainers would carry a TypeScript frontend, a Lean semantics, an elaborator and a gate. | Keep the frontend thin on the compiler API. Treat the AST format as the interface, so a shared frontend such as Thales could feed it later. |
 

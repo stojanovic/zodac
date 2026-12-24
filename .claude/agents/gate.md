@@ -11,7 +11,7 @@ hooks:
     - matcher: "Bash"
       hooks:
         - type: command
-          command: node "$CLAUDE_PROJECT_DIR/.claude/hooks/agent-bash-guard.mjs" --allow "pnpm lint" --allow "pnpm typecheck" --allow "pnpm test" --allow "pnpm build" --allow "pnpm format:check" --allow "pnpm check:words" --allow "pnpm lean:build" --allow "pnpm decision verify" --allow "git status" --allow "git diff"
+          command: node "$CLAUDE_PROJECT_DIR/.claude/hooks/agent-bash-guard.mjs" --allow "pnpm lint" --allow "pnpm typecheck" --allow "pnpm test" --allow "pnpm build" --allow "pnpm format:check" --allow "pnpm check:words" --allow "pnpm lean:build" --allow "pnpm decision verify" --allow "pnpm zodac verify" --allow "git status" --allow "git diff"
 ---
 
 <!--
@@ -35,6 +35,7 @@ change so far.
    - `pnpm check:words`
    - `pnpm lean:build`
    - `pnpm decision verify`
+   - `pnpm zodac verify --config zodac.config.json`
    - `pnpm build`, at the final gate only. Skipping it at a wave boundary is planned, so do
      not report it as a skipped check there.
 

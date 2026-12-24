@@ -47,7 +47,7 @@ const walletModules = compiled(
 )
 const sourceOf = (module: string) => fs.readFileSync(walletModules.find((each) => each.module === module)?.file as string, 'utf8')
 
-const registry = readJson('roadmap/zodac-phase-5.registries/Golden/CreditWallet/Properties.registry.json') as {
+const registry = readJson('lean/Golden/CreditWallet/Properties.registry.json') as {
   readonly checks: readonly string[]
   readonly properties: readonly { readonly theorem: string }[]
 }
@@ -188,7 +188,7 @@ test(
   async () => {
     const module = 'Golden.Ledger'
     const modules = compiled(repoRoot, { 'examples/golden/src/ledger.theorem.ts': module })
-    const listed = readJson('roadmap/zodac-phase-5.registries/Golden/Ledger/Properties.registry.json') as typeof registry
+    const listed = readJson('lean/Golden/Ledger/Properties.registry.json') as typeof registry
     const properties = [{ module: `${module}.Properties`, covers: [module], theorems: listed.properties.map((property) => property.theorem) }]
     const result = await mutateModule({ lean, module, modules, properties, checks: [], runs: 50, seed: SEED })
     expect(result.scores.rules.killed).toBeGreaterThan(0)
