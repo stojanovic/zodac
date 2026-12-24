@@ -61,16 +61,20 @@ const STEPS = [
     "complexity": "standard",
     "class": "undo",
     "dependsOn": [],
-    "goal": "readBase in packages/governance/src/base.ts reads the commit that approvals are compared with. In a new project without git it fails with \"cannot read the base 'refs/remotes/origin/main': fetch full history first ...\", which is wrong advice.\n\nAt the start of readBase, after the check for a base that starts with '-', run git rev-parse --git-dir in dir with the existing git() helper. If it fails, throw an Error whose message is:\n  there is no git repository at <dir>: approvals are compared with a commit, so run 'git init' and commit the project first\nfollowed by a line break and git's trimmed stderr, because the same call also fails for other reasons, such as a directory git does not trust.\nThen, only when no base was given, run git rev-list -n 1 --all. If it prints nothing, throw:\n  the git repository at <dir> has no commit yet: approvals are compared with a commit, so commit the project first\nBoth still throw, so verify still exits 2. What counts as a base does not change, and neither does any message for a repository that has commits: an unknown branch, an unknown commit and a shallow clone keep \"fetch full history\".\n\nIn packages/governance/tests/base.test.ts the last line of the test 'an unknown commit, branch or directory throws and says to fetch full history' expects the old message for a directory without a repository. Move that case into a new test that expects the new message, and rename the old test to match what is left. Add a test for a repository without commits. The test that deletes .git after readBase stays as it is.",
+    "goal": "readBase in packages/governance/src/base.ts reads the commit that approvals are compared with. In a new project without git it fails with \"cannot read the base 'refs/remotes/origin/main': fetch full history first ...\", which is wrong advice.\n\nAt the start of readBase, after the check for a base that starts with '-', run git rev-parse --git-dir in dir with the existing git() helper. If it fails, throw an Error whose message is:\n  there is no git repository at <dir>: approvals are compared with a commit, so run 'git init' and commit the project first\nfollowed by a line break and git's trimmed stderr, because the same call also fails for other reasons, such as a directory git does not trust.\nThen, only when no base was given, run git rev-list -n 1 --all. If it prints nothing, throw:\n  the git repository at <dir> has no commit yet: approvals are compared with a commit, so commit the project first\nBoth still throw, so verify still exits 2. What counts as a base does not change, and neither does any message for a repository that has commits: an unknown branch, an unknown commit and a shallow clone keep \"fetch full history\".\n\nIn packages/governance/tests/base.test.ts the last line of the test 'an unknown commit, branch or directory throws and says to fetch full history' expects the old message for a directory without a repository. Move that case into a new test that expects the new message, and rename the old test to match what is left. Add a test for a repository without commits. The test that deletes .git after readBase stays as it is.\n\nTwo CLI tests run verify without a repository and expect the old message: \"verify --config without properties calls git only when a base is given\" in cli.test.ts, and \"test reports each listed property ...\" in test.test.ts. Change what they expect to: there is no git repository at",
     "files": {
       "create": [],
       "modify": [
         "packages/governance/src/base.ts",
-        "packages/governance/tests/base.test.ts"
+        "packages/governance/tests/base.test.ts",
+        "packages/cli/tests/cli.test.ts",
+        "packages/cli/tests/test.test.ts"
       ]
     },
     "tests": [
-      "packages/governance/tests/base.test.ts"
+      "packages/governance/tests/base.test.ts",
+      "packages/cli/tests/cli.test.ts",
+      "packages/cli/tests/test.test.ts"
     ],
     "context": {
       "read": [],

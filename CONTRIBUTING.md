@@ -40,6 +40,8 @@ These rules apply to people and agents alike. The tooling in `.claude/` assumes 
 | `pnpm format` / `pnpm format:check` | oxfmt over JS and TS. |
 | `pnpm lean:build` | `lake build` in `lean/`. |
 | `pnpm check:words` | The banned-words list. |
+| `pnpm build` | Packs the npm packages into `dist/packages`. It publishes nothing. |
+| `node scripts/install-test.mjs` | Installs those packages into an empty temporary project and checks everything there, signing one invented property with a throwaway key. |
 | `pnpm decision verify` | Fails if a committed row of `roadmap/decision-log.csv` was edited or removed. |
 | `pnpm zodac <command>` | The CLI from source. The commands below take `--config zodac.config.json`; [docs/config.md](docs/config.md) has their options and exit codes. |
 | `pnpm zodac compile` | Writes the generated Lean and `zodac.lock`. With `--check` it writes nothing and names what differs. |
@@ -49,6 +51,7 @@ These rules apply to people and agents alike. The tooling in `.claude/` assumes 
 | `pnpm zodac test` | Tests the properties on random inputs. |
 | `pnpm zodac mutate` | Changes the code in small ways and lists the changes no property notices. |
 | `pnpm zodac property list` | Every property, its status, and what moved since it was approved. [docs/properties.md](docs/properties.md) has the other `property` commands. |
+| `pnpm zodac init` | Writes the files of a new Zodac project. It takes no `--config` and works only from an installed copy, so not in this repository. |
 | `make step-test FILES="..."` | The tests that cover exactly those files: vitest for JS/TS, `lake build <Module>` for Lean. |
 | `make step-check FILES="..."` | Format, lint, type-check, Lean build with the `sorry` check, and banned words, for exactly those files. |
 

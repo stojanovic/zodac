@@ -156,10 +156,11 @@ test(
 type Reply = { readonly out: string; readonly code: number }
 const stubs: string[] = []
 
-function stubProject(replies: readonly Reply[]): { readonly lean: string; readonly seen: () => readonly string[] } {
+/** `tool` is the directory the program is built in, relative to the project. */
+function stubProject(replies: readonly Reply[], tool = '.'): { readonly lean: string; readonly seen: () => readonly string[] } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'zodac-stub-lean-'))
   stubs.push(root)
-  const bin = path.join(root, '.lake/build/bin')
+  const bin = path.join(root, tool, '.lake/build/bin')
   fs.mkdirSync(bin, { recursive: true })
   fs.writeFileSync(path.join(root, 'replies.json'), JSON.stringify(replies))
   const script = `#!${process.execPath}
@@ -167,7 +168,7 @@ const fs = require('node:fs')
 const log = 'seen.jsonl'
 const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\\n').length - 1 : 0
 const file = process.argv.at(-1)
-fs.appendFileSync(log, JSON.stringify({ file, text: fs.readFileSync(file, 'utf8') }) + '\\n')
+fs.appendFileSync(log, JSON.stringify({ file, text: fs.readFileSync(file, 'utf8'), leanPath: process.env.LEAN_PATH }) + '\\n')
 const reply = JSON.parse(fs.readFileSync('replies.json', 'utf8'))[calls]
 fs.writeSync(1, reply.out)
 fs.writeSync(2, 'stub stderr')
@@ -199,6 +200,23 @@ test('after a timeout only the theorems not yet answered are sent again, and no 
   const calls = stub.seen().map((line) => JSON.parse(line) as { file: string; text: string })
   expect(calls[1]?.text).toBe('{"theorem":"c","inputs":[[{"$bigint":"3"}]]}\n')
   for (const { file } of calls) expect(fs.existsSync(path.dirname(file))).toBe(false)
+})
+
+test('a program built in the zodac package of the project is found, and runs in the project with the modules of both', async () => {
+  const tool = '.lake/packages/zodac/lean'
+  const stub = stubProject(
+    [
+      { out: jsonl(tested('a')), code: 0 },
+      { out: jsonl(survived('m')), code: 0 },
+    ],
+    tool,
+  )
+  const zodac = { type: 'git', name: 'zodac', subDir: 'lean', url: 'https://example.com/zodac', rev: 'abc', inherited: false }
+  fs.writeFileSync(path.join(stub.lean, 'lake-manifest.json'), JSON.stringify({ packagesDir: '.lake/packages', packages: [zodac] }))
+  expect(run({ lean: stub.lean, module: 'M', requests: requests({ a: [[1n]] }) }).map((each) => each.status)).toEqual(['tested'])
+  expect((await mutate(job(stub.lean, ['m', 'M']))).map((each) => each.status)).toEqual(['survived'])
+  const leanPath = [path.join(stub.lean, tool), stub.lean].map((dir) => path.join(dir, '.lake/build/lib/lean')).join(path.delimiter)
+  expect(stub.seen().map((line) => (JSON.parse(line) as { leanPath: string }).leanPath)).toEqual([leanPath, leanPath])
 })
 
 test('a theorem that crashes Lean is untestable, and the theorems after it still run', () => {

@@ -52,7 +52,7 @@ With `--check` it writes nothing at all. It names each committed file and lock e
 | --- | --- |
 | 0 | The files were written, or with `--check`, nothing differs. |
 | 1 | A theorem file was rejected, or with `--check`, something differs. |
-| 2 | The config is invalid, or the tooling failed. |
+| 2 | The config is invalid, Zodac refuses the install ([installing.md](installing.md#what-zodac-checks)), or the tooling failed. |
 
 ## `zodac verify --config <path> [--base <commit>] [--json]`
 
@@ -68,7 +68,7 @@ A config with neither `properties` nor `approvals` skips step 4, unless `--base`
 | --- | --- |
 | 0 | Every `mustProve` module is proven, and every listed property is proven and approved. Unproven functions of other modules are warnings. |
 | 1 | A theorem file was rejected, a committed file or `zodac.lock` differs, or a `mustProve` module has an unproven function. A listed property is unproven, awaits approval or has a counterexample on the current source. An approval is invalid, or an approval or a property of the base is missing. |
-| 2 | The config is invalid, the base cannot be read, or the tooling failed: `lake` is missing, or a checker's output does not match what it was asked. |
+| 2 | The config is invalid, Zodac refuses the install ([installing.md](installing.md#what-zodac-checks)), the base cannot be read, or the tooling failed: `lake` is missing, or a checker's output does not match what it was asked. |
 
 ### The report
 
@@ -119,7 +119,7 @@ A module report is also what `<Module/Path>.report.json` holds:
 
 | Status | Meaning |
 | --- | --- |
-| `passed` | Lean and both Node binaries agreed on every case. |
+| `passed` | Lean and every Node version in `nodes` agreed on every case. With one version there, the result covers only that version. |
 | `failed` | They disagreed on `disagreements` cases. |
 | `not-run` | No saved result has a case for this function. |
 | `stale` | The function, something it uses, or zodac changed after the run. `reason` says which, and the old counts are kept. |
@@ -166,9 +166,9 @@ The printed summary shows, per module, the proven count, the Node comparison and
 
 ## `zodac drt --config <path> [--runs <n>] [--seed <n>]`
 
-Compares every module with both Node binaries on random inputs, also after one module disagrees, and saves the counts in `<Module/Path>.drt.json` beside the generated Lean, which `verify` then reports. The file is not committed. `--runs` defaults to 1000; without `--seed` a seed is picked and printed. A module that declares only types is skipped. Disagreeing cases are saved in `<Module/Path>.regressions.json` and replayed on the next run.
+Compares every module with `node`, and with `node22` when it is on the `PATH`, on random inputs. The `nodes` of a saved result names the versions used, and a comparison with one version covers only that version. It goes on after a module disagrees, and saves the counts in `<Module/Path>.drt.json` beside the generated Lean, which `verify` then reports. The file is not committed. `--runs` defaults to 1000; without `--seed` a seed is picked and printed. A module that declares only types is skipped. Disagreeing cases are saved in `<Module/Path>.regressions.json` and replayed on the next run.
 
-Exit codes: 0 when every case agrees, 1 when a case disagrees or a theorem file was rejected, 2 when the config is invalid or the tooling failed. The worst code of all modules counts. CI (`scripts/drt-ci.mjs`) runs `zodac drt --config zodac.config.json`, so its DRT targets are the config's modules.
+Exit codes: 0 when every case agrees, 1 when a case disagrees or a theorem file was rejected, 2 when the config is invalid, Zodac refuses the install ([installing.md](installing.md#what-zodac-checks)) or the tooling failed. The worst code of all modules counts. CI (`scripts/drt-ci.mjs`) runs `zodac drt --config zodac.config.json`, so its DRT targets are the config's modules.
 
 ## `zodac test --config <path> [--runs <n>] [--seed <n>]`
 
@@ -194,7 +194,7 @@ It saves the results in `<Properties/Path>.properties.json` beside the property 
 | --- | --- |
 | 0 | No property has a counterexample. |
 | 1 | A property has a counterexample, a theorem file was rejected, or a committed file differs. |
-| 2 | The config is invalid or lists no property files, a listed theorem does not exist, a property file does not build, or the tooling failed. |
+| 2 | The config is invalid or lists no property files, Zodac refuses the install ([installing.md](installing.md#what-zodac-checks)), a listed theorem does not exist, a property file does not build, or the tooling failed. |
 
 ## `zodac mutate --config <path> [--base <commit>] [--module <Module.Name>] [--runs <n>] [--seed <n>]`
 
@@ -238,8 +238,8 @@ Last, it prints each listed property that killed nothing in any module its file 
 | --- | --- |
 | 0 | The run finished, with or without survivors, or there was nothing to run. |
 | 1 | A property has a counterexample on the unchanged module, which stops the run, a theorem file was rejected, or a committed file differs. |
-| 2 | The config is invalid, the base cannot be read, or the tooling failed. |
+| 2 | The config is invalid, Zodac refuses the install ([installing.md](installing.md#what-zodac-checks)), the base cannot be read, or the tooling failed. |
 
 ## `zodac watch --config <path>`
 
-Compiles on every save of a theorem file or the config, prints every diagnostic as `<file>:<line>:<column> <code> <message>`, and writes the generated files that changed. Each pass starts with the line `watch: start` and ends with `watch: done, <n> errors, <n> files written, <n> ms`. While a module is rejected, `zodac.lock` keeps its last contents. An invalid config or a failing Lean process is printed as an error of that pass, and the watch goes on. It proves nothing: run `verify` for that.
+Compiles on every save of a theorem file or the config, prints every diagnostic as `<file>:<line>:<column> <code> <message>`, and writes the generated files that changed. Each pass starts with the line `watch: start` and ends with `watch: done, <n> errors, <n> files written, <n> ms`. While a module is rejected, `zodac.lock` keeps its last contents. An invalid config or a failing Lean process is printed as an error of that pass, and the watch goes on. Only a refused install ([installing.md](installing.md#what-zodac-checks)) ends it, with exit code 2. It proves nothing: run `verify` for that.

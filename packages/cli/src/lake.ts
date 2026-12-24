@@ -21,6 +21,7 @@ export async function lakeBuild(lean: string, targets: readonly string[]): Promi
 
 export const lastLines = (log: string): string => log.trimEnd().split('\n').slice(-40).join('\n')
 
+/** Zodac's own programs need their package, as in `@zodac/translate`: Lake prefers a program of the project with the same name. */
 export function runLake(cwd: string, args: readonly string[]): Promise<LakeRun> {
   return new Promise((done, fail) => {
     const child = spawn('lake', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] })

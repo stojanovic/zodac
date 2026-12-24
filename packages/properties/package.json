@@ -5,7 +5,8 @@
   "description": "Property testing and mutation testing: evaluates the stated theorems in Lean on generated inputs.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./lean-project": "./src/lean-project.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

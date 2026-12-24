@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { toJson, type Value } from '@zodac/codec'
 import type { AstExpr, AstModule, AstType, AstTypeDecl } from '@zodac/frontend'
+import { toolProject } from './lean-project.ts'
 
 /** A hypothesis or a term as `property-run describe` prints it: the AST's expressions and two kinds of its own. */
 export type Term = AstExpr | { readonly kind: 'perm'; readonly left: Term; readonly right: Term } | { readonly kind: 'other'; readonly text: string }
@@ -99,8 +100,9 @@ type Ended = { readonly code: number | string | null; readonly stdout: string; r
 
 function program(lean: string) {
   const cwd = path.resolve(lean)
-  const env = { ...process.env, LEAN_PATH: path.join(cwd, '.lake/build/lib/lean') }
-  return { file: path.join(cwd, '.lake/build/bin/property-run'), options: { cwd, env } }
+  const { dir, leanPath } = toolProject(cwd)
+  const env = { ...process.env, LEAN_PATH: leanPath }
+  return { file: path.join(dir, '.lake/build/bin/property-run'), options: { cwd, env } }
 }
 
 function invoke(lean: string, args: readonly string[]): Ended {

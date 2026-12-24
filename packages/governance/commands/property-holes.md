@@ -16,7 +16,7 @@ A property can be true, proven and approved, and still accept code that anyone w
 - Exit code 2 from any command means the tooling failed. Report it and stop: it says nothing about the properties.
 - Report only what a command or a compiled Lean file shows. List a suspicion as a suspicion.
 
-Run every command from the project root.
+Run every command from the project root. If the shell does not find `zodac`, `ZODAC.md` says how to run it.
 
 ## Step 1: Find the properties
 

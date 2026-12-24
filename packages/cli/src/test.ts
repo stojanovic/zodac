@@ -13,7 +13,7 @@ export function sourceModules(modules: readonly CompiledModule[]): readonly Sour
 }
 
 export async function buildProperties(config: Config, files: readonly PropertyFacts[]): Promise<void> {
-  const { ok, log } = await lakeBuild(config.lean, ['property-run', ...files.map((file) => file.entry.module)])
+  const { ok, log } = await lakeBuild(config.lean, ['@zodac/property-run', ...files.map((file) => file.entry.module)])
   if (!ok) throw new Error(`the property files did not build:\n${lastLines(log)}`)
 }
 

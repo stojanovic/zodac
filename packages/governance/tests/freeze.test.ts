@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, expect, test } from 'vitest'
 import { assumesDigest, checkProperties } from '../src/freeze.ts'
@@ -78,13 +78,13 @@ test('no files at all is an error', () => {
   expect(() => checkProperties({ lean, generated: [], files: [] })).toThrow('ended with 2')
 })
 
-/** A Lean project whose check-properties prints `lines` and exits with `code`. */
-function fakeProject(lines: readonly unknown[], code: number): string {
+/** A Lean project whose check-properties, built in `tool`, prints `lines` and exits with `code`. */
+function fakeProject(lines: readonly unknown[], code: number, tool = '.'): string {
   const project = mkdtempSync(join(tmpdir(), 'zodac-freeze-test-'))
-  const bin = join(project, '.lake/build/bin')
+  const bin = join(project, tool, '.lake/build/bin')
   mkdirSync(bin, { recursive: true })
   writeFileSync(join(project, 'answer'), lines.map((line) => `${typeof line === 'string' ? line : JSON.stringify(line)}\n`).join(''))
-  writeFileSync(join(bin, 'check-properties'), `#!/bin/sh\ncat answer\nexit ${code}\n`)
+  writeFileSync(join(bin, 'check-properties'), `#!/bin/sh\necho "$LEAN_PATH" >&2\ncat answer\nexit ${code}\n`)
   chmodSync(join(bin, 'check-properties'), 0o755)
   return project
 }
@@ -156,4 +156,18 @@ test.each([
 test('a program that is not built throws and says how to build it', () => {
   const project = mkdtempSync(join(tmpdir(), 'zodac-freeze-test-'))
   expect(() => checkProperties({ lean: project, generated: [], files: [] })).toThrow("run 'lake build check-properties'")
+})
+
+test('a program built in the zodac package is found and runs in the project, which is where a missing one is built', () => {
+  const tool = '.lake/packages/zodac/lean'
+  const project = fakeProject([line], 0, tool)
+  const zodac = { type: 'git', name: 'zodac', subDir: 'lean', url: 'https://example.com/zodac', rev: 'abc', inherited: false }
+  writeFileSync(join(project, 'lake-manifest.json'), JSON.stringify({ packagesDir: '.lake/packages', packages: [zodac] }))
+  const check = () => checkProperties({ lean: project, generated: [], files: [{ module: 'M.P', theorems: ['M.a'], print: false }] })
+  const checked = check()
+  expect(checked.theorems.map(({ name, reasons }) => ({ name, reasons }))).toEqual([{ name: 'M.a', reasons: [] }])
+  const libraries = [join(project, tool), project].map((dir) => join(dir, '.lake/build/lib/lean'))
+  expect(checked.stderr.trim()).toBe(libraries.join(delimiter))
+  rmSync(join(project, tool, '.lake/build/bin/check-properties'))
+  expect(check).toThrow(new Error(`check-properties is not built: run 'lake build check-properties' in ${project}`))
 })

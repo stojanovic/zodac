@@ -21,7 +21,7 @@ export async function compile(command: Extract<Command, { command: 'compile' }>)
   const astFile = join(out, astPath(command.module))
   await mkdir(dirname(astFile), { recursive: true })
   await writeFile(astFile, JSON.stringify(result.module, null, 2) + '\n')
-  const translate = await runLake(resolve(command.leanProject), ['exe', 'translate', astFile, command.module, out])
+  const translate = await runLake(resolve(command.leanProject), ['exe', '@zodac/translate', astFile, command.module, out])
   if (translate.code !== 0) {
     process.stderr.write(translate.stderr)
     throw new Error(`translate failed (exit ${translate.code})`)

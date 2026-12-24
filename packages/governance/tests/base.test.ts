@@ -70,14 +70,27 @@ test('origin/<branch> wins over the local branch, and a tag of that name does no
   expect(readBase({ dir, branch: 'main' })).toMatchObject({ name: 'refs/remotes/origin/main', commit: remote })
 })
 
-test('an unknown commit, branch or directory throws and says to fetch full history', () => {
+test('an unknown commit or branch throws and says to fetch full history', () => {
   const dir = newRepository()
   commit(dir, { file: 'x' })
   expect(() => readBase({ dir, base: 'f'.repeat(40), branch: 'main' })).toThrow('fetch full history')
   expect(() => readBase({ dir, base: '', branch: 'main' })).toThrow('fetch full history')
   expect(() => readBase({ dir, branch: 'trunk' })).toThrow('fetch full history')
   expect(() => readBase({ dir, base: '--all', branch: 'main' })).toThrow('is not a commit')
-  expect(() => readBase({ dir: mkdtempSync(join(tmpdir(), 'zodac-no-repository-')), branch: 'main' })).toThrow('fetch full history')
+})
+
+test('a directory without a repository throws and says to create one, with what git said', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'zodac-no-repository-'))
+  const message = `there is no git repository at ${dir}: approvals are compared with a commit, so run 'git init' and commit the project first\nfatal: `
+  expect(() => readBase({ dir, branch: 'main' })).toThrow(message)
+  expect(() => readBase({ dir, base: 'HEAD', branch: 'main' })).toThrow(message)
+})
+
+test('a repository without commits throws and says to commit first', () => {
+  const dir = newRepository()
+  const message = `the git repository at ${dir} has no commit yet: approvals are compared with a commit, so commit the project first`
+  expect(() => readBase({ dir, branch: 'main' })).toThrow(message)
+  expect(() => readBase({ dir, base: 'f'.repeat(40), branch: 'main' })).toThrow('fetch full history')
 })
 
 test('a shallow clone without the base throws', () => {

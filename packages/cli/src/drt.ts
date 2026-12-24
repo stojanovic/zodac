@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -8,6 +7,7 @@ import { type Config, type ConfigModule, compileOptions } from './config.ts'
 import { compileModules } from './generate.ts'
 import { astPath, modulePath } from './lake.ts'
 import { astHashes, compareFingerprint } from './lock.ts'
+import { announcedNodes, type FoundNode } from './nodes.ts'
 import { type DrtResult, saveDrt } from './results.ts'
 
 type Comparison = {
@@ -19,6 +19,7 @@ type Comparison = {
   readonly imports: ReadonlyMap<string, AstModule>
   readonly runs: number
   readonly seed: number | undefined
+  readonly nodes: readonly FoundNode[]
 }
 
 type Compared = {
@@ -44,7 +45,8 @@ async function compare(target: Comparison): Promise<Compared> {
       await writeFile(file, JSON.stringify(ast))
     }
     await writeFile(astFile, JSON.stringify(target.ast, null, 2) + '\n')
-    run = await runEndToEnd({ source: resolve(target.file), astFile, leanProject, astRoot, runs: target.runs, seed, nodes: ['node', 'node22'], regressions })
+    const nodes = target.nodes.map(({ name }) => name)
+    run = await runEndToEnd({ source: resolve(target.file), astFile, leanProject, astRoot, runs: target.runs, seed, nodes, regressions })
   } catch (error) {
     process.stderr.write(`zodac drt: ${(error as Error).message}\n`)
     return { code: 2, seed, functions: {} }
@@ -79,13 +81,7 @@ export async function drt(command: Extract<Command, { command: 'drt' }>): Promis
     process.stderr.write(`zodac drt: ${command.file} declares no functions, so there is nothing to compare\n`)
     return 2
   }
-  return (await compare({ ...command, ast: result.module, imports: new Map() })).code
-}
-
-function nodeVersion(binary: string): string {
-  const { stdout, error } = spawnSync(binary, ['--version'], { encoding: 'utf8' })
-  if (error !== undefined) throw error
-  return stdout.trim()
+  return (await compare({ ...command, ast: result.module, imports: new Map(), nodes: announcedNodes() })).code
 }
 
 /** Runs every module, even after one disagrees, saves the counts beside each source hash, and returns the worst exit code. */
@@ -97,7 +93,9 @@ export async function drtProject(config: Config, options: { readonly runs: numbe
   if (diagnostics.length > 0) return 1
   const asts = new Map(modules.map(({ entry, ast }) => [entry.module, ast]))
   const hashes = astHashes(modules)
-  const about = { tool: await compareFingerprint(config), runs: options.runs, nodes: [nodeVersion('node'), nodeVersion('node22')] }
+  const tool = await compareFingerprint(config)
+  const nodes = announcedNodes()
+  const about = { tool, runs: options.runs, nodes: nodes.map(({ version }) => version) }
   let worst = 0
   for (const { entry, ast } of modules) {
     process.stdout.write(`module ${entry.module}\n`)
@@ -107,7 +105,7 @@ export async function drtProject(config: Config, options: { readonly runs: numbe
       continue
     }
     const imports = new Map((ast.imports ?? []).flatMap((i) => (asts.has(i.module) ? [[i.module, asts.get(i.module)!] as const] : [])))
-    const done = await compare({ file: entry.file, module: entry.module, leanProject: config.lean, ast, imports, ...options })
+    const done = await compare({ file: entry.file, module: entry.module, leanProject: config.lean, ast, imports, nodes, ...options })
     worst = Math.max(worst, done.code)
     if (done.code !== 2) await saveDrt(config, result(entry, { ...about, seed: done.seed }, { hashes, functions: done.functions }))
   }

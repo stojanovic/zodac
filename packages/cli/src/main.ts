@@ -1,8 +1,11 @@
 #!/usr/bin/env node
+import { resolve } from 'node:path'
 import { type Command, parseArgs } from './args.ts'
 import { compile, compileProject } from './compile.ts'
 import { loadConfig } from './config.ts'
 import { drt, drtProject } from './drt.ts'
+import { initHere } from './init.ts'
+import { checkInstall } from './install.ts'
 import { mutateProject } from './mutate.ts'
 import { propertyProject } from './property.ts'
 import { semantics } from './semantics.ts'
@@ -11,6 +14,9 @@ import { verify, verifyProject } from './verify.ts'
 import { watchProject } from './watch.ts'
 
 const HELP = `usage:
+  zodac init
+      Prepare the current directory for Zodac: write a config, an example, a Lean project, ZODAC.md and the files for
+      Claude Code. It writes only the files that are missing, and prints what to add to the ones it kept.
   zodac compile --config <zodac.config.json> [--check]
       Generate the AST JSON and the Lean of every module the config lists, and zodac.lock (docs/config.md). Prints
       every module's diagnostics and writes nothing if there are any. With --check it writes nothing at all, and
@@ -52,11 +58,11 @@ const HELP = `usage:
   zodac verify --module <Module.Name> [--lean-project <dir>] [--json]
       Build the equivalence module and report, per function, whether its translation is proven.
   zodac drt <file> --module <Module.Name> [--lean-project <dir>] [--runs <n>] [--seed <n>]
-      Run random inputs through the Lean translation and both Node binaries and report any disagreement.
-      --runs defaults to 1000; without --seed a seed is picked and printed. Disagreeing cases are saved
-      next to the module as <Module/Path>.regressions.json and replayed on the next run.
+      Run random inputs through the Lean translation and through Node, and node22 when it is on the PATH, and report
+      any disagreement. --runs defaults to 1000; without --seed a seed is picked and printed. Disagreeing cases are
+      saved next to the module as <Module/Path>.regressions.json and replayed on the next run.
   zodac semantics [--lean-project <dir>] [--programs <n>] [--runs <n>] [--seed <n>]
-      Generate random programs and compare the Lean semantics with both Node binaries on random inputs.
+      Generate random programs and compare the Lean semantics on random inputs with Node, and node22 when it is on the PATH.
       --programs defaults to 200 and --runs to 20; without --seed a seed is picked and printed. Disagreeing
       cases are saved as semantics.regressions.json in the lean project.
   zodac help
@@ -65,6 +71,7 @@ const HELP = `usage:
 async function runProject(command: Extract<Command, { command: 'project' }>): Promise<number> {
   if (command.action === 'watch') return watchProject(command)
   const config = await loadConfig(command.config)
+  await checkInstall(config.lean)
   if (command.action === 'verify') return verifyProject(config, command)
   if (command.action === 'drt') return drtProject(config, command)
   if (command.action === 'test') return testProject(config, command)
@@ -73,14 +80,18 @@ async function runProject(command: Extract<Command, { command: 'project' }>): Pr
   return compileProject(config, command)
 }
 
-function run(command: Command): Promise<number> {
+async function run(command: Command): Promise<number> {
+  if (command.command === 'help') {
+    process.stdout.write(HELP + '\n')
+    return 0
+  }
+  if (command.command === 'init') return initHere()
   if (command.command === 'project') return runProject(command)
+  await checkInstall(resolve(command.leanProject))
   if (command.command === 'compile') return compile(command)
   if (command.command === 'verify') return verify(command)
   if (command.command === 'drt') return drt(command)
-  if (command.command === 'semantics') return semantics(command)
-  process.stdout.write(HELP + '\n')
-  return Promise.resolve(0)
+  return semantics(command)
 }
 
 // Exit 1 means a theorem file was rejected or a translation is unproven. Anything else that goes

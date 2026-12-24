@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { Command } from './args.ts'
+import { announcedNodes } from './nodes.ts'
 
 export async function semantics(command: Extract<Command, { command: 'semantics' }>): Promise<number> {
   const { runSemantics } = await import('@zodac/drt/semantics')
@@ -9,7 +10,8 @@ export async function semantics(command: Extract<Command, { command: 'semantics'
   const leanProject = resolve(command.leanProject)
   const regressions = join(leanProject, 'semantics.regressions.json')
   try {
-    const result = await runSemantics({ leanProject, programs: command.programs, runs: command.runs, seed, nodes: ['node', 'node22'] })
+    const nodes = announcedNodes()
+    const result = await runSemantics({ leanProject, programs: command.programs, runs: command.runs, seed, nodes: nodes.map(({ name }) => name) })
     if (result.disagreements.length === 0) {
       process.stdout.write(`${result.cases} cases agree over ${result.programs} programs\n`)
       const counts = Object.entries(result.coverage).map(([key, count]) => `${key}=${count}`)

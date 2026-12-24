@@ -4,7 +4,7 @@ import { dirname, join, relative } from 'node:path'
 import type { Registry } from '@zodac/governance'
 import { expect, test } from 'vitest'
 import type { Config } from '../src/config.ts'
-import { mutationLines, mutationReport, propertyFileReport, summary, testText } from '../src/report.ts'
+import { type ModuleReport, mutationLines, mutationReport, type NodeComparison, propertyFileReport, summary, testText } from '../src/report.ts'
 import {
   coveringSource,
   loadMutation,
@@ -234,6 +234,28 @@ test('the summary says why tests are stale, once, and why a property was not tes
   expect(stale.split('tests are stale: zodac changed after the run. Next: zodac test --config zodac.config.json')).toHaveLength(2)
   const reason = 'only 1 of 10 inputs met the assumptions'
   expect(text({ ...tests, properties: { holds: { status: 'not-tested', reason, cases: 10, met: 1 } } })).toContain(`  A.holds: not tested: ${reason}\n`)
+})
+
+function comparisonLine(comparisons: readonly NodeComparison[]): string | undefined {
+  const functions = comparisons.map((nodeComparison, i) => {
+    return { name: `f${i}`, source: 's', translation: { status: 'proven', reasons: [] }, nodeComparison, constructs: [] } as const
+  })
+  const counts = { mustProve: true, proven: functions.length, total: functions.length }
+  const module: ModuleReport = { module: 'A', file: 'a.theorem.ts', source: 'm1', ...counts, functions, mutation: { status: 'not-run' } }
+  const text = summary({ version: 1, lean: 'v1', zodac: 'z', modules: [module], properties: [] }, 'zodac.config.json')
+  return text.split('\n').find((line) => line.startsWith('  Node comparison'))
+}
+
+test('the summary names exactly the Node versions of the saved run', () => {
+  const compared = { cases: 1000, seed: 7 }
+  const one = { status: 'passed', ...compared, nodes: ['v24.24.0'] } as const
+  const two = { status: 'passed', ...compared, nodes: ['v24.24.0', 'v22.23.1'] } as const
+  const failed = { ...two, status: 'failed', disagreements: 1 } as const
+  expect(comparisonLine([one])).toBe('  Node comparison passed 1/1, 1000 cases, Node v24.24.0')
+  expect(comparisonLine([two])).toBe('  Node comparison passed 1/1, 1000 cases, Node v24.24.0 and v22.23.1')
+  expect(comparisonLine([failed, two])).toBe('  Node comparison passed 1/2, 1000 cases, Node v24.24.0 and v22.23.1')
+  expect(comparisonLine([failed])).toBe('  Node comparison passed 0/1, 0 cases')
+  expect(comparisonLine([{ status: 'not-run' }])).toBe('  Node comparison not run')
 })
 
 test('loadPropertyFacts names the file of a registry it cannot use', async () => {

@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { toolProject } from '@zodac/properties/lean-project'
 import { sha256 } from './approval.ts'
 import type { Frozen } from './registry.ts'
 
@@ -131,14 +132,15 @@ function readLine(line: string, file: PropertyFile): { readonly lean: string; re
 }
 
 function run(lean: string, request: unknown) {
+  const tool = toolProject(lean)
   const dir = mkdtempSync(join(tmpdir(), 'zodac-properties-'))
   try {
     const path = join(dir, 'request.json')
     writeFileSync(path, JSON.stringify(request))
-    return spawnSync(join(lean, '.lake/build/bin/check-properties'), [path], {
+    return spawnSync(join(tool.dir, '.lake/build/bin/check-properties'), [path], {
       cwd: lean,
       encoding: 'utf8',
-      env: { ...process.env, LEAN_PATH: '.lake/build/lib/lean' },
+      env: { ...process.env, LEAN_PATH: tool.leanPath },
       maxBuffer: 1 << 28,
     })
   } finally {

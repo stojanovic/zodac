@@ -3,6 +3,7 @@ import { expect, test } from 'vitest'
 
 /** The command table of the phase's contracts: each command and the flags it takes. */
 const COMMANDS: Record<string, readonly string[]> = {
+  init: [],
   compile: ['--config', '--check'],
   verify: ['--config', '--base', '--json'],
   drt: ['--config', '--runs', '--seed'],
@@ -64,7 +65,7 @@ test('the reader has no tools, and is refused file and shell access by name', ()
   expect(refused).toEqual(expect.arrayContaining(['Read', 'Edit', 'Write', 'Grep', 'Glob', 'Bash']))
 })
 
-test.each([...PROMPTS, 'README.md', 'ENFORCE.md'])('every zodac command %s names exists, with flags it takes', (path) => {
+test.each([...PROMPTS, 'README.md', 'ENFORCE.md', '../cli/ZODAC.md'])('every zodac command %s names exists, with flags it takes', (path) => {
   const named = [...read(path).matchAll(/(?:`|^ *)zodac ([a-z][^`\n]*)/gm)].map((match) => match[1] ?? '')
   if (path !== 'agents/property-reader.md') expect(named).not.toEqual([])
   for (const text of named) {

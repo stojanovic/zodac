@@ -48,7 +48,7 @@ export async function renderModules(config: Config, modules: readonly CompiledMo
       await writeFile(file, asts[i] ?? '')
       targets.push(file, entry.module)
     }
-    const run = await runLake(config.lean, ['exe', 'translate', '--json', ...targets])
+    const run = await runLake(config.lean, ['exe', '@zodac/translate', '--json', ...targets])
     if (run.code !== 0) throw new Error(`translate failed (exit ${run.code}): ${run.stderr.trimEnd()}`)
     const rendered = run.stdout
       .trimEnd()

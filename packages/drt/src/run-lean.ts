@@ -9,7 +9,7 @@ export function runLean(options: LeanRun): Promise<readonly Outcome[]> {
   return exchange({
     label: 'lake exe drt-eval',
     command: 'lake',
-    args: ['exe', 'drt-eval', ...files],
+    args: ['exe', '@zodac/drt-eval', ...files],
     cwd: options.leanProject,
     calls: options.calls,
   })

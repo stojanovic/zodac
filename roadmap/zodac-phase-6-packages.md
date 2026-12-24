@@ -38,7 +38,7 @@ scripts/pack.mjs                          an installed project
 
 ## Implementation Plan
 
-### Step s1: Find Zodac's Lean package from a project that depends on it
+### Step s1: Find Zodac's Lean package from a project that depends on it ✅ COMPLETED (2026-12-24)
 
 The two property programs are the only ones not started through Lake, so they are the only ones that break in an installed project.
 
@@ -89,7 +89,7 @@ context:
   patterns: "The \"./ast\" subpath export of packages/frontend/package.json is the shape of the new one. stubProject in runner.test.ts and fakeProject in freeze.test.ts are the stubs to extend."
 ```
 
-### Step s2: Say clearly that a project has no git repository or no commit
+### Step s2: Say clearly that a project has no git repository or no commit ✅ COMPLETED (2026-12-24)
 
 ```yaml step
 id: s2
@@ -108,19 +108,25 @@ goal: |
   Both still throw, so verify still exits 2. What counts as a base does not change, and neither does any message for a repository that has commits: an unknown branch, an unknown commit and a shallow clone keep "fetch full history".
 
   In packages/governance/tests/base.test.ts the last line of the test 'an unknown commit, branch or directory throws and says to fetch full history' expects the old message for a directory without a repository. Move that case into a new test that expects the new message, and rename the old test to match what is left. Add a test for a repository without commits. The test that deletes .git after readBase stays as it is.
+
+  Two CLI tests run verify without a repository and expect the old message: "verify --config without properties calls git only when a base is given" in cli.test.ts, and "test reports each listed property ..." in test.test.ts. Change what they expect to: there is no git repository at
 files:
   create: []
   modify:
     - packages/governance/src/base.ts
     - packages/governance/tests/base.test.ts
+    - packages/cli/tests/cli.test.ts
+    - packages/cli/tests/test.test.ts
 tests:
   - packages/governance/tests/base.test.ts
+  - packages/cli/tests/cli.test.ts
+  - packages/cli/tests/test.test.ts
 context:
   read: []
   patterns: "The existing git() and unreadable() helpers in base.ts."
 ```
 
-### Step s3: Compare with node22 only when it exists, and name the versions
+### Step s3: Compare with node22 only when it exists, and name the versions ✅ COMPLETED (2026-12-24)
 
 This changes what a verdict claims, so the report must show it. The decision is settled in Key Design Decisions 3.
 
@@ -177,7 +183,7 @@ context:
   patterns: "drt.test.ts already runs drtProject on a temporary module and reads the saved .drt.json."
 ```
 
-### Step s4: Add the MIT licence and a first version number
+### Step s4: Add the MIT licence and a first version number ✅ COMPLETED (2026-12-24)
 
 No scoped test covers this step. The gate does.
 
@@ -204,7 +210,7 @@ context:
   patterns: ""
 ```
 
-### Step s5: Write the instructions an agent follows in an installed project
+### Step s5: Write the instructions an agent follows in an installed project ✅ COMPLETED (2026-12-24)
 
 zodac init (s8) copies this file into the project, and the pack script (s9) ships it.
 
@@ -250,7 +256,7 @@ context:
   patterns: "The tone of packages/governance/README.md."
 ```
 
-### Step s6: Make the tool fingerprint work without the source tree
+### Step s6: Make the tool fingerprint work without the source tree ✅ COMPLETED (2026-12-24)
 
 The value must stay the same, or every committed lock file would go out of date.
 
@@ -320,7 +326,7 @@ context:
   patterns: "lock.test.ts already loads the repository config and computes propertyFingerprint on temporary Lean directories."
 ```
 
-### Step s7: Stop when the installed Lean package is not the one this Zodac was released with
+### Step s7: Stop when the installed Lean package is not the one this Zodac was released with ✅ COMPLETED (2026-12-24)
 
 This is the trust check. The rule is settled in Key Design Decisions 1 and 2, and the step only carries it out.
 
@@ -372,7 +378,7 @@ context:
   patterns: "runLake and lastLines in lake.ts."
 ```
 
-### Step s8: Add zodac init
+### Step s8: Add zodac init ✅ COMPLETED (2026-12-24)
 
 ```yaml step
 id: s8
@@ -442,7 +448,7 @@ context:
   patterns: "The parsing and errors of semantics in args.ts."
 ```
 
-### Step s9: Build and pack the three npm packages
+### Step s9: Build and pack the three npm packages ✅ COMPLETED (2026-12-24)
 
 rolldown is a development dependency added before the run (runbook). Node, TypeScript and fast-check stay ordinary dependencies of the CLI.
 
@@ -494,7 +500,7 @@ context:
   patterns: "scripts/drt-ci.mjs for the options and the main-module check. Scripts keep their tests beside them."
 ```
 
-### Step s10: Prove the whole install in an empty project, in CI
+### Step s10: Prove the whole install in an empty project, in CI ✅ COMPLETED (2026-12-24)
 
 Implementers cannot run this script, because it needs the network and commands they do not have. The main session runs it after the run (runbook). No scoped test covers this step.
 
@@ -560,7 +566,7 @@ context:
   patterns: "The docker run form of the drt job in ci.yml."
 ```
 
-### Step s11: Document installing, and correct what the docs claim
+### Step s11: Document installing, and correct what the docs claim ✅ COMPLETED (2026-12-24)
 
 Only what this plan changes. The full documentation is the next part of phase 6. No scoped test covers this step.
 
@@ -692,7 +698,7 @@ Most of the work is one chain through the CLI, so most waves hold one step. A wa
 | `packages/cli/src/report.ts` | changed | s3 |
 | `packages/cli/src/semantics.ts` | changed | s3 |
 | `packages/cli/src/sources.ts` | new | s6 |
-| `packages/cli/tests/cli.test.ts` | changed | s8 |
+| `packages/cli/tests/cli.test.ts` | changed | s2, s8 |
 | `packages/cli/tests/drt.test.ts` | changed | s3 |
 | `packages/cli/tests/init.test.ts` | new | s8 |
 | `packages/cli/tests/install.test.ts` | new | s7 |
@@ -702,6 +708,7 @@ Most of the work is one chain through the CLI, so most waves hold one step. A wa
 | `packages/cli/tests/results.test.ts` | changed | s3 |
 | `packages/cli/tests/semantics.test.ts` | changed | s3 |
 | `packages/cli/tests/sources.test.ts` | new | s6 |
+| `packages/cli/tests/test.test.ts` | changed | s2 |
 | `packages/drt/src/run-node.ts` | changed | s3 |
 | `packages/drt/tests/run-node.test.ts` | changed | s3 |
 | `packages/governance/README.md` | changed | s5 |
@@ -753,3 +760,241 @@ Not touched: everything under `lean/`, `packages/frontend/src`, `packages/codec/
 7. Once the plan is complete and the developer agrees, move it to `roadmap/archive/` and delete its script.
 
 ## Progress
+
+---
+**Progress Update - Step s1** (2026-12-24)
+
+✅ Completed
+- Finding Zodac's Lean package from a project that depends on it. Files: `packages/properties/src/lean-project.ts`, `packages/properties/tests/lean-project.test.ts`, `packages/properties/package.json`, `packages/properties/src/runner.ts`, `packages/properties/tests/runner.test.ts`, `packages/governance/src/freeze.ts`, `packages/governance/tests/freeze.test.ts`
+- Verify: 70 passed. Check: all PASS
+
+📝 Important notes:
+- A manifest that is valid JSON but malformed also throws, naming the file. freeze.ts now passes absolute paths in LEAN_PATH.
+
+🔍 Considerations for next steps:
+- None reported.
+---
+
+---
+**Progress Update - Step s2** (2026-12-24)
+
+✅ Completed
+- Clear errors for a project without a git repository or commit. Files: `packages/governance/src/base.ts`, `packages/governance/tests/base.test.ts`, `packages/cli/tests/cli.test.ts`, `packages/cli/tests/test.test.ts`
+- Verify: base.test.ts 12 passed; cli.test.ts and test.test.ts 112 passed. Check: all PASS
+
+📝 Important notes:
+- If git rev-list itself fails, readBase goes on to the existing checks. The main session updated the two CLI tests after the first run.
+
+🔍 Considerations for next steps:
+- None reported.
+---
+
+---
+**Progress Update - Step s3** (2026-12-24)
+
+✅ Completed
+- `node22` is optional and the compared Node versions are named. Files: `packages/cli/src/nodes.ts`, `packages/cli/src/drt.ts`, `packages/cli/src/semantics.ts`, `packages/cli/src/report.ts`, `packages/drt/src/run-node.ts`, `packages/cli/tests/nodes.test.ts`, `packages/cli/tests/drt.test.ts`, `packages/cli/tests/semantics.test.ts`, `packages/cli/tests/results.test.ts`, `packages/drt/tests/run-node.test.ts`
+- Verify: 76 passed. Check: all PASS
+
+📝 Important notes:
+- A node22 entry on the PATH that is a broken link or has a missing interpreter throws instead of counting as absent. In the single-file drt form the note comes before the seed line, and a missing node is thrown to the CLI entry point.
+
+🔍 Considerations for next steps:
+- None reported.
+---
+
+---
+**Progress Update - Step s4** (2026-12-24)
+
+✅ Completed
+- MIT licence and first version number. Files: `LICENSE`, `packages/cli/package.json`, `packages/stdlib/package.json`, `packages/lint/package.json`
+- Verify: no scoped test, gate verifies. Check: all PASS
+
+📝 Important notes:
+- The formatter put license after description, not right after version.
+
+🔍 Considerations for next steps:
+- None reported.
+---
+
+---
+**Progress Update - Step s5** (2026-12-24)
+
+✅ Completed
+- Instructions for an agent in an installed project. Files: `packages/cli/ZODAC.md`, `packages/governance/README.md`, `packages/governance/agents/property-writer.md`, `packages/governance/agents/property-breaker.md`, `packages/governance/commands/property.md`, `packages/governance/commands/property-holes.md`, `packages/governance/tests/agents.test.ts`
+- Verify: agents.test.ts passed. Check: all PASS
+
+📝 Important notes:
+- ZODAC.md says every command except zodac init takes --config, and that exit code 1 also covers a property that awaits approval.
+
+🔍 Considerations for next steps:
+- Runbook "After the run" item 1: the changed agent and command texts still have to be copied to `.claude/`, with the developer's approval.
+---
+
+---
+**Progress Update - Step s6** (2026-12-24)
+
+✅ Completed
+- Tool fingerprint that works without the source tree. Files: `packages/cli/src/sources.ts`, `packages/cli/src/release.ts`, `packages/cli/src/lock.ts`, `packages/cli/tests/sources.test.ts`, `packages/cli/tests/lock.test.ts`, `packages/cli/tests/lean-project.ts`
+- Verify: Five of its six test files passed in the first run. The sixth, test.test.ts, passes after the main session corrected an expected message that belongs to s2. Check: all PASS
+
+📝 Important notes:
+- A release that lists an empty array for a needed package also throws. The property fingerprint test now writes valid JSON into lake-manifest.json, because toolProject parses it.
+
+🔍 Considerations for next steps:
+- None reported.
+---
+
+---
+**Progress Update - Step s7** (2026-12-24)
+
+✅ Completed
+- `checkInstall` stops when the installed Lean package is not the released one. Files: `packages/cli/src/install.ts`, `packages/cli/tests/install.test.ts`, `packages/cli/src/main.ts`
+- Tests added or updated: 38. Verify: 2 test files, 147 tests passed. Check: format, lint, types and words PASS
+- Invariant: with a release present, no command reaches a Lean verdict when the package's sources differ from the release, or when Lake would take one of its modules from elsewhere.
+- Tested with real Lake runs in temporary projects (clashes, package contents, setup errors, passing cases, no release). Wiring tested with a mocked release for 12 command forms; each exits 2 with the install message, and help never runs the check.
+
+📝 Important notes:
+1. Added a check the plan does not have. The eight planned queries missed a real case: a project library named Mine with roots = ["Semantics.Attr"] passed, although Lake resolved Semantics.Attr to the project's copy. After the planned checks, checkInstall now also queries every module listed in release.libraries. It fails with: "this project or one of its dependencies has a Lean library with the modules <names>, and Lean would use them instead of Zodac's: rename them". This adds one Lake query per command in an installed project.
+2. Stricter path check: each module's path must be exactly <package>/<Module/Path>.lean, not just inside the package. Otherwise a project inside the package directory could hide a clash.
+3. The case where toolProject(lean).dir is the project itself is reported before the clash check, with the planned step 4 message. Otherwise a project with no zodac entry could be told to rename libraries it does not have.
+4. libraryLines are compared sorted, because the order in which a directory is listed differs between file systems.
+5. watch now loads the config in runProject before watchProject, as the plan says. If watchProject tolerated an invalid config at its start, watch now exits 2 instead. I did not read watch.ts or run its tests, so run those at the wave gate.
+6. Outside the reading list, I viewed only the git diff of packages/properties/package.json, to find the import path '@zodac/properties/lean-project'.
+
+🔍 Considerations for next steps:
+- Edge cases not covered by a test, as reported:
+  - A manifest that is not valid makes toolProject throw a plain Error, so the message is not an InstallError. It should still exit 2 through the existing catch.
+  - lake missing from the PATH gives 'spawn lake ENOENT', as before.
+  - A lakefile.lean placed beside the package's unchanged lakefile.toml is not detected.
+  - Files ending in Tests.lean are outside libraryLines, so changes to them are not detected.
+  - Prebuilt files under the package's .lake directory are not checked.
+  - I did not examine whether a project's own lean_exe named like one of Zodac's programs (translate, for example) could be run instead. That depends on how the other commands start those programs, in files outside my reading list.
+---
+
+---
+**Progress Update - Step s8** (2026-12-24)
+
+✅ Completed
+- `zodac init`. Files: `packages/cli/src/init.ts`, `packages/cli/tests/init.test.ts`, `packages/cli/src/args.ts`, `packages/cli/src/main.ts`, `packages/cli/tests/cli.test.ts`
+- Tests added or updated: 17. Verify: 2 test files, 124 tests passed. Check: format, lint, types and words PASS
+
+📝 Important notes:
+- No departures from the step. Choices and gaps to know about:
+1. A lakefile.lean cannot hold a TOML [[require]] block, so the text above the printed block says to add what the block says. It does not give the Lean `require` syntax.
+2. The [[require]] block is printed whenever a lakefile was kept, as the step says. That includes a second run, where the block is already there, so the text ends with "unless it is there".
+3. Gap in the plan: if a project has its own lakefile but no zodac.config.json, init writes the example as module Shop.Total, but the printed block has no [[lean_lib]] for Shop. Nothing tells the person to add that library, so I expect the example not to build until they do. I did not test this or add extra output for it.
+4. init rejects every option with "--<option> does not apply to init", including --check, --base, --key and --answers, because its check runs before the shared ones.
+5. All assets are read before the first write, so an installation with missing assets fails without leaving some files written.
+6. initHere throws InstallError. main.ts adds its usual prefix, so the message reads "zodac: zodac init works only from an installed copy of Zodac", with exit code 2.
+7. initHere has only been tested without a release. The packed layout (assets at the package root, one level above dist/) depends on step s9.
+
+🔍 Considerations for next steps:
+- The `[[lean_lib]]` gap for `Shop` (note 3) is open and untested.
+---
+
+---
+**Progress Update - Step s9** (2026-12-24)
+
+✅ Completed
+- Building and packing the three npm packages. Files: `scripts/pack.mjs`, `scripts/pack.test.mjs`, `package.json`
+- Tests added or updated: 14. Verify: 1 test file, 14 tests passed. Check: format, lint and words PASS
+
+📝 Important notes:
+- No departures from the step's behaviour. Details to know:
+  - pack.mjs also exports parseOptions and leanChanges for the tests. The 40-hex-digit check is in parseOptions, so pack() itself does not validate leanRev.
+  - The default --out is dist/packages under the repo root; a relative --out resolves against the current directory.
+  - The type emit also sets allowImportingTsExtensions and rootDir, which the step did not list.
+  - The layout test is exact for the top level of each package and for claude/. For dist/ it only requires the named files to be present, because the names of extra chunks and .d.ts files can change.
+  - Not run: the command line end to end (`node scripts/pack.mjs` or `pnpm build`), because my allowed commands exclude it. leanChanges is tested against a temporary git repo and pack() is tested in full, but main()'s exit 1 on uncommitted Lean files and its printing of the three paths have no test.
+  - I did not check whether dist/ is git-ignored (.gitignore was outside my reading list). If it is not, the default output will appear as untracked files.
+
+🔍 Considerations for next steps:
+- Check that `dist/` is git-ignored, and run `pnpm build` end to end.
+---
+
+---
+**Progress Update - Step s10** (2026-12-24)
+
+✅ Completed
+- Install test script and the CI `install` job. Files: `scripts/install-test.mjs`, `.github/workflows/ci.yml`
+- Tests added or updated: 0. Verify: no scoped test, gate verifies. Check: format, lint and words PASS
+- Invariant: the script passes only if every listed behaviour of an installed Zodac was seen, and it writes only inside its own temporary directory. NOT PROVEN: install-test.mjs has never been executed, only formatted, linted and word-checked, as the step said not to run it. The main session's run is the first real test.
+
+📝 Important notes:
+1. The CI 'Install test' command also adds /workspace/.git as a git safe.directory, which the drt job does not. Lake clones file:///workspace as root from a checkout the runner user owns. As I understand git, serving a clone checks the owner of the .git directory itself, so /workspace alone would give 'detected dubious ownership'. My attempt to confirm this was blocked by the Bash guards, so it is unverified. If it is not needed, the entry can be removed.
+2. The last check always expects the 'there is no node22 on the PATH' note, not only when node22 was on the original PATH. The restricted PATH never has node22, so this is stricter than the step asks.
+3. The path check for spaces runs at the start instead of at the approve step, so it fails before the long build. On Linux it also rejects other characters a shell could read, and non-ASCII ones.
+4. check.theorem.ts is deleted after the lint check, as the lint README says.
+
+Assumptions to watch on the first run, from code I was not given to read:
+- drt prints 'total: ' and 'cases agree' on the same line.
+- 'property examples' prints only JSON on stdout.
+- The macOS form of 'script' follows the step text and is untested.
+
+🔍 Considerations for next steps:
+- Not covered, as reported: SIGKILL leaves the temporary directory behind; there is no timeout, so a command that hangs blocks the script until it is interrupted; a signal sent only to the script's own process waits for the running command to end; a repository path with a space is passed to file:// without encoding.
+---
+
+---
+**Progress Update - Step s11** (2026-12-24)
+
+✅ Completed
+- Install documentation and corrected claims. Files: `docs/installing.md`, `docs/config.md`, `docs/lock-file.md`, `README.md`, `CONTRIBUTING.md`
+- Tests added or updated: 0. Verify: no scoped test, gate verifies. Check: words PASS
+
+📝 Important notes:
+- Nothing in the docs was run: no build, install or init. step-check ran only the word blocklist on these files.
+
+Not confirmed, because the files were outside the reading list:
+- docs/config.md gives exit code 2 for a refused install to compile, verify, drt, test and mutate. I took that from the task text and did not check in packages/cli/src/main.ts that each command calls checkInstall and maps InstallError to 2. The watch section is unchanged.
+- I did not check that the root package.json has the 'build' script, or that scripts/install-test.mjs exists. It is not in the git status snapshot from the start of the session. The CONTRIBUTING.md rows follow the task text.
+
+Added beyond the task text in docs/installing.md, derived from the files I read: install @zodac/stdlib first because it is a peer dependency of the CLI; where to read the new rev and toolchain when upgrading (dist/release.json); zodac init keeps old ZODAC.md and .claude files, so delete only those to refresh them.
+
+I also tried to grep the plan document for s11, which was outside the reading list. The hook denied it and I did not retry, so I worked from the task text without reading the plan's own s11 section.
+
+🔍 Considerations for next steps:
+- The watch section of `docs/config.md` needs the start-up behaviour from the run-level entry below.
+---
+
+---
+**Progress Update - Run** (2026-12-24)
+
+✅ Completed
+- All 11 steps reported done. Gate verdict: green, with no failures. The verdict does not list the commands the gate ran.
+- The gate listed two unexpected files: `roadmap/workflows/zodac-phase-6-packages.mjs` and `roadmap/zodac-phase-6-packages.md`.
+- No gate repair round is reported. The step results do report main-session corrections: the two CLI tests of s2 after the first run, and an expected message in `test.test.ts` that belongs to s2 (reported under s6).
+
+📝 Declared deviations (acceptance status `gaps`, all graded `note`):
+- s7, watch: `main.ts` now calls `loadConfig` before `watchProject`, so a config that is invalid when watch starts exits 2. Previously the first pass in `watch.ts` printed the error and kept watching. An invalid config after the start is still tolerated. `docs/config.md` still says for watch that "An invalid config or a failing Lean process is printed as an error of that pass, and the watch goes on", which is no longer true at start-up, also in this repository.
+- s7, checks: all four planned checks are there. Added: a fifth check that queries every module listed in `release.libraries`, with a new message and one more Lake query per command in an installed project. The case where the tool directory is the project itself is reported before the clash check. Both are tested in `install.test.ts`, and `docs/installing.md` lists the new error.
+- s8: a project with its own lakefile but no `zodac.config.json` gets the example as module `Shop.Total`, but the printed block has no `[[lean_lib]]` for `Shop`. The implementer expects the example not to build until it is added, and has not tested this.
+- s10, Success Criteria 1 and 2: the script has a check for all 16 listed items and `ci.yml` has the `install` job, but no reported result shows that the script has run. Both criteria are written, not demonstrated. The extra git `safe.directory` entry for `/workspace/.git` in the CI job is unverified.
+
+🔍 Considerations for next steps:
+- Runbook "After the run" is still to do, including the first run of `node scripts/install-test.mjs`, the criterion 5 check, the copy of the agent texts to `.claude/`, the reviews and the developer's Mac run.
+- Correct the watch section of `docs/config.md`, or change the start-up behaviour.
+---
+
+---
+**Progress Update - After the run** (2026-12-24)
+
+✅ Completed
+- `node scripts/install-test.mjs` passes on Linux in the dev container. Criterion 5 holds: `compile --check` exits 0, and `zodac.lock` and `lean/` have no change.
+- `/simplify`, the review of the whole diff and one review per risk category. No semantics, subset, codec or generator file changed, so those two categories were skipped.
+
+📝 Fixed after the run:
+- A project could replace the program that checks the proofs, and `verify` would believe it. Two ways, both shown by running them: a `lean_exe` of the same name, and a `lake-manifest.json` or `.lake/package-overrides.json` that loads Zodac's package from another build file. Zodac's programs are now named with their package (`@zodac/check-statements`), and `checkInstall` refuses the second.
+- `watch` starts with an invalid config again, and checks the install once the config is valid.
+- `init` prints the library of the example, uses the Lean directory of a kept config, and ignores `Scratch/`.
+- `pack.mjs --lean-rev` compares the Lean files with the commit it pins, not with HEAD.
+- The shipped instructions say how to create a registry, and `/property` checks the proof once the registry lists it. Before that `verify` exits 0 even with a `sorry`.
+- The install test now fails when nothing is killed, tested or compared with the Node versions it names.
+
+🔍 Known limits:
+- A `@zodac/stdlib` from another build goes unnoticed while every build has version 0.1.0. A saved Node comparison then names the wrong tool.
+- `checkInstall` does not check that modules of Lean itself, such as `Lean.Data.Json`, come from the toolchain. No working attack is known.
+- A project `lakefile.lean` runs any code, so it has to be reviewed like code.
+- Not run yet: the CI `install` job and the install test on macOS. The copy of the agent texts to `.claude/` waits for the developer.
+---

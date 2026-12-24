@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
@@ -21,7 +21,7 @@ const { readFileSync } = require('node:fs')
 const { FAKE_BUILD_CODE = '0', FAKE_CHECK_CODE = '0', FAKE_CHECK_STDOUT = '' } = process.env
 const [command, exe, flag, ...targets] = process.argv.slice(2)
 if (command === 'build') process.exitCode = Number(FAKE_BUILD_CODE)
-else if (exe === 'translate' && flag === '--json') {
+else if (exe === '@zodac/translate' && flag === '--json') {
   for (let i = 0; i < targets.length; i += 2) {
     const functions = JSON.parse(readFileSync(targets[i], 'utf8')).functions.map((fn) => ({
       name: fn.name,
@@ -155,8 +155,33 @@ test.each([
   expect(() => parseArgs(['semantics', ...args])).toThrow(message)
 })
 
+test('parseArgs reads init', () => {
+  expect(parseArgs(['init'])).toEqual({ command: 'init' })
+})
+
+test.each([
+  { label: 'an argument', args: ['shop'], message: "unexpected argument 'shop'" },
+  { label: '--config', args: ['--config', 'c.json'], message: '--config does not apply to init' },
+  { label: '--lean-project', args: ['--lean-project', 'p'], message: '--lean-project does not apply to init' },
+  { label: '--json', args: ['--json'], message: '--json does not apply to init' },
+  { label: '--check', args: ['--check'], message: '--check does not apply to init' },
+  { label: '--key', args: ['--key', 'k'], message: '--key does not apply to init' },
+  { label: 'an unknown option', args: ['--force'], message: '--force' },
+])('parseArgs rejects init with $label', ({ args, message }) => {
+  expect(() => parseArgs(['init', ...args])).toThrow(UsageError)
+  expect(() => parseArgs(['init', ...args])).toThrow(message)
+})
+
+test('init from source exits 2 and writes nothing', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'zodac-init-'))
+  const result = spawnSync('node', [main, 'init'], { cwd: dir, encoding: 'utf8' })
+  expect(result.stderr).toBe('zodac: zodac init works only from an installed copy of Zodac\n')
+  expect(result.status).toBe(2)
+  expect(readdirSync(dir)).toEqual([])
+})
+
 test('the unknown-command message lists every command', () => {
-  expect(() => parseArgs(['build'])).toThrow('use compile, verify, drt, test, mutate, property, watch, semantics or help')
+  expect(() => parseArgs(['build'])).toThrow('use compile, verify, drt, test, mutate, property, watch, init, semantics or help')
 })
 
 test('parseArgs gives help for help, --help and no arguments', () => {
@@ -431,7 +456,8 @@ test('parseArgs rejects --base on verify without --config', () => {
 test('help names every command', () => {
   const { stdout, status } = run(['help'])
   expect(status).toBe(0)
-  for (const command of ['compile', 'verify', 'drt', 'test', 'mutate', 'property', 'watch', 'semantics', 'help']) expect(stdout).toContain(`  zodac ${command}`)
+  const commands = ['init', 'compile', 'verify', 'drt', 'test', 'mutate', 'property', 'watch', 'semantics', 'help']
+  for (const command of commands) expect(stdout).toContain(`  zodac ${command}`)
 })
 
 test.each([
@@ -652,7 +678,8 @@ test('verify --config without properties calls git only when a base is given', {
   expect(existsSync(join(project, 'git-ran'))).toBe(false)
   const based = run(['verify', '--config', config, '--base', 'main'], checked)
   expect(based.status, based.stderr).toBe(2)
-  expect(based.stderr).toContain("cannot read the base 'main'")
+  expect(based.stderr).toContain('there is no git repository at')
+  expect(existsSync(join(project, 'git-ran'))).toBe(true)
 })
 
 test('verify --config exits 2 for an invalid config, naming the key', () => {

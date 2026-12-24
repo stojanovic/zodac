@@ -1,0 +1,114 @@
+# Working with Zodac
+
+For an AI agent, or a person, in a project that uses Zodac.
+
+## What this is
+
+A theorem file (`*.theorem.ts`) is ordinary TypeScript. Zodac translates it to Lean and proves that the translation is equal to the original. Node runs the original file, not the translation.
+
+## Run it
+
+Every command here is written `zodac ...`. If the shell does not find it, run it through the package manager: `npx zodac ...` or `pnpm exec zodac ...`.
+
+Run it from the project root. Every command named here takes `--config zodac.config.json`, except `zodac init`.
+
+## Set up
+
+You need Node 22.18 or newer, git, and Lean through [elan](https://lean-lang.org/install/).
+
+`zodac init` writes the files that are missing. It never replaces one.
+
+The first command that uses Lean downloads and builds the Lean package. That takes a while and about 1 GB of disk space. Let it finish.
+
+## Check the install
+
+Run these in order. Each one succeeds with exit code 0.
+
+| Command | Success means |
+| --- | --- |
+| `zodac compile --config zodac.config.json` | The generated files and `zodac.lock` are up to date. |
+| `zodac verify --config zodac.config.json` | Every module with `"mustProve": true` is proven, and every listed property is proven and approved. |
+| `zodac drt --config zodac.config.json` | Node and Lean gave the same result on every random input. |
+
+## Write a theorem file
+
+1. Create a file such as `src/money.theorem.ts`. Import only from `@zodac/stdlib` and other theorem files. Use `bigint` for every number, make every field `readonly`, and write out every parameter and return type.
+2. Add it to `modules` in `zodac.config.json`, after the files it imports:
+
+   ```json
+   { "file": "src/money.theorem.ts", "module": "Shop.Money", "mustProve": true }
+   ```
+
+3. Run `zodac compile --config zodac.config.json`. A construct that Zodac rejects is reported with a code, such as S101, and a rewrite. Follow the rewrite. Never silence the report.
+4. Run `zodac verify --config zodac.config.json`. If a function is unproven, simplify it. Do not set `mustProve` to `false` to make the error go away.
+5. Run `zodac drt --config zodac.config.json`. If Node and Lean disagree, report the input it prints.
+
+Commit the theorem file together with the generated Lean, the AST JSON and `zodac.lock`. Never edit generated files: change the TypeScript and compile again.
+
+## Business properties
+
+A property is a rule that must always hold, such as "a total is never negative". In Claude Code, use the `/property` command with the rule as one sentence. It stops where a person decides. Wait there for the answer.
+
+## Where to stop
+
+An agent never:
+
+- runs `zodac property approve` or `zodac property retire`;
+- edits a registry (`*.registry.json`) or the approver list;
+- creates a signing key, or asks for one;
+- changes the pinned Lean commit to make an error go away.
+
+When one of these is needed, name what waits for a person, and end the turn.
+
+## For the person
+
+**The guard.** It denies Claude's edits to approved statements and to the files that record approvals. Add it to `.claude/settings.json` yourself, because an agent should not change its own permissions:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/property-guard.mjs\"" }]
+      }
+    ]
+  }
+}
+```
+
+**Properties and approvals.** Add both keys to `zodac.config.json`:
+
+```json
+"properties": [{ "module": "Shop.Properties", "covers": ["Shop.Money"] }],
+"approvals": { "signers": "approvers", "branch": "main" }
+```
+
+`covers` names modules from `modules`, in the same order. `signers` is the approver list, an OpenSSH allowed-signers file with one line per person: a name, then their public key.
+
+```
+ana@example.com namespaces="property-approval" ssh-ed25519 AAAA...
+```
+
+`namespaces` keeps the key from counting for anything else signed with it. `branch` is the protected branch that `zodac verify` compares approvals with.
+
+**The registry.** It lists the properties and their approvals. Create it beside the property file before the first `/property`. For `lean/Shop/Properties.lean` that is `lean/Shop/Properties.registry.json`:
+
+```json
+{
+  "version": 1,
+  "module": "Shop.Properties",
+  "checks": [],
+  "properties": [],
+  "acceptedSurvivors": [],
+  "approvals": []
+}
+```
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Fine. |
+| 1 | The code or a proof is at fault, or a property still awaits approval. |
+| 2 | The tooling failed, or a file it needs is missing, out of date or does not build. The message says which. No verdict was reached. |

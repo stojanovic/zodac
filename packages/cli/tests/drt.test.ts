@@ -1,9 +1,11 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { parseConfig } from '../src/config.ts'
 import { drt, drtProject } from '../src/drt.ts'
+import { stubPathWithoutNode22 } from './lean-project.ts'
 
 const root = resolve(import.meta.dirname, '../../..')
 
@@ -39,7 +41,7 @@ test('drt --config compares a module that imports another, which the single-file
   const errors = err()
   expect(code, printed + errors).toBe(0)
   const rulesOutput = printed.slice(printed.indexOf('module Golden.CreditWallet.Rules\n'))
-  expect(printed).toContain('module Golden.CreditWallet.Money\n')
+  expect(printed).toMatch(/^module Golden\.CreditWallet\.Money\nseed 1\n/)
   expect(rulesOutput).toMatch(/^module Golden\.CreditWallet\.Rules\nseed 1\n(\w+: \d+ cases agree\n)+$/)
   expect(existsSync(join(root, 'lean/Golden/CreditWallet/Rules.regressions.json'))).toBe(false)
 })
@@ -86,8 +88,44 @@ test('drt --config compiles an import from its current source instead of reading
     module: 'Tmp.Top',
     seed: 1,
     runs: 5,
+    nodes: ['node', 'node22'].map((name) => execFileSync(name, ['--version'], { encoding: 'utf8' }).trim()),
     functions: { four: { disagreements: 0 } },
   })
+})
+
+test('without node22, drt --config says so once and saves only the version it compared with', { timeout: 600_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'zodac-drt-test-'))
+  writeFileSync(join(dir, 'one.lean.ts'), 'export function twice(a: bigint): bigint {\n  return a * 2n\n}\n')
+  writeFileSync(join(dir, 'two.lean.ts'), 'export function thrice(a: bigint): bigint {\n  return a * 3n\n}\n')
+  onTestFinished(() => rmSync(join(root, 'lean/TmpOneNode'), { recursive: true, force: true }))
+  const modules = [
+    { file: 'one.lean.ts', module: 'TmpOneNode.One', mustProve: true },
+    { file: 'two.lean.ts', module: 'TmpOneNode.Two', mustProve: true },
+  ]
+  const config = parseConfig({ sourceRoot: '.', lean: join(root, 'lean'), modules }, dir)
+  stubPathWithoutNode22()
+  const version = execFileSync('node', ['--version'], { encoding: 'utf8' }).trim()
+  const note = `note: compared with Node ${version} only, because there is no node22 on the PATH\n`
+  const stdout = captured(process.stdout)
+  const stderr = captured(process.stderr)
+  const code = await drtProject(config, { runs: 5, seed: 1 })
+  const printed = stdout()
+  expect(code, printed + stderr()).toBe(0)
+  expect(printed.startsWith(`${note}module TmpOneNode.One\nseed 1\n`), printed).toBe(true)
+  expect(printed.split(note)).toHaveLength(2)
+  for (const name of ['One', 'Two']) {
+    expect(JSON.parse(readFileSync(join(root, `lean/TmpOneNode/${name}.drt.json`), 'utf8'))).toMatchObject({ nodes: [version] })
+  }
+})
+
+test('without node22, drt on a single file says so before the comparison', { timeout: 600_000 }, async () => {
+  stubPathWithoutNode22()
+  const stdout = captured(process.stdout)
+  const file = join(root, 'examples/golden/src/purchase.theorem.ts')
+  const code = await drt({ command: 'drt', file, module: 'Golden.Purchase', leanProject: join(root, 'lean'), runs: 5, seed: 1 })
+  const printed = stdout()
+  expect(code, printed).toBe(0)
+  expect(printed).toMatch(/^note: compared with Node v\S+ only, because there is no node22 on the PATH\nseed 1\n(\w+: \d+ cases agree\n)+$/)
 })
 
 test('drt --config skips a module that declares only types and exits 0 for it', async () => {

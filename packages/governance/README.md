@@ -13,7 +13,7 @@ Zodac proves that your code meets a Lean statement. The material here helps you 
 | `commands/property-holes.md` | `/property-holes <Full.Name or module>`: looks for wrong code your existing properties accept and behavior none of them covers. It changes nothing. |
 | `hooks/property-guard.mjs` | Denies edits by Claude to approved statements and to the files that record approvals. |
 
-Copy `agents/`, `commands/` and `hooks/` into your project's `.claude/` directory. The guard needs Node and nothing else.
+`zodac init` copies `agents/`, `commands/` and `hooks/` into your project's `.claude/` directory. Copying them by hand still works. The guard needs Node and nothing else.
 
 With another agent tool, use the same texts as prompts and leave out the header between the `---` lines, which is Claude Code's format.
 

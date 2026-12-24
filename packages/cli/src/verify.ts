@@ -85,7 +85,7 @@ async function notBuilt(leanProject: string, target: Target, log: string): Promi
 
 async function checkStatements(leanProject: string, targets: readonly Target[]): Promise<readonly (readonly Verdict[])[]> {
   if (targets.length === 0) return []
-  const check = await runLake(leanProject, ['exe', 'check-statements', ...targets.flatMap((t) => [astPath(t.module), t.module])])
+  const check = await runLake(leanProject, ['exe', '@zodac/check-statements', ...targets.flatMap((t) => [astPath(t.module), t.module])])
   if (check.code !== 0 && check.code !== 1) throw new CheckError(`check-statements failed (exit ${check.code}): ${check.stderr.trimEnd()}`)
   const found = parseVerdicts(check.stdout, targets)
   const allProven = found.flat().every((v) => v.status === 'proven')

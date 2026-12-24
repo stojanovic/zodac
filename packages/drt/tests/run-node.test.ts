@@ -1,4 +1,6 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,6 +24,18 @@ function scratch(source: string): string {
   writeFileSync(path, source)
   return path
 }
+
+test.each(['ts', 'js'])('a run-node.%s starts the node-runner beside it with the same ending', async (ending) => {
+  const dir = mkdtempSync(join(tmpdir(), 'zodac-run-node-'))
+  const source = readFileSync(new URL('../src/run-node.ts', import.meta.url), 'utf8')
+  const text = ending === 'ts' ? source : stripTypeScriptTypes(source).replace('./protocol.ts', './protocol.js')
+  writeFileSync(join(dir, 'package.json'), '{ "type": "module" }')
+  writeFileSync(join(dir, `run-node.${ending}`), text)
+  writeFileSync(join(dir, `protocol.${ending}`), 'export const exchange = (options) => options.args\n')
+  const script = `const { runNode } = await import('./run-node.${ending}'); console.log(runNode({ node: 'node', module: 'm', calls: [] })[0])`
+  const printed = execFileSync('node', ['--input-type=module', '--eval', script], { cwd: dir, encoding: 'utf8' })
+  expect(printed.trim()).toBe(join(realpathSync(dir), `node-runner.${ending}`))
+})
 
 describe.each(['node', 'node22'] as const)('runNode with %s', (node) => {
   test('runs decideRequest on the saved example and gives the canonical Totals encoding', async () => {

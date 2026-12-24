@@ -99,3 +99,35 @@ jobs:
           name: regressions
           path: lean/**/*.regressions.json
           if-no-files-found: ignore
+
+  # What an adopter does: packs Zodac, installs it into an empty project, and takes one property through its approval.
+  install:
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the dev container image
+        uses: docker/build-push-action@v6
+        with:
+          context: devtools/docker
+          file: devtools/docker/Dockerfile
+          load: true
+          tags: zodac-dev:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Install
+        run: >-
+          docker run --rm -u root -e ELAN_HOME=/builder/.elan -v "$GITHUB_WORKSPACE:/workspace" -w /workspace zodac-dev:ci
+          -c "git config --global --add safe.directory /workspace && pnpm install --frozen-lockfile"
+
+      # Lake clones this checkout, and for a clone git checks who owns the .git directory itself.
+      - name: Install test
+        run: >-
+          docker run --rm -u root -e ELAN_HOME=/builder/.elan -v "$GITHUB_WORKSPACE:/workspace" -w /workspace zodac-dev:ci
+          -c "git config --global --add safe.directory /workspace && git config --global --add safe.directory /workspace/.git && node scripts/install-test.mjs"

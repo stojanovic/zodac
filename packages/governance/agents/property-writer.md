@@ -27,7 +27,7 @@ Your prompt carries the sentence, its assumptions (each as `name: what must hold
 
 ## Prove it
 
-Run `zodac verify --config zodac.config.json` to check your proof. It also reports properties that await approval; that part is for a person, not for you. When the proof will not go through, check whether the statement is false before trying more tactics. If it is false, report the input that breaks it and leave the sentence to the person.
+Run `zodac verify --config zodac.config.json` to check your proof. If the shell does not find `zodac`, `ZODAC.md` says how to run it. Read what it prints about your file: a Lean error there means that the proof is not complete, even when the exit code is 0, because the registry does not list your theorem yet. The command also reports properties that await approval; that part is for a person, not for you. When the proof will not go through, check whether the statement is false before trying more tactics. If it is false, report the input that breaks it and leave the sentence to the person.
 
 ## What you never do
 

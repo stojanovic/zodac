@@ -93,3 +93,13 @@ test('watch refreshes what changed, reports an import once, and survives a broke
   const recovered = await nextPass()
   expect(recovered.at(-1)).toMatch(/^watch: done, 0 errors, 3 files written/)
 })
+
+test('watch starts with an invalid config and goes on when it is fixed', { timeout: 60_000 }, async () => {
+  const { dir, good } = project()
+  writeFileSync(join(dir, 'zodac.config.json'), '{ "sourceRoot": ')
+  const nextPass = start(dir)
+  expect((await nextPass())[0]).toMatch(/^zodac\.config\.json:1:1 config: /)
+
+  writeFileSync(join(dir, 'zodac.config.json'), good)
+  expect((await nextPass()).at(-1)).toMatch(/^watch: done, 0 errors, 7 files written/)
+})

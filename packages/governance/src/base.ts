@@ -46,8 +46,23 @@ function output(dir: string, name: string, args: readonly string[]): string {
   return stdout
 }
 
+function requireRepository(dir: string): void {
+  const { status, stderr } = git(dir, ['rev-parse', '--git-dir'])
+  if (status === 0) return
+  const fix = "approvals are compared with a commit, so run 'git init' and commit the project first"
+  throw new Error(`there is no git repository at ${dir}: ${fix}\n${stderr.trim()}`)
+}
+
+function requireCommit(dir: string): void {
+  const { status, stdout } = git(dir, ['rev-list', '-n', '1', '--all'])
+  if (status !== 0 || stdout !== '') return
+  throw new Error(`the git repository at ${dir} has no commit yet: approvals are compared with a commit, so commit the project first`)
+}
+
 export function readBase({ dir, base, branch }: { readonly dir: string; readonly base?: string | undefined; readonly branch: string }): Base {
   if (base?.startsWith('-')) throw new Error(`the base '${base}' is not a commit`)
+  requireRepository(dir)
+  if (base === undefined) requireCommit(dir)
   const name = base ?? defaultRef(dir, branch)
   const commit = output(dir, name, ['rev-parse', '--verify', `${name}^{commit}`]).trim()
   const prefix = output(dir, name, ['rev-parse', '--show-prefix']).replace(/\n$/, '')

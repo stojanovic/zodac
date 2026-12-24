@@ -1,7 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { exchange, type Call, type NodeName, type Outcome } from './protocol.ts'
 
-const RUNNER = fileURLToPath(new URL('node-runner.ts', import.meta.url))
+// The build renames the helper together with this file.
+const RUNNER = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? 'node-runner.ts' : 'node-runner.js', import.meta.url))
 
 /** `pool` is the printed pool module a function-valued argument is looked up in. */
 export type NodeRun = { readonly node: NodeName; readonly module: string; readonly pool?: string; readonly calls: readonly Call[] }

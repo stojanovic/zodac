@@ -18,7 +18,7 @@ Each function reports these three results separately, never as one merged verdic
 
 <img src="docs/assets/how-zodac-works.png" alt="A theorem file runs in production as it is. Zodac compiles it to a readable Lean definition, which gets a translation proof, a comparison with Node and business properties. zodac verify reports each result separately." width="640">
 
-The loop: edit a theorem file while `pnpm zodac watch` compiles it on every save, or run `pnpm zodac compile` once. State a property in Lean and list it in the registry beside its file. `pnpm zodac test` looks for a counterexample on random inputs, and `pnpm zodac mutate` shows which changes to the code no property notices. When the property is proven, a person reads it with `pnpm zodac property show <Full.Name>` and signs it with `pnpm zodac property approve <Full.Name> --key <file>`. `pnpm zodac verify` then checks the generated files, the proofs and the approvals, and prints the report. Each command takes `--config zodac.config.json`; see [docs/config.md](docs/config.md) and [docs/properties.md](docs/properties.md). [docs/writing-theorem-files.md](docs/writing-theorem-files.md) shows what a theorem file may contain, with an example of each construct.
+The loop: edit a theorem file while `pnpm zodac watch` compiles it on every save, or run `pnpm zodac compile` once. State a property in Lean and list it in the registry beside its file. `pnpm zodac test` looks for a counterexample on random inputs, and `pnpm zodac mutate` shows which changes to the code no property notices. When the property is proven, a person reads it with `pnpm zodac property show <Full.Name>` and signs it with `pnpm zodac property approve <Full.Name> --key <file>`. `pnpm zodac verify` then checks the generated files, the proofs and the approvals, and prints the report. Each command takes `--config zodac.config.json`; see [docs/config.md](docs/config.md) and [docs/properties.md](docs/properties.md). [docs/writing-theorem-files.md](docs/writing-theorem-files.md) shows what a theorem file may contain, with an example of each construct. To use Zodac in another project, see [docs/installing.md](docs/installing.md).
 
 <img src="docs/assets/how-a-property-gets-approved.png" alt="A property is stated in Lean and in a plain sentence, tested on random inputs, proven in Lean, then read and signed by a person. zodac verify checks the proof and the signature. When the property's meaning changes, a person has to sign it again." width="640">
 
@@ -89,4 +89,4 @@ Zodac is not affiliated with Mattel.
 
 ## License
 
-To be decided.
+MIT, see [LICENSE](LICENSE).

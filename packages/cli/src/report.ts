@@ -335,13 +335,15 @@ export function summary(report: Report, config: string): string {
   const lines: string[] = []
   for (const m of report.modules) {
     const direct = m.functions.filter((f) => f.nodeComparison.status !== 'not-compared-directly')
-    const passed = direct.filter((f) => f.nodeComparison.status === 'passed')
-    const cases = passed.reduce((sum, f) => sum + (f.nodeComparison.status === 'passed' ? f.nodeComparison.cases : 0), 0)
+    const passed = direct.flatMap((f) => (f.nodeComparison.status === 'passed' ? [f.nodeComparison] : []))
+    const cases = passed.reduce((sum, c) => sum + c.cases, 0)
+    // One saved run holds the whole module, so the first function names the versions of all.
+    const versions = passed[0] === undefined ? '' : `, Node ${passed[0].nodes.join(' and ')}`
     lines.push(`${m.module}  (${m.file}, source ${m.source.slice(0, 12)})`)
     lines.push(`  translation proven     ${m.proven}/${m.total}${m.mustProve ? ' (must prove)' : ''}`)
     // A module nothing was compared for says so once, not once per function.
     const compared = direct.some((f) => f.nodeComparison.status !== 'not-run')
-    lines.push(`  Node comparison ${compared ? `passed ${passed.length}/${direct.length}, ${cases} cases` : 'not run'}`)
+    lines.push(`  Node comparison ${compared ? `passed ${passed.length}/${direct.length}, ${cases} cases${versions}` : 'not run'}`)
     lines.push(...mutationLines(m.mutation))
     for (const f of m.functions) {
       if (f.translation.status !== 'proven') lines.push(`    ${f.name}: translation unproven: ${f.translation.reasons.join('; ')}`)

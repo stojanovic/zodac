@@ -17,7 +17,7 @@ A proof only shows that the code meets the Lean statement. These steps check tha
 - Exit code 2 from any command means the tooling failed. Report it and stop: it says nothing about the property.
 - When the statement changes, every result after step 1 is out of date. Go back to step 1.
 
-Run every command from the project root. `<Full.Name>` is the theorem's full name, such as `Shop.total_nonneg`.
+Run every command from the project root. If the shell does not find `zodac`, `ZODAC.md` says how to run it. `<Full.Name>` is the theorem's full name, such as `Shop.total_nonneg`.
 
 ## Before you start
 
@@ -34,6 +34,14 @@ Then give the person this entry to add to `properties` in the registry beside th
 ```json
 { "theorem": "<name without the namespace>", "sentence": "<the sentence>", "assumptions": ["<name>: <what must hold>"], "process": "full" }
 ```
+
+Once it is there, check the proof:
+
+```
+zodac verify --config zodac.config.json
+```
+
+It exits with 1, because the property awaits approval. That is expected here. If it says that the property is unproven or that its file does not build, show the reason and **STOP**.
 
 If the guard later refuses a new version of this theorem because it is already listed, ask the person to take the entry out until the statement is settled.
 
@@ -72,7 +80,7 @@ Start the `property-breaker` agent with `<Full.Name>`, the sentence and the assu
 
 ## Step 6: Judge examples blind
 
-The person judges cases before seeing any verdict on them. Half of the cases come from mutants, so if there is no saved mutation result for the covered modules, run `zodac mutate --config zodac.config.json` first and keep its output to yourself.
+The person judges cases before seeing any verdict on them. Half of the cases come from mutants, so run `zodac mutate --config zodac.config.json` first and keep its output to yourself. Skip that only if it ran after the last change to the code and the property file.
 
 ```
 zodac property examples <Full.Name> --config zodac.config.json

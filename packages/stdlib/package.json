@@ -1,8 +1,9 @@
 {
   "name": "@zodac/stdlib",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "The subset's standard library: Result, brands, NonZero, safe division, and the collection functions (length, elementAt, slice, range, sortBy, equals, and the OrderedMap functions emptyMap, get, set, remove, size, entries). Theorem files import it at run time, so it stays tiny.",
+  "license": "MIT",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

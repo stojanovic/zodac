@@ -98,7 +98,7 @@ test('test reports each listed property, uses an inputs file, and verify shows t
 
   const outside = run('verify', '--json')
   expect(outside.status, outside.stdout).toBe(2)
-  expect(outside.stderr).toContain("cannot read the base 'refs/remotes/origin/main'")
+  expect(outside.stderr).toContain('there is no git repository at')
   expect(outside.stdout).toBe('')
   commitBase(dir)
 
@@ -134,6 +134,38 @@ test('test reports each listed property, uses an inputs file, and verify shows t
   expect(refused.stderr).toContain('Fix/Small.lean is out of date: Fix.Small changed')
   expect(refused.stdout).toBe('')
   expect(readFileSync(join(dir, 'lean/Fix/Properties.properties.json'), 'utf8')).toBe(kept)
+})
+
+test("a project's own programs never run in place of Zodac's", { timeout: 600_000 }, () => {
+  const { dir, configure, run } = project()
+  const lakefile = join(dir, 'lean/lakefile.toml')
+  const programs = ['translate', 'check-statements', 'drt-eval', 'check-properties', 'property-run']
+  const executables = programs.map((name, i) => `\n[[lean_exe]]\nname = "${name}"\nroot = "Own${i}"\n`)
+  writeFileSync(lakefile, readFileSync(lakefile, 'utf8') + executables.join(''))
+  for (const i of programs.keys()) writeFileSync(join(dir, `lean/Own${i}.lean`), 'this does not build\n')
+  writeFileSync(join(dir, 'small.theorem.ts'), 'export function doubled(a: bigint): bigint {\n  return a + a\n}\n')
+  writeFileSync(
+    join(dir, 'lean/Fix/Properties.lean'),
+    'import Fix.Small.Equiv\ntheorem Fix.even (a : Int) : Fix.Small.doubled a % 2 = 0 := by unfold Fix.Small.doubled; omega\n',
+  )
+  const registry = { version: 1, module: 'Fix.Properties', checks: [], properties: [listed('even')], acceptedSurvivors: [], approvals: [] }
+  writeFileSync(join(dir, 'lean/Fix/Properties.registry.json'), JSON.stringify(registry))
+  configure({
+    sourceRoot: '.',
+    modules: [{ file: 'small.theorem.ts', module: 'Fix.Small', mustProve: true }],
+    properties: [{ module: 'Fix.Properties', covers: ['Fix.Small'] }],
+  })
+  commitBase(dir)
+  for (const [command, ...args] of [['compile'], ['drt', '--runs', '5'], ['test', '--runs', '5']] as const) {
+    const done = run(command, ...args)
+    expect(done.status, `${command}: ${done.stdout}${done.stderr}`).toBe(0)
+  }
+  const verified = run('verify')
+  expect(verified.stdout, verified.stderr).toMatch(/translation proven +1\/1/)
+  expect(verified.stdout).toContain('1 listed, 1 proven')
+  const single = ['small.theorem.ts', '--module', 'Fix.Single', '--lean-project', 'lean', '--out', 'lean']
+  const compiled = spawnSync('node', [main, 'compile', ...single], { cwd: dir, encoding: 'utf8' })
+  expect(compiled.status, compiled.stderr).toBe(0)
 })
 
 test('test exits 2 for a listed theorem that does not exist, for a file that does not build, and without property files', { timeout: 600_000 }, () => {

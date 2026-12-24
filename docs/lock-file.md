@@ -20,7 +20,7 @@ There is one entry per function, sorted by name. A hash is the first 32 hex digi
 | Field | Covers |
 | --- | --- |
 | `lean` | The Lean version in the project's `lean-toolchain`. It is the text itself, not a hash. |
-| `zodac` | The tool: the TypeScript version, the source of the `frontend` package, and the Lean sources of `Ast`, `Semantics`, `StatementCheck` and `Translate`, the file beside each directory included and `Tests.lean` left out. |
+| `zodac` | The tool: the TypeScript version, the source of the `frontend` package, and the Lean sources of `Ast`, `Semantics`, `StatementCheck` and `Translate`, the file beside each directory included and `Tests.lean` left out. An installed copy uses the hashes of the `frontend` source recorded when it was packed, so the same version gives the same value everywhere, and reads the Lean sources from the installed Lean package. |
 | `ast` | The function's own AST, every type it reaches, the conditions of the brands among them, and the `ast` hash of every function it calls or uses as a value, imported ones included. |
 | `definition` | The text of the generated Lean definition. |
 | `statement` | The text of the generated equivalence theorem's statement. |

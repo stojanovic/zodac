@@ -159,7 +159,7 @@ async function droppedProblems(config: Config, base: BaseFacts): Promise<readonl
 
 /** Apart from the property files, so that a tool that does not build is never read as an unproven property. */
 export async function buildTools(lean: string): Promise<void> {
-  const tools = await lakeBuild(lean, ['check-properties', 'property-run'])
+  const tools = await lakeBuild(lean, ['@zodac/check-properties', '@zodac/property-run'])
   if (!tools.ok) throw new Error(`check-properties and property-run did not build:\n${lastLines(tools.log)}`)
 }
 

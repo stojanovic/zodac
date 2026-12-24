@@ -1,6 +1,7 @@
 import { parseArgs as parseNodeArgs } from 'node:util'
 
 export type Command =
+  | { readonly command: 'init' }
   | { readonly command: 'compile'; readonly file: string; readonly module: string; readonly leanProject: string; readonly out: string }
   | { readonly command: 'verify'; readonly module: string; readonly leanProject: string; readonly json: boolean }
   | {
@@ -172,6 +173,12 @@ export function parseArgs(argv: readonly string[]): Command {
     if (rest.length > 0) throw new UsageError(`unexpected argument '${rest[0]}'`)
     return { command: 'help' }
   }
+  if (command === 'init') {
+    const given = Object.entries(values).find(([, value]) => value !== undefined && value !== false)
+    if (given !== undefined) throw new UsageError(`--${given[0]} does not apply to init`)
+    if (rest.length > 0) throw new UsageError(`unexpected argument '${rest[0]}'`)
+    return { command }
+  }
   if (values.check && (command !== 'compile' || values.config === undefined)) throw new UsageError('--check applies only to compile --config')
   if (values.base !== undefined && command !== 'mutate' && (command !== 'verify' || values.config === undefined)) {
     throw new UsageError('--base applies only to verify --config and mutate')
@@ -221,5 +228,5 @@ export function parseArgs(argv: readonly string[]): Command {
     const seed = values.seed === undefined ? undefined : integerOption('seed', values.seed, 0)
     return { command, leanProject, programs, runs, seed }
   }
-  throw new UsageError(`unknown command '${command}': use compile, verify, drt, test, mutate, property, watch, semantics or help`)
+  throw new UsageError(`unknown command '${command}': use compile, verify, drt, test, mutate, property, watch, init, semantics or help`)
 }

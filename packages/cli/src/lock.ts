@@ -1,16 +1,15 @@
-import { createHash } from 'node:crypto'
-import { readdir, readFile } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AstExpr, AstFunction, AstModule, AstType, AstTypeDecl } from '@zodac/frontend'
 import { exprChildren } from '@zodac/frontend/ast'
+import { toolProject } from '@zodac/properties/lean-project'
 import type { Config } from './config.ts'
 import { type CompiledModule, type GeneratedModule, readIfExists } from './generate.ts'
+import { readRelease, type Release } from './release.ts'
+import { hashOf, type Library, libraryLines, packageLines, type PACKAGES } from './sources.ts'
 
-/** 128 bits of SHA-256: enough against accident, and the gate recomputes every hash, so a chosen collision gains nothing. */
-export function hashOf(text: string): string {
-  return createHash('sha256').update(text).digest('hex').slice(0, 32)
-}
+export { hashOf }
 
 /** JSON with sorted keys, so a hash does not depend on the order the frontend writes them in. */
 function canonical(value: unknown): string {
@@ -144,7 +143,7 @@ export function astHashes(modules: readonly CompiledModule[]): ReadonlyMap<strin
 }
 
 /** `project` names files of the Lean project that decide how it is built. */
-type Tool = { readonly packages: readonly string[]; readonly libraries: readonly string[]; readonly project?: readonly string[] }
+type Tool = { readonly packages: readonly (typeof PACKAGES)[number][]; readonly libraries: readonly Library[]; readonly project?: readonly string[] }
 
 const BUILD = ['lean-toolchain', 'lakefile.toml', 'lakefile.lean', 'lake-manifest.json']
 
@@ -162,48 +161,41 @@ const TEST: Tool = {
 }
 
 /** Whether the fingerprint of a property run covers a Lean module. */
-export const isToolLibrary = (module: string): boolean => TEST.libraries.includes(module.split('.')[0] ?? '')
+export const isToolLibrary = (module: string): boolean => TEST.libraries.some((name) => name === module.split('.')[0])
 
-const isPackageSource = (path: string): boolean => /\.(?:ts|mjs|json)$/.test(path)
-
-const isLibrarySource = (path: string): boolean => path.endsWith('.lean') && !path.endsWith('Tests.lean')
-
-async function sourceFiles(root: string, keep: (path: string) => boolean): Promise<readonly string[]> {
-  const found = (await readdir(root, { recursive: true, withFileTypes: true })).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name))
-  const kept = found.filter(keep)
+/** An installed copy is bundled, so it has only the lines recorded when it was packed. */
+function linesOfPackage(name: string, release: Release | undefined): Promise<readonly string[]> | readonly string[] {
+  if (release === undefined) return packageLines(name, fileURLToPath(new URL(`../../${name}/src/`, import.meta.resolve('@zodac/frontend'))))
+  const lines = release.packages[name]
   // Hashing nothing would match any tool.
-  if (kept.length === 0) throw new Error(`no source files under ${root}`)
-  return kept
+  if (lines === undefined || lines.length === 0) throw new Error(`release.json lists no source files of ${name}: install zodac again`)
+  return lines
 }
 
 /** A hash of the tool's own code. Its packages carry no version that could stand for it. */
-async function fingerprint(config: Config, tool: Tool): Promise<string> {
+async function fingerprint(config: Config, tool: Tool, release: Release | undefined): Promise<string> {
   const { TYPESCRIPT_VERSION } = await import('@zodac/frontend')
-  const packages = new URL('../../', import.meta.resolve('@zodac/frontend'))
-  const roots = [
-    ...tool.packages.map((name) => ({ name, dir: fileURLToPath(new URL(`${name}/src/`, packages)), keep: isPackageSource })),
-    ...tool.libraries.map((name) => ({ name, dir: join(config.lean, name), keep: isLibrarySource })),
-  ]
   const lines = [`typescript ${TYPESCRIPT_VERSION}`]
-  // The file beside a library's directory decides which of its modules the generated Lean gets.
-  for (const file of [...tool.libraries.map((name) => `${name}.lean`), ...(tool.project ?? [])]) {
+  for (const file of tool.project ?? []) {
     const text = await readIfExists(join(config.lean, file))
     if (text !== undefined) lines.push(`${file} ${hashOf(text)}`)
   }
-  for (const { name, dir, keep } of roots) {
-    for (const file of await sourceFiles(dir, keep)) {
-      lines.push(`${name}/${relative(dir, file).split(sep).join('/')} ${hashOf(await readFile(file, 'utf8'))}`)
-    }
-  }
+  for (const name of tool.packages) lines.push(...(await linesOfPackage(name, release)))
+  const { dir } = toolProject(config.lean)
+  for (const name of tool.libraries) lines.push(...(await libraryLines(dir, name)))
   return hashOf(lines.toSorted().join('\n'))
 }
 
-export function compareFingerprint(config: Config): Promise<string> {
-  return fingerprint(config, COMPARE)
+export async function generateFingerprint(config: Config, release?: Release): Promise<string> {
+  return fingerprint(config, GENERATE, release ?? (await readRelease()))
 }
 
-export function propertyFingerprint(config: Config): Promise<string> {
-  return fingerprint(config, TEST)
+export async function compareFingerprint(config: Config, release?: Release): Promise<string> {
+  return fingerprint(config, COMPARE, release ?? (await readRelease()))
+}
+
+export async function propertyFingerprint(config: Config, release?: Release): Promise<string> {
+  return fingerprint(config, TEST, release ?? (await readRelease()))
 }
 
 export type LockEntry = { readonly ast: string; readonly definition: string; readonly statement: string }
@@ -225,7 +217,7 @@ export async function currentLock(config: Config, modules: readonly GeneratedMod
     }
   }
   const lean = (await readFile(join(config.lean, 'lean-toolchain'), 'utf8')).trim()
-  return { lean, zodac: await fingerprint(config, GENERATE), entries }
+  return { lean, zodac: await generateFingerprint(config), entries }
 }
 
 const PARTS = ['ast', 'definition', 'statement'] as const

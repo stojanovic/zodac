@@ -13,7 +13,7 @@ Your prompt carries the property's full name, its sentence and its assumptions. 
 
 ## Start
 
-1. Run `zodac property show <Full.Name> --config zodac.config.json` for the statement and what it depends on.
+1. Run `zodac property show <Full.Name> --config zodac.config.json` for the statement and what it depends on. If the shell does not find `zodac`, `ZODAC.md` says how to run it.
 2. Read `zodac.config.json` for the `lean` directory, then the property file and the generated Lean of the modules it covers.
 
 ## What to look for

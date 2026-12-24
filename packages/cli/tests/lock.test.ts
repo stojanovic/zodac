@@ -1,11 +1,13 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { AstModule } from '@zodac/frontend'
 import { expect, test } from 'vitest'
 import { loadConfig } from '../src/config.ts'
 import { compileModules } from '../src/generate.ts'
-import { astHashes, type Lock, lockProblems, parseLock, propertyFingerprint, renderLock } from '../src/lock.ts'
+import { astHashes, compareFingerprint, generateFingerprint, hashOf, type Lock, lockProblems, parseLock, propertyFingerprint, renderLock } from '../src/lock.ts'
+import { readRelease, type Release } from '../src/release.ts'
+import { LIBRARY_ROOTS, libraryLines, PACKAGES, packageLines } from '../src/sources.ts'
 
 const root = resolve(import.meta.dirname, '../../..')
 const config = await loadConfig(join(root, 'zodac.config.json'))
@@ -72,7 +74,7 @@ test('the property fingerprint follows every library a property run uses, and ig
     seen.push(next)
   }
   for (const file of ['Semantics.lean', 'lean-toolchain', 'lakefile.toml', 'lakefile.lean', 'lake-manifest.json']) {
-    write(file, 'changed\n')
+    write(file, file === 'lake-manifest.json' ? '{"packages":[]}\n' : 'changed\n')
     const next = await now()
     expect(seen, file).not.toContain(next)
     seen.push(next)
@@ -88,6 +90,69 @@ test('a file in a package that is no source, such as one a file manager leaves, 
     expect(await propertyFingerprint({ ...config, lean })).toBe(before_)
   } finally {
     rmSync(stray)
+  }
+})
+
+/** What the pack script records of this repository. */
+async function packed(): Promise<Release> {
+  const [lean, packages, libraries] = [join(root, 'lean'), new Map<string, readonly string[]>(), new Map<string, readonly string[]>()]
+  for (const name of PACKAGES) packages.set(name, await packageLines(name, join(root, 'packages', name, 'src')))
+  for (const name of Object.keys(LIBRARY_ROOTS)) libraries.set(name, await libraryLines(lean, name))
+  return {
+    version: '0.0.0',
+    lean: { url: 'https://example.com/zodac', rev: '0'.repeat(40), toolchain: 'leanprover/lean4:v4.36.0' },
+    packages: Object.fromEntries(packages),
+    libraries: Object.fromEntries(libraries),
+    lakefile: hashOf(readFileSync(join(lean, 'lakefile.toml'), 'utf8')),
+  }
+}
+
+const FINGERPRINTS = [
+  { name: 'generate', fingerprint: generateFingerprint, uses: ['frontend'] },
+  { name: 'compare', fingerprint: compareFingerprint, uses: ['codec', 'drt', 'frontend', 'stdlib'] },
+  { name: 'property', fingerprint: propertyFingerprint, uses: ['codec', 'drt', 'frontend', 'properties', 'stdlib'] },
+]
+
+test('the committed lock was written by the zodac of this repository, which is no release', async () => {
+  expect(await readRelease()).toBeUndefined()
+  expect(await generateFingerprint(config)).toBe(parseLock(readFileSync(join(root, 'zodac.lock'), 'utf8')).zodac)
+})
+
+test.each(FINGERPRINTS)('the $name fingerprint is the same from a release, and follows each package line it records', async ({ fingerprint, uses }) => {
+  const release = await packed()
+  const expected = await fingerprint(config)
+  expect(await fingerprint(config, release)).toBe(expected)
+  for (const name of PACKAGES) {
+    const [first = '', ...rest] = release.packages[name] ?? []
+    const changed = { ...release, packages: { ...release.packages, [name]: [first.replace(/.$/, (c) => (c === '0' ? '1' : '0')), ...rest] } }
+    const next = await fingerprint(config, changed)
+    if (uses.includes(name)) expect(next, name).not.toBe(expected)
+    else expect(next, name).toBe(expected)
+  }
+})
+
+test.each(FINGERPRINTS)('the $name fingerprint throws when the release lacks a package it needs, or lists no file of it', async ({ fingerprint, uses }) => {
+  const release = await packed()
+  for (const name of uses) {
+    const { [name]: _, ...packages } = release.packages
+    await expect(fingerprint(config, { ...release, packages }), name).rejects.toThrow(`release.json lists no source files of ${name}`)
+    await expect(fingerprint(config, { ...release, packages: { ...packages, [name]: [] } }), name).rejects.toThrow(
+      `release.json lists no source files of ${name}`,
+    )
+  }
+})
+
+test("a project that has Zodac's Lean package as a dependency gets the fingerprint of this repository", async () => {
+  const lean = mkdtempSync(join(tmpdir(), 'zodac-installed-'))
+  try {
+    const packages = [{ type: 'path', name: 'zodac', dir: join(root, 'lean') }]
+    writeFileSync(join(lean, 'lake-manifest.json'), JSON.stringify({ packages }))
+    // The tool runs its own library, so one of the project's with the same name counts for nothing.
+    mkdirSync(join(lean, 'Semantics'))
+    writeFileSync(join(lean, 'Semantics/Core.lean'), 'def one := 1\n')
+    expect(await generateFingerprint({ ...config, lean }, await packed())).toBe(await generateFingerprint(config))
+  } finally {
+    rmSync(lean, { recursive: true })
   }
 })
 
