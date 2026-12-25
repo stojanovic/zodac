@@ -581,10 +581,6 @@
           "amount": 250
         },
         {
-          "day": 7,
-          "amount": 0
-        },
-        {
           "day": 1,
           "amount": 3500
         }
@@ -773,10 +769,6 @@
       "cycleLength": 28,
       "activeFrom": 0,
       "spends": [
-        {
-          "day": 10,
-          "amount": 0
-        },
         {
           "day": 11,
           "amount": 500

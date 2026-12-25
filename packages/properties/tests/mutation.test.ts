@@ -94,7 +94,7 @@ beforeAll(() => sh('lake', ['build', 'property-run', PROPERTIES, 'Golden.Ledger.
 type Variant = { readonly name: string; readonly ts: readonly [file: string, from: string, to: string]; readonly caughtBy: string }
 
 test(
-  'five of the six known bugs of the wallet are killed by the theorem each names, and the sixth survives',
+  'the six known bugs of the wallet are each killed by the theorem they name',
   async () => {
     const text = sourceOf(WALLET)
     const variants = readJson('examples/golden/fixtures/credit-wallet-variants.json') as readonly Variant[]
@@ -108,10 +108,9 @@ test(
     })
     const result = await mutateModule({ ...wallet, module: WALLET, runs: 300, mutants })
 
-    expect(result.scores.rules).toEqual({ killed: 5, survived: 1, notTested: 0, invalid: 0, rejected: 0 })
+    expect(result.scores.rules).toEqual({ killed: 6, survived: 0, notTested: 0, invalid: 0, rejected: 0 })
     expect(total(result)).toBe(6)
-    expect(result.survivors.map(({ change, function: fn }) => [change, fn])).toEqual([['last-day-not-counted', 'countsAgainstCarry']])
-    for (const { name, caughtBy } of variants.filter((variant) => variant.name !== 'last-day-not-counted')) {
+    for (const { name, caughtBy } of variants) {
       const killers = result.kills.filter((kill) => kill.change === name).map((kill) => kill.theorem)
       const named = caughtBy.split(' / ').map((theorem) => `Golden.CreditWallet.${theorem}`)
       expect(
@@ -173,7 +172,7 @@ test(
 test(
   'a check that lets a negative spend through is killed, which only a near miss can do',
   async () => {
-    const labels = ['drop isAmount(s.amount)', 'drop i.spends.every((s) => isValidSpend(i.cycleLength, s))']
+    const labels = ['drop 0n < s.amount', 'drop i.spends.every((s) => isValidSpend(i.cycleLength, s))']
     const mutants = sourceMutants('wallet.lean.ts', sourceOf(WALLET)).filter((mutant) => labels.includes(mutant.label))
     const properties = [{ ...walletProperties, inputs: walletInputs }]
     const result = await mutateModule({ ...wallet, properties, module: WALLET, runs: 3000, mutants })

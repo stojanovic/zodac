@@ -428,10 +428,15 @@
         "left": {
           "kind": "and",
           "left": {
-            "kind": "call",
-            "fn": "isAmount",
-            "args": [
-              {
+            "kind": "and",
+            "left": {
+              "kind": "cmp",
+              "op": "lt",
+              "left": {
+                "kind": "int",
+                "value": "0"
+              },
+              "right": {
                 "kind": "field",
                 "record": {
                   "kind": "var",
@@ -439,7 +444,24 @@
                 },
                 "name": "amount"
               }
-            ]
+            },
+            "right": {
+              "kind": "cmp",
+              "op": "le",
+              "left": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "s"
+                },
+                "name": "amount"
+              },
+              "right": {
+                "kind": "call",
+                "fn": "maxAmount",
+                "args": []
+              }
+            }
           },
           "right": {
             "kind": "cmp",

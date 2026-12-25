@@ -18,8 +18,6 @@ const leanProject = path.join(repoRoot, 'lean')
 const walletSources = path.join(repoRoot, 'examples/golden/src/credit-wallet')
 const walletLean = path.join(leanProject, 'Golden/CreditWallet')
 const variants = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../fixtures/credit-wallet-variants.json'), 'utf8')) as Variant[]
-// The one variant no property catches: only a golden case pins down the last day.
-const GOLDEN_ONLY = 'last-day-not-counted'
 
 function tempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'zodac-wallet-variant-'))
@@ -110,21 +108,21 @@ test('the fixture holds the six variants, each a different bug', () => {
     'expires-on-last-day',
     'grant-spent-first',
     'checks-balance-before-spend',
-    GOLDEN_ONLY,
+    'last-day-not-counted',
   ])
   for (const v of variants) {
     expect(v.ts[0]).toBe('wallet.lean.ts')
     expect(v.lean[0]).toBe('Wallet.lean')
     expect(v.ts[1]).not.toBe(v.ts[2])
     expect(v.lean[1]).not.toBe(v.lean[2])
-    if (v.name !== GOLDEN_ONLY) expect(Object.keys(PROPERTIES)).toContain(v.caughtBy)
+    expect(Object.keys(PROPERTIES)).toContain(v.caughtBy)
   }
 })
 
 // Shows a variant's failure comes from its bug, not from copying the port or concatenating the Lean files.
 test('the unchanged copy passes every check the variants fail', async () => {
   const copy = await loadPort()
-  for (const v of variants) if (v.name !== GOLDEN_ONLY) checkProperty(copy, v.caughtBy)
+  for (const v of variants) checkProperty(copy, v.caughtBy)
   expect(goldenFailures(copy)).toEqual([])
   expect(lean.get('unchanged')).toEqual({ status: 0, theorems: [], goldenCases: [], other: [] })
 })
@@ -132,21 +130,15 @@ test('the unchanged copy passes every check the variants fail', async () => {
 for (const v of variants) {
   test(`${v.name}: the TypeScript port fails ${v.caughtBy}`, async () => {
     const mutant = await loadPort(v.ts)
-    if (v.name !== GOLDEN_ONLY) {
-      expect(() => checkProperty(mutant, v.caughtBy)).toThrow(/failed on run/)
-      return
-    }
-    expect(goldenFailures(mutant)).not.toEqual([])
-    for (const name of Object.keys(PROPERTIES)) checkProperty(mutant, name)
+    expect(() => checkProperty(mutant, v.caughtBy)).toThrow(/failed on run/)
   })
 
-  test(`${v.name}: Lean rejects ${v.name === GOLDEN_ONLY ? 'a golden case' : v.caughtBy}, and its golden cases fail as the TypeScript port's do`, async () => {
+  test(`${v.name}: Lean rejects ${v.caughtBy}, and its golden cases fail as the TypeScript port's do`, async () => {
     const result = lean.get(v.name)
     if (result === undefined) throw new Error(`${v.name} was not elaborated`)
     expect(result.status).not.toBe(0)
     expect(result.other, 'a changed definition must still compile, so only theorems and golden cases fail').toEqual([])
-    if (v.name === GOLDEN_ONLY) expect(result.goldenCases).not.toEqual([])
-    else expect(result.theorems.filter((name) => v.caughtBy.split(' / ').includes(name))).not.toEqual([])
+    expect(result.theorems.filter((name) => v.caughtBy.split(' / ').includes(name))).not.toEqual([])
     expect(result.goldenCases).toEqual(goldenFailures(await loadPort(v.ts)).sort())
   })
 }

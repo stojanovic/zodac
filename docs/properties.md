@@ -40,6 +40,19 @@ Beside a property file `<Module/Path>.lean` sits `<Module/Path>.registry.json`:
 
 A public theorem of the property file that the registry does not list is not an error. The report names it under `helpers`, so a property someone left out is visible. A listed theorem that does not exist is unproven.
 
+## Do not state a rule with the function it checks
+
+A property says little about a function that its own statement uses to say what is right. When that function is wrong, both sides are wrong in the same way, and the proof still holds.
+
+Take a rule that a spend counts through the last day, inclusive, where `spentThrough` uses `counts` to pick the spends:
+
+| Statement | When `counts` uses `<` instead of `≤` |
+| --- | --- |
+| `kept = min carried (spentThrough spends lastDay)` | Still proven, because `kept` and `spentThrough` both use `counts`. |
+| `counts spend lastDay = true ↔ spend.day ≤ lastDay` | The proof fails. |
+
+So give each function that decides something a property in plain terms: comparisons, fields and numbers, not other functions of the same code. `zodac mutate` helps to find the missing ones: look at each surviving change in a function that a property's statement uses.
+
 ## What an approval covers
 
 The signature covers one digest per property. The digest changes, and the property needs approval again, when any of these changes:

@@ -124,7 +124,7 @@ test('test reports each listed property, uses an inputs file, and verify shows t
     ['Fix.doubled_even', 'stated', tested],
     ['Fix.curve_positive', 'stated', tested],
   ])
-  expect(run('verify').stdout).toMatch(/: 2 listed, 0 proven, 0 tested, 2 stated \| tests: 2 stale \| 0 approved, 2 awaiting \|/)
+  expect(run('verify').stdout).toMatch(/: 2 listed, 0 proven, 0 tested but not proven, 2 only stated \| tests: 2 stale \| 0 approved, 2 awaiting \|/)
 
   // The committed Lean is now about another program than the source.
   writeFileSync(join(dir, 'small.theorem.ts'), SMALL.replace('a + a', 'a * 3n'))

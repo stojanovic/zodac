@@ -121,6 +121,45 @@ test('validation rejects out-of-range amounts and days', () => {
   expect(w.isValid({ ...base, rules: { ...base.rules, carryOverLastDay: 30n } })).toBe(false)
 })
 
+const maxAmount = 1_000_000_000n
+const withRules = (rules: Partial<CycleInput['rules']>): CycleInput => ({ ...base, rules: { ...base.rules, ...rules } })
+const withSpends = (count: number): CycleInput => ({ ...base, spends: Array.from({ length: count }, () => ({ day: 0n, amount: 1n })) })
+
+test.each<{ limit: string; inside: CycleInput; outside: CycleInput }>([
+  { limit: 'lowest grant', inside: withRules({ cycleGrant: 0n }), outside: withRules({ cycleGrant: -1n }) },
+  { limit: 'highest grant', inside: withRules({ cycleGrant: maxAmount }), outside: withRules({ cycleGrant: maxAmount + 1n }) },
+  { limit: 'lowest cap', inside: withRules({ carryOverCap: 0n }), outside: withRules({ carryOverCap: -1n }) },
+  { limit: 'highest cap', inside: withRules({ carryOverCap: maxAmount }), outside: withRules({ carryOverCap: maxAmount + 1n }) },
+  { limit: 'lowest overdraft', inside: withRules({ overdraftLimit: 0n }), outside: withRules({ overdraftLimit: -1n }) },
+  { limit: 'highest overdraft', inside: withRules({ overdraftLimit: maxAmount }), outside: withRules({ overdraftLimit: maxAmount + 1n }) },
+  { limit: 'lowest balance', inside: { ...base, previousBalance: -maxAmount }, outside: { ...base, previousBalance: -maxAmount - 1n } },
+  { limit: 'highest balance', inside: { ...base, previousBalance: maxAmount }, outside: { ...base, previousBalance: maxAmount + 1n } },
+  {
+    limit: 'shortest cycle',
+    inside: { ...withRules({ carryOverLastDay: null }), cycleLength: 1n, today: 0n },
+    outside: { ...withRules({ carryOverLastDay: null }), cycleLength: 0n, today: 0n },
+  },
+  { limit: 'longest cycle', inside: { ...base, cycleLength: 400n }, outside: { ...base, cycleLength: 401n } },
+  { limit: 'first active day', inside: { ...base, activeFrom: 0n }, outside: { ...base, activeFrom: -1n } },
+  { limit: 'last active day', inside: { ...base, activeFrom: 29n }, outside: { ...base, activeFrom: 30n } },
+  { limit: 'first today', inside: { ...base, today: 0n }, outside: { ...base, today: -1n } },
+  { limit: 'last today', inside: { ...base, today: 29n }, outside: { ...base, today: 30n } },
+  { limit: 'first carry-over day', inside: withRules({ carryOverLastDay: 0n }), outside: withRules({ carryOverLastDay: -1n }) },
+  { limit: 'last carry-over day', inside: withRules({ carryOverLastDay: 29n }), outside: withRules({ carryOverLastDay: 30n }) },
+  { limit: 'number of spends', inside: withSpends(1000), outside: withSpends(1001) },
+  { limit: 'first spend day', inside: { ...base, spends: [{ day: 0n, amount: 1n }] }, outside: { ...base, spends: [{ day: -1n, amount: 1n }] } },
+  { limit: 'last spend day', inside: { ...base, spends: [{ day: 29n, amount: 1n }] }, outside: { ...base, spends: [{ day: 30n, amount: 1n }] } },
+  { limit: 'lowest spend', inside: { ...base, spends: [{ day: 0n, amount: 1n }] }, outside: { ...base, spends: [{ day: 0n, amount: 0n }] } },
+  {
+    limit: 'highest spend',
+    inside: { ...base, spends: [{ day: 0n, amount: maxAmount }] },
+    outside: { ...base, spends: [{ day: 0n, amount: maxAmount + 1n }] },
+  },
+])('validation accepts the $limit and rejects one step beyond', ({ inside, outside }) => {
+  expect(w.isValid(inside)).toBe(true)
+  expect(w.isValid(outside)).toBe(false)
+})
+
 test('tiered grant rules: bonus on top, cap over a tier', () => {
   const rule: GrantRule = { kind: 'capped', cap: 12_000n, inner: { kind: 'plus', bonus: 5_000n, inner: { kind: 'flat', amount: 10_000n } } }
   expect(rules.ruleGrant(rule)).toBe(12_000n)

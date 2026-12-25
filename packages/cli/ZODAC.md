@@ -4,7 +4,7 @@ For an AI agent, or a person, in a project that uses Zodac.
 
 ## What this is
 
-A theorem file (`*.theorem.ts`) is ordinary TypeScript. Zodac translates it to Lean and proves that the translation is equal to the original. Node runs the original file, not the translation.
+A theorem file (`*.theorem.ts`) holds the business logic whose rules must always hold. It is ordinary TypeScript, and the rest of the project imports it like any other module. Zodac translates it to Lean and proves that the translation is equal to the original, so a rule proven in Lean holds for the code, for every input. Node runs the original file, not the translation.
 
 ## Run it
 

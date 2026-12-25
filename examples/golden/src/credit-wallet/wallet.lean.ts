@@ -36,7 +36,7 @@ export function maxSpends(): bigint {
 }
 
 export function isValidSpend(cycleLength: bigint, s: Spend): boolean {
-  return isAmount(s.amount) && 0n <= s.day && s.day < cycleLength
+  return 0n < s.amount && s.amount <= maxAmount() && 0n <= s.day && s.day < cycleLength
 }
 
 export function isValid(i: CycleInput): boolean {

@@ -37,7 +37,7 @@ function gen(r: () => number) {
   const amount = () => BigInt(r() < 0.8 ? int(0, 20) * 500 : int(0, Number(money.maxAmount())))
   const cycleLength = r() < 0.8 ? int(1, 31) : int(1, Number(walletModule.maxCycleLength()))
   const day = () => BigInt(int(0, cycleLength - 1))
-  const spends: Spend[] = Array.from({ length: int(0, 6) }, () => ({ day: day(), amount: amount() }))
+  const spends: Spend[] = Array.from({ length: int(0, 6) }, () => ({ day: day(), amount: maxOf(1n, amount()) }))
   const input: CycleInput = {
     rules: {
       cycleGrant: amount(),
@@ -105,6 +105,11 @@ export const PROPERTIES: Record<string, (p: WalletPort, sample: Sample) => void>
       expect(r.carried - r.expired).toBe(minOf(r.carried, w.spentThrough(i.spends, last)))
     }
   },
+  countsAgainstCarry_iff_on_or_before_last_day: ({ w }, { day, amount }) => {
+    const spend = { day: day(), amount: amount() }
+    const answers = [-1n, 0n, 1n].map((later) => w.countsAgainstCarry(spend, spend.day + later))
+    expect(answers).toEqual([false, true, true])
+  },
   balance_identity: ({ w }, { input: i }) => {
     const r = w.closeCycle(i)
     expect(r.balance).toBe(r.carried + r.grant - r.spent - r.expired)
@@ -141,6 +146,11 @@ export const PROPERTIES: Record<string, (p: WalletPort, sample: Sample) => void>
     expect(rules.isValidRule(r)).toBe(true)
     expect(rules.ruleGrant(r) >= 0n).toBe(true)
     if (r.kind === 'capped') expect(rules.ruleGrant(r) <= r.cap).toBe(true)
+  },
+  nextCycle_starts_fresh_from_closed_balance: ({ w, cycles }, { input: i }) => {
+    const r = w.closeCycle(i)
+    const { rules, cycleLength, today } = i
+    expect(cycles.nextCycle(i, r)).toStrictEqual({ rules, previousBalance: r.balance, cycleLength, activeFrom: 0n, spends: [], today })
   },
   closeCycles_iterates: ({ w, cycles }, { input: i, int }) => {
     const k = int(0, 4)

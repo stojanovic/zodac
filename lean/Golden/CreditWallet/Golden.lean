@@ -211,7 +211,7 @@ def case20 : CycleInput :=
   { rules := { cycleGrant := 3000, carryOverCap := 5500, carryOverLastDay := some 12,
                overdraftAllowed := false, overdraftLimit := 2250 },
     previousBalance := 8500, cycleLength := 19, activeFrom := 0,
-    spends := [{ day := 3, amount := 1000 }, { day := 18, amount := 250 }, { day := 7, amount := 0 }, { day := 1, amount := 3500 }], today := 17 }
+    spends := [{ day := 3, amount := 1000 }, { day := 18, amount := 250 }, { day := 1, amount := 3500 }], today := 17 }
 example : isValid case20 = true := by decide
 example : closeCycle case20 = { carried := 5500, grant := 3000, spent := 4750, expired := 1000, balance := 2750 } := by decide
 example : canSpend case20 4250 = false := by decide
@@ -271,7 +271,7 @@ def case26 : CycleInput :=
   { rules := { cycleGrant := 7000, carryOverCap := 4500, carryOverLastDay := none,
                overdraftAllowed := false, overdraftLimit := 750 },
     previousBalance := (-5750), cycleLength := 28, activeFrom := 0,
-    spends := [{ day := 10, amount := 0 }, { day := 11, amount := 500 }, { day := 27, amount := 1250 }], today := 16 }
+    spends := [{ day := 11, amount := 500 }, { day := 27, amount := 1250 }], today := 16 }
 example : isValid case26 = true := by decide
 example : closeCycle case26 = { carried := (-5750), grant := 7000, spent := 1750, expired := 0, balance := (-500) } := by decide
 example : canSpend case26 3000 = false := by decide

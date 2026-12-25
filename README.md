@@ -2,13 +2,70 @@
 
 # Zodac
 
-Zodac compiles business logic written in a strict subset of TypeScript into Lean, so that important properties of that logic can be proven in Lean while production keeps running the original TypeScript.
+Zodac helps you prove that the most important rules in your TypeScript code always hold, for every input and not only for the ones your tests try.
+
+You write that part of your business logic in `*.theorem.ts` files and import them in the rest of your code like any other module. Zodac translates them to [Lean](https://lean-lang.org), a language for writing proofs that a computer checks, and helps you state your rules and prove them there. Production keeps running your TypeScript.
 
 > **Status: pre-alpha.** The compiler and its commands run on the golden examples in this repository. Nothing is published yet.
 
-## The idea
+## An example
 
-You write pure business logic in files named `*.theorem.ts`, in a subset of TypeScript that `tsc --strict` accepts and that lint rules enforce. For every function, Zodac produces:
+A purchase is approved, sent to a person for review, or rejected, depending on two spending limits:
+
+```ts
+// purchase.theorem.ts
+export type Limits = {
+  readonly autoApprove: bigint
+  readonly hard: bigint
+}
+
+export type Decision = { readonly kind: 'approved' } | { readonly kind: 'needsReview' } | { readonly kind: 'rejected' }
+
+export function decidePurchase(limits: Limits, spent: bigint, amount: bigint): Decision {
+  const total = spent + amount
+  if (total <= limits.autoApprove) return { kind: 'approved' }
+  if (total <= limits.hard) return { kind: 'needsReview' }
+  return { kind: 'rejected' }
+}
+```
+
+The rest of your code imports it as usual:
+
+```ts
+import { decidePurchase } from './purchase.theorem.ts'
+
+const decision = decidePurchase(team.limits, spentThisMonth, order.amount)
+```
+
+Your rule is: "A purchase that takes spending above the hard limit is always rejected." In Lean, it says:
+
+```lean
+theorem over_hard_limit_is_rejected (limits : Limits) (spent amount : Int)
+    (over : limits.hard < spent + amount) :
+    decidePurchase limits spent amount = .rejected
+```
+
+**This code breaks the rule.** If someone sets the auto-approve limit to 500 and the hard limit to 100, a purchase of 300 is approved. Tests with sensible limits all pass, but the rule can't be proven, because it isn't true. Check the hard limit first, and Lean accepts the proof for all limits and all amounts:
+
+```ts
+  if (total > limits.hard) return { kind: 'rejected' }
+  if (total <= limits.autoApprove) return { kind: 'approved' }
+  return { kind: 'needsReview' }
+```
+
+## Why use it
+
+- **Rules that hold for every input.** A test checks the cases someone thought of. A proof covers all of them, including the limits nobody expected.
+- **You keep writing TypeScript.** There is no second implementation to keep in step, and no Lean in production. The proofs are about a translation of your code, and Zodac checks that translation for every function.
+- **Safer changes, also by AI agents.** When a change breaks a proven rule, `zodac verify` fails in CI. An agent can rewrite the code, but a new meaning for your rule needs a signature with your key.
+- **You don't have to write Lean.** You say the rule in one sentence, and AI agents write the Lean and the proof. Lean checks the proof, and you check that the statement says what you meant.
+- **You can start small.** Move one decision to a theorem file and leave the rest of your code as it is.
+
+It fits logic where a mistake is expensive: billing, limits, permissions, eligibility, data retention. The code has to be pure, so reading a database or the clock stays outside and the result comes in as a parameter. The subset is strict too: for example, every number is a `bigint`, and text can't be used as data yet.
+
+## How it works
+
+Theorem files use a subset of TypeScript that `tsc --strict` accepts and that lint rules enforce. For every function, Zodac produces:
 
 1. **A readable Lean definition**, plus a theorem, checked by Lean's kernel, that the definition agrees with a formal semantics of the subset.
 2. **A comparison with Node**: differential random testing runs the original TypeScript in Node and the same function in Zodac's Lean interpreter, which follows the formal semantics, on generated inputs, and compares the results. It does not run the readable definition: only the proof covers that.
@@ -16,7 +73,7 @@ You write pure business logic in files named `*.theorem.ts`, in a subset of Type
 
 Each function reports these three results separately, never as one merged verdict. Lean runs at build time only; nothing in production depends on it.
 
-<img src="docs/assets/how-zodac-works.png" alt="A theorem file runs in production as it is. Zodac compiles it to a readable Lean definition, which gets a translation proof, a comparison with Node and business properties. zodac verify reports each result separately." width="640">
+<img src="docs/assets/how-zodac-works.png" alt="Your app imports a theorem file and runs it as it is. Zodac compiles the file to a readable Lean definition, which gets a translation proof and business properties. Separately, Node and Zodac's Lean interpreter run it on the same random inputs and have to agree. zodac verify reports each result separately." width="640">
 
 The loop: edit a theorem file while `pnpm zodac watch` compiles it on every save, or run `pnpm zodac compile` once. State a property in Lean and list it in the registry beside its file. `pnpm zodac test` looks for a counterexample on random inputs, and `pnpm zodac mutate` shows which changes to the code no property notices. When the property is proven, a person reads it with `pnpm zodac property show <Full.Name>` and signs it with `pnpm zodac property approve <Full.Name> --key <file>`. `pnpm zodac verify` then checks the generated files, the proofs and the approvals, and prints the report. Each command takes `--config zodac.config.json`; see [docs/config.md](docs/config.md) and [docs/properties.md](docs/properties.md). [docs/writing-theorem-files.md](docs/writing-theorem-files.md) shows what a theorem file may contain, with an example of each construct. To use Zodac in another project, see [docs/installing.md](docs/installing.md).
 

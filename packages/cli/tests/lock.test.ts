@@ -39,12 +39,7 @@ function changedBy(module: string, edit: (text: string) => string): readonly str
 }
 
 test('a changed body changes the hash of the function and of its callers in other modules, and of nothing else', () => {
-  expect(changedBy('Golden.CreditWallet.Money', (t) => t.replace('"op":"le"', '"op":"lt"'))).toEqual([
-    'Money.isAmount',
-    'Rules.isValidRule',
-    'Wallet.isValidSpend',
-    'Wallet.isValid',
-  ])
+  expect(changedBy('Golden.CreditWallet.Money', (t) => t.replace('"op":"le"', '"op":"lt"'))).toEqual(['Money.isAmount', 'Rules.isValidRule', 'Wallet.isValid'])
 })
 
 test('a function used as a value is a callee: the imported one that takes it, and the one passed to it', () => {

@@ -79,7 +79,7 @@ instance : Encode CycleResult := ⟨fun r => .record [("carried", encode r.carri
   1000
 
 @[translation_def] def isValidSpend (cycleLength : Int) (s : Spend) : Bool :=
-  ((isAmount s.amount) && (0 ≤ s.day)) && (s.day < cycleLength)
+  (((0 < s.amount) && (s.amount ≤ (maxAmount))) && (0 ≤ s.day)) && (s.day < cycleLength)
 
 @[translation_def] def isValid (i : CycleInput) : Bool :=
   (((((((((((((isAmount i.rules.cycleGrant) && (isAmount i.rules.carryOverCap)) && (isAmount i.rules.overdraftLimit)) && ((0 - (maxAmount)) ≤ i.previousBalance)) && (i.previousBalance ≤ (maxAmount))) && (0 < i.cycleLength)) && (i.cycleLength ≤ (maxCycleLength))) && (0 ≤ i.activeFrom)) && (i.activeFrom < i.cycleLength)) && (0 ≤ i.today)) && (i.today < i.cycleLength)) && (isValidLastDay i.cycleLength i.rules.carryOverLastDay)) && ((i.spends.length : Int) ≤ (maxSpends))) && (i.spends.all (fun s => isValidSpend i.cycleLength s))
@@ -159,7 +159,7 @@ def maxSpends__ast : FunDecl where
 def isValidSpend__ast : FunDecl where
   name := "isValidSpend"
   params := ["cycleLength", "s"]
-  body := .and (.and (.call "isAmount" [.field (.var "s") "amount"]) (.bin .le (.int 0) (.field (.var "s") "day"))) (.bin .lt (.field (.var "s") "day") (.var "cycleLength"))
+  body := .and (.and (.and (.bin .lt (.int 0) (.field (.var "s") "amount")) (.bin .le (.field (.var "s") "amount") (.call "maxAmount" []))) (.bin .le (.int 0) (.field (.var "s") "day"))) (.bin .lt (.field (.var "s") "day") (.var "cycleLength"))
 
 def isValid__ast : FunDecl where
   name := "isValid"

@@ -31,3 +31,24 @@
   - The breaker found that `canSpend` approves a spend that makes the wallet invalid: an amount over the maximum, or one spend more than the maximum number. The person accepted it: a caller has to check validity separately.
   - All six examples were judged as Zodac expected. Each was shown with its sum and its lowest allowed balance filled in.
 - The person's time: not measured, "a minute or two" as they said it
+
+## Golden.CreditWallet.countsAgainstCarry_iff_on_or_before_last_day
+
+- Sentence: A spend counts against carried credit exactly when its day is on or before the last day.
+- Agents: property-writer once, property-reader once, property-breaker once
+- Differences found:
+  - The reader noted that the theorem fixes only the answer of `countsAgainstCarry`, not how that answer changes the carried credit. The person accepted this, because `only_spent_carry_survives` covers it.
+  - The breaker reported no finding.
+  - Two examples held a spend of 0, and the person said that such a spend should not be allowed. `isValid` accepted one, so it was changed to reject it. The theorem stayed the same. The person then judged both examples by the day alone.
+  - All six examples were judged as Zodac expected. The person first asked for more details on one, and got an explanation of the terms.
+- The person's time: not measured
+
+## Golden.CreditWallet.nextCycle_starts_fresh_from_closed_balance
+
+- Sentence: The next cycle starts with the closed balance, is active from day 0 and has no spends, and its rules, its length and today stay the same.
+- Agents: property-writer once, property-reader once, property-breaker once
+- Differences found:
+  - The reader noted that the theorem takes the balance of any result, not only of one that comes from closing the same cycle. The person accepted this, because `closeCycles_iterates` covers closing cycles in a row.
+  - The breaker reported no finding. It noted that the closed balance is the one before the carry-over cap applies.
+  - All six examples were judged as Zodac expected. Each was shown with the field that its two sides compare.
+- The person's time: not measured

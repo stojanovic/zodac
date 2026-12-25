@@ -63,6 +63,6 @@
     "bug": "A spend on the last day no longer uses carried credit (off by one in the comparison).",
     "ts": ["wallet.lean.ts", "  return s.day <= lastDay", "  return s.day < lastDay"],
     "lean": ["Wallet.lean", "  s.day ≤ lastDay\n", "  s.day < lastDay\n"],
-    "caughtBy": "a spend on the last day still counts against carried credit"
+    "caughtBy": "countsAgainstCarry_iff_on_or_before_last_day"
   }
 ]

@@ -19,6 +19,7 @@ Your prompt carries the property's full name, its sentence and its assumptions. 
 ## What to look for
 
 - **A wrong implementation that satisfies it.** Replace a function the statement is about with one that anyone would call wrong: it returns a constant, ignores an argument, returns its input unchanged, or is off by one at a boundary. Then prove the same statement about the replacement.
+- **A rule stated with the function it checks.** When the statement uses a function of the same code to say what is right, directly or through another function, both sides can be wrong in the same way. Change each function that both sides reach, everywhere it is used, and try to prove the statement again.
 - **Assumptions no input meets.** Prove that the hypotheses contradict each other. The property then says nothing.
 - **Inputs it cannot hold for.** Look for inputs the sentence covers and the hypotheses leave out, where the conclusion is false.
 - **A correct implementation it rejects.** The statement may fix a detail the sentence leaves open.

@@ -229,7 +229,7 @@ test('proven and approved properties pass, and only a counterexample on the curr
   const failed = project.run('verify')
   expect(failed.status, failed.stderr).toBe(1)
   expect(failed.stdout).toMatch(
-    /^lean\/Fix\/Properties\.lean {2}\(covers Fix\.Small, source [0-9a-f]{12}\): 6 listed, 6 proven, 0 tested, 0 stated \| tests: 1 failed, 5 not run \| 6 approved, 0 awaiting \| helpers not listed: 1$/m,
+    /^lean\/Fix\/Properties\.lean {2}\(covers Fix\.Small, source [0-9a-f]{12}\): 6 listed, 6 proven, 0 tested but not proven, 0 only stated \| tests: 1 failed, 5 not run \| 6 approved, 0 awaiting \| helpers not listed: 1$/m,
   )
   expect(failed.stdout).toMatch(/^ {2}Fix\.doubled_even: test FAILED on 9 inputs.* Next: /m)
   expect(failed.stdout.match(/^ {2}Fix\./gm)).toHaveLength(1)

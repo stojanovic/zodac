@@ -115,7 +115,7 @@ test('mutate scores rules and checks apart, names survivors and idle properties,
   git('commit', '--quiet', '--allow-empty', '-m', 'empty')
   const verified = run('verify')
   expect(verified.status, verified.stderr).toBe(1)
-  expect(verified.stdout).toMatch(/: 4 listed, 0 proven, 0 tested, 4 stated \| tests: 4 not run \| 0 approved, 4 awaiting \|/)
+  expect(verified.stdout).toMatch(/: 4 listed, 0 proven, 0 tested but not proven, 4 only stated \| tests: 4 not run \| 0 approved, 4 awaiting \|/)
   expect(verified.stdout).toContain(`    ${place} (accepted: both sides are equal there)\n`)
   const { killed, survived } = saved.scores.rules
   expect(verified.stdout).toContain(`${killed} of ${killed + survived} killed, ${survived} survived`)

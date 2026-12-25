@@ -49,7 +49,7 @@ theorem maxSpends__correct :
 
 theorem isValidSpend__limit (cycleLength : Int) (s : Spend) :
     limit table "isValidSpend" [encode cycleLength, encode s] = .ok (encode (isValidSpend cycleLength s)) := by
-  translation_call isValidSpend__ast [isValidSpend__ast, isValidSpend, isAmount__imported]
+  translation_call isValidSpend__ast [isValidSpend__ast, isValidSpend, maxAmount__imported]
 
 theorem isValidSpend__correct (cycleLength : Int) (s : Spend) :
     Returns table "isValidSpend" [encode cycleLength, encode s] (encode (isValidSpend cycleLength s)) :=

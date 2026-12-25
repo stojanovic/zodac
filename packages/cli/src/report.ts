@@ -302,7 +302,8 @@ const TESTED = ['passed', 'failed', 'not-tested', 'stale', 'not-run'] as const
 
 function propertyCounts({ file, modules, source, properties, helpers }: PropertyFileReport): string {
   const count = (holds: (p: PropertyReport) => boolean) => properties.filter(holds).length
-  const status = (['proven', 'tested', 'stated'] as const).map((s) => `${count((p) => p.status === s)} ${s}`)
+  const labels = { proven: 'proven', tested: 'tested but not proven', stated: 'only stated' } as const
+  const status = (['proven', 'tested', 'stated'] as const).map((s) => `${count((p) => p.status === s)} ${labels[s]}`)
   const tests = TESTED.map((s) => ({ s, n: count((p) => p.tested.status === s) })).filter(({ n }) => n > 0)
   const least = Math.min(...properties.flatMap(({ tested }) => (tested.status === 'passed' ? [tested.met] : [])))
   const passed = (s: string) => (s === 'passed' ? ` on ${least} inputs or more` : '')

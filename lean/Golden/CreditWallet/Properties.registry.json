@@ -7,6 +7,45 @@
   ],
   "properties": [
     {
+      "theorem": "nextCycle_starts_fresh_from_closed_balance",
+      "sentence": "The next cycle starts with the closed balance, is active from day 0 and has no spends, and its rules, its length and today stay the same.",
+      "assumptions": [],
+      "process": "full",
+      "frozen": {
+        "statement": "67e7d0c7562453bfaf4afa461fe31be3066450809c3f138c97d6fd0860609c52",
+        "parts": {
+          "Golden.CreditWallet.Cycles.nextCycle": "58940ff91ba4c7a16b6b6c5ad9fd740ef1d7ba16000d387cce41bc4c254a3d63",
+          "Golden.CreditWallet.Rules.PlanRules": "d4520a267b63cf3fe0f3f5fc1cac85c59b53e85e3ef84f861288be542b59acf2",
+          "Golden.CreditWallet.Wallet.CycleInput": "654903e9f83ff36991f8e9ca450b224c7b0e70870b26fbb431270b9ea987b4f4",
+          "Golden.CreditWallet.Wallet.CycleInput.activeFrom": "f373ebde3c26ec14726cd027179ea8c8d78336538cca32fa2d23999ad5b89ee8",
+          "Golden.CreditWallet.Wallet.CycleInput.cycleLength": "dbad1cb99b2a5aabd082ab897a226f836ddaba09907f8e3c1a5f1b4e79ee08e4",
+          "Golden.CreditWallet.Wallet.CycleInput.previousBalance": "a5b7e4df05294755f430e3483890b5d84753d82578dc979b579cfc6b43892a9b",
+          "Golden.CreditWallet.Wallet.CycleInput.rules": "953810295b22fd6d57e17e46b55380ff11beeb9734ab39b968daedd08b3ec19a",
+          "Golden.CreditWallet.Wallet.CycleInput.spends": "89d4a954ec5822dd1c2b2093c9acb0f6ddf83b76f9e8b731eebeeaf7965e1cba",
+          "Golden.CreditWallet.Wallet.CycleInput.today": "eaa4538756e0c0a735ed8759c094236b561e147bf80042d7b6fe9e56c31894ee",
+          "Golden.CreditWallet.Wallet.CycleResult": "26b15b679fd8b49a9eb4d9a1bad646ca4c0a0f0838dd88b6eaf62ed3dea333b9",
+          "Golden.CreditWallet.Wallet.CycleResult.balance": "82ba0ddcf5cc5f5a29a2362ed4a0a144b74817167cc06693bc9df60176c376cf",
+          "Golden.CreditWallet.Wallet.Spend": "b15b6dcb24a3ed6dee340263f2b2fb6fd190bf795d584d3048e86f38966a74c7"
+        },
+        "assumes": {}
+      }
+    },
+    {
+      "theorem": "countsAgainstCarry_iff_on_or_before_last_day",
+      "sentence": "A spend counts against carried credit exactly when its day is on or before the last day.",
+      "assumptions": [],
+      "process": "full",
+      "frozen": {
+        "statement": "0caf393a8bdb3153ed3493406a760d974a54e2b2c4c0afda0db7190a3c856bad",
+        "parts": {
+          "Golden.CreditWallet.Wallet.Spend": "b15b6dcb24a3ed6dee340263f2b2fb6fd190bf795d584d3048e86f38966a74c7",
+          "Golden.CreditWallet.Wallet.Spend.day": "18e27d25cf92d0ef0a0d6a32da05b81f8ceb9197437181f073a1e7c78cfb75a7",
+          "Golden.CreditWallet.Wallet.countsAgainstCarry": "ede5b22c0a971861fa6cd391c42bd8de5fd1522d6bf421be48e38f1853b3a6de"
+        },
+        "assumes": {}
+      }
+    },
+    {
       "theorem": "canSpend_iff_balance_within_overdraft",
       "sentence": "With overdraft permission, a positive amount can be spent today exactly when closing the cycle today with that spend leaves a balance no lower than minus the overdraft limit.",
       "assumptions": [
@@ -239,7 +278,7 @@
           "Golden.CreditWallet.Money.maxAmount": "18debc1058cde68539be3f14b1ce79eeb47161a8a98459b1c6655d9b5efc14b3",
           "Golden.CreditWallet.Rules.isValidLastDay": "c2692745f2e4fac8d1ab79a074a462822935f09745f5e8c7b29c6ab33bc0b042",
           "Golden.CreditWallet.Wallet.isValid": "c01cecf8ebfda477f1babc703097cafd3a50d4dd26c8b7454c4d481a21747134",
-          "Golden.CreditWallet.Wallet.isValidSpend": "367481207af05ca7950129bd7b97bb4ff3ec1b322b98429cf1b0883a2341fec5",
+          "Golden.CreditWallet.Wallet.isValidSpend": "60089f7282c4db1c035545c3ae3591f297a3d8d25d2e4d7ec8c7d8dc5a24e3fd",
           "Golden.CreditWallet.Wallet.maxCycleLength": "c94b39a3a9632525acea5e854aee32d6eba572027610fafe39f81be588648d4e",
           "Golden.CreditWallet.Wallet.maxSpends": "91e38115e10727e44a4cf4d9e26dfa717464ebfbbc944cab008f11736087fe9f"
         }
@@ -316,7 +355,7 @@
           "Golden.CreditWallet.Money.maxAmount": "18debc1058cde68539be3f14b1ce79eeb47161a8a98459b1c6655d9b5efc14b3",
           "Golden.CreditWallet.Rules.isValidLastDay": "c2692745f2e4fac8d1ab79a074a462822935f09745f5e8c7b29c6ab33bc0b042",
           "Golden.CreditWallet.Wallet.isValid": "c01cecf8ebfda477f1babc703097cafd3a50d4dd26c8b7454c4d481a21747134",
-          "Golden.CreditWallet.Wallet.isValidSpend": "367481207af05ca7950129bd7b97bb4ff3ec1b322b98429cf1b0883a2341fec5",
+          "Golden.CreditWallet.Wallet.isValidSpend": "60089f7282c4db1c035545c3ae3591f297a3d8d25d2e4d7ec8c7d8dc5a24e3fd",
           "Golden.CreditWallet.Wallet.maxCycleLength": "c94b39a3a9632525acea5e854aee32d6eba572027610fafe39f81be588648d4e",
           "Golden.CreditWallet.Wallet.maxSpends": "91e38115e10727e44a4cf4d9e26dfa717464ebfbbc944cab008f11736087fe9f"
         }
@@ -420,7 +459,7 @@
           "Golden.CreditWallet.Money.maxAmount": "18debc1058cde68539be3f14b1ce79eeb47161a8a98459b1c6655d9b5efc14b3",
           "Golden.CreditWallet.Rules.isValidLastDay": "c2692745f2e4fac8d1ab79a074a462822935f09745f5e8c7b29c6ab33bc0b042",
           "Golden.CreditWallet.Wallet.isValid": "c01cecf8ebfda477f1babc703097cafd3a50d4dd26c8b7454c4d481a21747134",
-          "Golden.CreditWallet.Wallet.isValidSpend": "367481207af05ca7950129bd7b97bb4ff3ec1b322b98429cf1b0883a2341fec5",
+          "Golden.CreditWallet.Wallet.isValidSpend": "60089f7282c4db1c035545c3ae3591f297a3d8d25d2e4d7ec8c7d8dc5a24e3fd",
           "Golden.CreditWallet.Wallet.maxCycleLength": "c94b39a3a9632525acea5e854aee32d6eba572027610fafe39f81be588648d4e",
           "Golden.CreditWallet.Wallet.maxSpends": "91e38115e10727e44a4cf4d9e26dfa717464ebfbbc944cab008f11736087fe9f"
         }
@@ -591,7 +630,20 @@
       }
     }
   ],
-  "acceptedSurvivors": [],
+  "acceptedSurvivors": [
+    {
+      "module": "Golden.CreditWallet.Wallet",
+      "function": "proratedGrant",
+      "change": "0n -> 1n",
+      "reason": "Only a cycle of 0 days reaches this value, and isValid rejects one."
+    },
+    {
+      "module": "Golden.CreditWallet.Wallet",
+      "function": "expiredAmount",
+      "change": "<= -> <",
+      "reason": "With nothing carried, a valid input expires 0 with or without this early return."
+    }
+  ],
   "approvals": [
     {
       "date": "2026-12-23",
@@ -646,6 +698,18 @@
         "approve Golden.CreditWallet.canSpend_iff_balance_within_overdraft f93d138221ca6c94786b53e836e21a45f0bbb014734da3f9bcd89366bf83644e"
       ],
       "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgUQG4grBPSkiOp+pXMNpE5/T1NS\nsqcDTepLuaR4svh4EAAAARcHJvcGVydHktYXBwcm92YWwAAAAAAAAABnNoYTUxMgAAAFMA\nAAALc3NoLWVkMjU1MTkAAABA86A+nrQ1LV9yoyRris9U0oKnnS+b9UTFWuP+Lvh/v99nnS\n9gf9qTiN9bLGH60n6pVX2EYjmZJLU3UzADJqKyAg==\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "date": "2026-12-25",
+      "lean": "4.36.0",
+      "entries": [
+        "approve Golden.CreditWallet.nextCycle_starts_fresh_from_closed_balance 5fae98dc87f61e5bc24283fd0961e436cfdebbc1401a6378b1d49085bb44b0c6",
+        "approve Golden.CreditWallet.countsAgainstCarry_iff_on_or_before_last_day 70496bf047aaf0ddabcb160151c88b11876f5eeb42ef628f0f4d0e5123c88bfb",
+        "approve Golden.CreditWallet.expired_le_carried 369ec11b026192738e930ab96fe7b0a56f14ce76ab8747eca99b147ec8a12258",
+        "approve Golden.CreditWallet.only_spent_carry_survives 1976f38c94f65681a7855705cd1ac0ee3cc34cf5c97fb267595921ac21be1b5d",
+        "approve Golden.CreditWallet.order_independent af5691d42874abaf4a1e7fecdf2e6c9c28ae65fdc8d07d4ea01aec62688b3f17"
+      ],
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgUQG4grBPSkiOp+pXMNpE5/T1NS\nsqcDTepLuaR4svh4EAAAARcHJvcGVydHktYXBwcm92YWwAAAAAAAAABnNoYTUxMgAAAFMA\nAAALc3NoLWVkMjU1MTkAAABAPyXirqin1yUS2uH1w79x2NcTI2/OE3vbpZ8yaijCyvXMKf\nbulznnP5PwLlYD4EfG6BLp/GApxmvdC+yMTXLoBA==\n-----END SSH SIGNATURE-----\n"
     }
   ]
 }

@@ -218,6 +218,11 @@ theorem credit_carries_up_to_cap (p c : Int) (credit : 0 < p) (_cap : 0 ≤ c) :
 
 /-! ## Expiry -/
 
+/-- A spend counts against carried credit exactly when its day is on or before the last day. -/
+theorem countsAgainstCarry_iff_on_or_before_last_day (s : Spend) (lastDay : Int) :
+    countsAgainstCarry s lastDay = true ↔ s.day ≤ lastDay := by
+  simp [countsAgainstCarry]
+
 theorem expired_nonneg (i : CycleInput) (c : Int) : 0 ≤ expiredAmount i c := by
   simp only [expiredAmount]
   split
@@ -386,6 +391,16 @@ theorem ruleGrant_capped_le (c : Int) (inner : GrantRule) : ruleGrant (.capped c
   omega
 
 /-! ## Closing several cycles (a bigint countdown) -/
+
+/-- The next cycle starts with the closed balance, is active from day 0 and has no spends, and its rules, its length and today stay the same. -/
+theorem nextCycle_starts_fresh_from_closed_balance (i : CycleInput) (r : CycleResult) :
+    (nextCycle i r).previousBalance = r.balance ∧
+      (nextCycle i r).activeFrom = 0 ∧
+      (nextCycle i r).spends = [] ∧
+      (nextCycle i r).rules = i.rules ∧
+      (nextCycle i r).cycleLength = i.cycleLength ∧
+      (nextCycle i r).today = i.today :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- One cycle closed and the next one opened from its balance. -/
 def openNext (j : CycleInput) : CycleInput := nextCycle j (closeCycle j)
