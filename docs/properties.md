@@ -106,10 +106,10 @@ Each takes `--config <path>`. Each first checks that the generated files match t
 `examples` needs a current result of `zodac mutate`, and exits 2 without one. It prints JSON:
 
 ```json
-{ "theorem": "Wallet.doubled_sum", "cases": [{ "id": "4be0a1c29f3d", "input": [3], "sides": "left {\"$bigint\":\"6\"}, right {\"$bigint\":\"6\"}" }] }
+{ "theorem": "Wallet.doubled_sum", "cases": [{ "id": "4be0a1c29f3d", "input": [3], "part": "Wallet.doubled a = a + a", "sides": "left {\"$bigint\":\"6\"}, right {\"$bigint\":\"6\"}" }] }
 ```
 
-`input` lists the values in the order the statement takes them. `sides` shows what the two sides of an equation or a comparison came to. For an equivalence (`↔`) it shows whether each side holds, such as `left true, right false`. `note` is there when there were too few cases of one kind.
+`input` lists the values in the order the statement takes them. `part` is the part of the statement the sides belong to: a statement that joins several claims with `∧` has one part per claim, and each case shows one of them. `sides` shows what the two sides of an equation or a comparison came to. For an equivalence (`↔`) it shows whether each side holds, such as `left true, right false`. It is empty for a part of another form, such as `x ≠ 0`. `note` is there when there were too few cases of one kind.
 
 Some cases show what the code does, and some what a changed version of it did when it broke the property. Nothing in the output says which. Write a file that gives each case's `id` the answer `"right"` or `"wrong"`, and pass it with `--answers <file>`. That prints only the cases where the answer differs or is missing, and exits 1 when there is one. `--seed` picks the cases, so give the same one both times.
 

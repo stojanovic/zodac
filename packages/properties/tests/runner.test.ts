@@ -42,8 +42,10 @@ test(
       [1n, 9n],
       [-1n, 0n],
     ]
-    const [result] = run({ lean, module: FIXTURES, requests: requests({ guarded_conclusion: inputs }) })
+    const [result] = run({ lean, module: FIXTURES, requests: requests({ guarded_conclusion: inputs }), each: true })
     expect(result).toMatchObject({ inputs: 3, held: 1, failed: 0, noPremise: 1, invalid: 0 })
+    const shown = { conjunct: 'a + b = a', sides: 'left {"$bigint":"1"}, right {"$bigint":"1"}' }
+    expect(result?.cases?.map((each) => each.parts)).toEqual([[shown], undefined, undefined])
     expect(result?.hypotheses).toEqual([{ text: '0 ≤ a', firstUnmet: 1 }])
     expect(result?.conjuncts).toEqual([
       { text: 'a + b = a', reached: 1 },

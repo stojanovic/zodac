@@ -42,7 +42,8 @@ private unsafe def fixtures (env : Environment) : IO Unit := do
   let cases ← runFixture env "{\"theorem\":\"guarded_conclusion\",\"each\":true,\"inputs\":[[{\"$bigint\":\"5\"},{\"$bigint\":\"0\"}],
     [{\"$bigint\":\"5\"},{\"$bigint\":\"2\"}],[{\"$bigint\":\"-5\"},{\"$bigint\":\"0\"}],[{\"$bigint\":\"5\"},7]]}"
   expect "each" (only (counts ++ ["cases"]) cases) (← json "{\"status\":\"tested\",\"held\":1,\"failed\":0,\"noPremise\":1,\"invalid\":1,\"cases\":[
-    {\"outcome\":\"held\",\"conjunct\":\"a + b = a\",\"sides\":\"left {\\\"$bigint\\\":\\\"5\\\"}, right {\\\"$bigint\\\":\\\"5\\\"}\"},
+    {\"outcome\":\"held\",\"conjunct\":\"a + b = a\",\"sides\":\"left {\\\"$bigint\\\":\\\"5\\\"}, right {\\\"$bigint\\\":\\\"5\\\"}\",
+      \"parts\":[{\"conjunct\":\"a + b = a\",\"sides\":\"left {\\\"$bigint\\\":\\\"5\\\"}, right {\\\"$bigint\\\":\\\"5\\\"}\"}]},
     {\"outcome\":\"no-premise\"},{\"outcome\":\"no-premise\",\"hypothesis\":\"0 ≤ a\"},{\"outcome\":\"invalid\"}]}")
   -- An item that misses the premise, and a list without items, test nothing. A conjunct counts once per input.
   let items ← runFixture env "{\"theorem\":\"premise_per_item\",\"inputs\":[[[]],[[{\"$bigint\":\"1\"}]],
@@ -87,9 +88,35 @@ private unsafe def equivalence (env : Environment) : IO Unit := do
   let line ← runTheorem env 0 `apart (← request "{\"theorem\":\"apart\",\"each\":true,\"inputs\":[[{\"$bigint\":\"2\"}],
     [{\"$bigint\":\"0\"}],[{\"$bigint\":\"1\"}]]}")
   expect "equivalence" (only ["status", "held", "failed", "cases"] line) (← json "{\"status\":\"tested\",\"held\":2,\"failed\":1,\"cases\":[
-    {\"outcome\":\"held\",\"conjunct\":\"0 < n ↔ 1 < n\",\"sides\":\"left true, right true\"},
-    {\"outcome\":\"held\",\"conjunct\":\"0 < n ↔ 1 < n\",\"sides\":\"left false, right false\"},
+    {\"outcome\":\"held\",\"conjunct\":\"0 < n ↔ 1 < n\",\"sides\":\"left true, right true\",
+      \"parts\":[{\"conjunct\":\"0 < n ↔ 1 < n\",\"sides\":\"left true, right true\"}]},
+    {\"outcome\":\"held\",\"conjunct\":\"0 < n ↔ 1 < n\",\"sides\":\"left false, right false\",
+      \"parts\":[{\"conjunct\":\"0 < n ↔ 1 < n\",\"sides\":\"left false, right false\"}]},
     {\"outcome\":\"failed\",\"conjunct\":\"0 < n ↔ 1 < n\",\"sides\":\"left true, right false\"}]}")
+
+-- Each conjunct that was reached is one part, also without sides, in the order of the statement and not in the order reached.
+private unsafe def parts (env : Environment) : IO Unit := do
+  let text := "theorem three (xs : List Int) (n : Int) : (∀ x ∈ xs, 0 < x) ∧ n ≠ 0 ∧ n ≤ 5 := by decide
+theorem turned (xs : List Int) : ∀ x ∈ xs, (0 < x → x ≤ 9) ∧ (x ≤ 0 → -9 ≤ x) := by decide
+theorem bare (n : Int) : n ≠ 0 := by decide"
+  let env ← IO.ofExcept (← elaborate env "parts" text .statements)
+  let int (n : Int) := s!"\{\\\"$bigint\\\":\\\"{n}\\\"}"
+  let shown (conjunct : String) (a b : Int) := s!"\"conjunct\":\"{conjunct}\",\"sides\":\"left {int a}, right {int b}\""
+  let unequal := "{\"conjunct\":\"n ≠ 0\",\"sides\":\"\"}"
+  let three ← runTheorem env 0 `three (← request "{\"theorem\":\"three\",\"each\":true,\"inputs\":[
+    [[{\"$bigint\":\"1\"},{\"$bigint\":\"2\"}],{\"$bigint\":\"3\"}],[[],{\"$bigint\":\"3\"}],[[{\"$bigint\":\"1\"}],{\"$bigint\":\"6\"}]]}")
+  expect "three" (only ["held", "failed", "cases"] three) (← json (s!"\{\"held\":2,\"failed\":1,\"cases\":[
+    \{\"outcome\":\"held\",{shown "0 < x" 0 1},\"parts\":[\{{shown "0 < x" 0 1}},{unequal},\{{shown "n ≤ 5" 3 5}}]},
+    \{\"outcome\":\"held\",{shown "n ≤ 5" 3 5},\"parts\":[{unequal},\{{shown "n ≤ 5" 3 5}}]},
+    \{\"outcome\":\"failed\",{shown "n ≤ 5" 6 5}}]}"))
+  let turned ← runTheorem env 1 `turned (← request "{\"theorem\":\"turned\",\"each\":true,\"inputs\":[
+    [[{\"$bigint\":\"-1\"},{\"$bigint\":\"2\"},{\"$bigint\":\"3\"}]]]}")
+  expect "turned" (only ["cases"] turned) (← json (s!"\{\"cases\":[
+    \{\"outcome\":\"held\",{shown "-9 ≤ x" (-9) (-1)},\"parts\":[\{{shown "x ≤ 9" 2 9}},\{{shown "-9 ≤ x" (-9) (-1)}}]}]}"))
+  let bare ← runTheorem env 2 `bare (← request "{\"theorem\":\"bare\",\"each\":true,\"inputs\":[[{\"$bigint\":\"1\"}]]}")
+  expect "bare" (only ["cases"] bare) (← json "{\"cases\":[{\"outcome\":\"held\",\"conjunct\":\"n ≠ 0\",\"sides\":\"\",\"parts\":[{\"conjunct\":\"n ≠ 0\",\"sides\":\"\"}]}]}")
+  let plain ← runTheorem env 3 `three (← request "{\"theorem\":\"three\",\"inputs\":[[[],{\"$bigint\":\"3\"}]]}")
+  expect "without each" (only ["held", "cases", "parts"] plain) (← json "{\"held\":1}")
 
 -- On a mutant the lemma an instance is built on may be false, so what the instance says counts for nothing.
 private unsafe def withoutProofs (env : Environment) : IO Unit := do
@@ -154,6 +181,7 @@ private unsafe def mutants (base : Environment) : IO Unit := do
   fixtures env
   failingCase env
   equivalence env
+  parts env
   withoutProofs env
   kernel env
   mutants env

@@ -23,7 +23,7 @@ export type Survivor = {
 }
 
 /** One per theorem that refutes the mutant, by the theorem's full name. */
-export type Kill = Survivor & { readonly theorem: string; readonly input: unknown; readonly sides: string }
+export type Kill = Survivor & { readonly theorem: string; readonly input: unknown; readonly conjunct: string; readonly sides: string }
 
 export type MutationResult = {
   readonly scores: { readonly rules: Score; readonly checks: Score }
@@ -102,8 +102,8 @@ export async function mutateModule(run: MutationRun): Promise<MutationResult> {
       return [{ result, lost, kills: confirmed(result).map((kill) => ({ ...kill, theorem: namespace + kill.theorem })) }]
     })
     const refuted = results.flatMap((each) => each.kills)
-    for (const { theorem, input, sides } of refuted) {
-      kills.push({ ...place, theorem, input, sides })
+    for (const { theorem, input, conjunct, sides } of refuted) {
+      kills.push({ ...place, theorem, input, conjunct, sides })
       killsByProperty[theorem] = (killsByProperty[theorem] ?? 0) + 1
     }
     const judged = results.map((each) => each.result)

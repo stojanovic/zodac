@@ -2352,6 +2352,265 @@
       }
     },
     {
+      "name": "scaledSum",
+      "typeParams": [
+        "T"
+      ],
+      "params": [
+        {
+          "name": "items",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "typeVar",
+              "name": "T"
+            }
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "typeVar",
+                "name": "T"
+              }
+            ],
+            "result": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "scale",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "fold",
+        "array": {
+          "kind": "var",
+          "name": "items"
+        },
+        "init": {
+          "kind": "int",
+          "value": "0"
+        },
+        "acc": "sum",
+        "item": "item",
+        "body": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "var",
+            "name": "sum"
+          },
+          "right": {
+            "kind": "bin",
+            "op": "mul",
+            "left": {
+              "kind": "apply",
+              "fn": {
+                "kind": "var",
+                "name": "amount"
+              },
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "item"
+                }
+              ]
+            },
+            "right": {
+              "kind": "var",
+              "name": "scale"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "sumWhere",
+      "typeParams": [
+        "T"
+      ],
+      "params": [
+        {
+          "name": "isKept",
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "typeVar",
+                "name": "T"
+              }
+            ],
+            "result": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "name": "items",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "typeVar",
+              "name": "T"
+            }
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "typeVar",
+                "name": "T"
+              }
+            ],
+            "result": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "fold",
+        "array": {
+          "kind": "var",
+          "name": "items"
+        },
+        "init": {
+          "kind": "int",
+          "value": "0"
+        },
+        "acc": "sum",
+        "item": "item",
+        "body": {
+          "kind": "if",
+          "cond": {
+            "kind": "apply",
+            "fn": {
+              "kind": "var",
+              "name": "isKept"
+            },
+            "args": [
+              {
+                "kind": "var",
+                "name": "item"
+              }
+            ]
+          },
+          "then": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "var",
+              "name": "sum"
+            },
+            "right": {
+              "kind": "apply",
+              "fn": {
+                "kind": "var",
+                "name": "amount"
+              },
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "item"
+                }
+              ]
+            }
+          },
+          "else": {
+            "kind": "var",
+            "name": "sum"
+          }
+        }
+      }
+    },
+    {
+      "name": "scaledRanks__lambda1",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "lifted": {
+        "parent": "scaledRanks",
+        "captures": []
+      },
+      "body": {
+        "kind": "field",
+        "record": {
+          "kind": "var",
+          "name": "order"
+        },
+        "name": "rank"
+      }
+    },
+    {
+      "name": "scaledRanks",
+      "params": [
+        {
+          "name": "orders",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        },
+        {
+          "name": "scale",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "call",
+        "fn": "scaledSum",
+        "args": [
+          {
+            "kind": "var",
+            "name": "orders"
+          },
+          {
+            "kind": "closure",
+            "fn": "scaledRanks__lambda1",
+            "captures": []
+          },
+          {
+            "kind": "var",
+            "name": "scale"
+          }
+        ]
+      }
+    },
+    {
       "name": "bestAndCount",
       "params": [
         {

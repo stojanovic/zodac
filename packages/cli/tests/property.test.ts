@@ -424,8 +424,17 @@ test('show prints no name, sentence or comment, and what a person approves canno
   expect(stdout).toContain('  Sentence: Fine.\\u{1b}[2K\\u{d}\\n  Process: full\\u{202e}\n')
 })
 
+const THREE_PARTS = `theorem fee_parts (a : Int) : 0 < Small.fee a ∧ Small.fee a ≤ 3 ∧ (a < 10 → Small.fee a = 1) := by
+  refine ⟨?_, ?_, ?_⟩ <;> simp only [translation_def] <;> (repeat' split) <;> omega
+
+`
+
 test('examples hide which cases are mutants, and --answers prints only what differs', { timeout: 600_000 }, async () => {
   const project = copy()
+  project.edit('lean/Fix/Properties.lean', 'end Fix\n', `${THREE_PARTS}end Fix\n`)
+  const registry = project.registry(0)
+  const added = { theorem: 'fee_parts', sentence: 'A fee is from 1 to 3, and 1 below 10.', assumptions: [], process: 'full' as const }
+  writeFileSync(project.path(REGISTRIES[0]), renderRegistry({ ...registry, properties: [...registry.properties, added] }))
   const request = { run: 'examples', name: 'Fix.fee_table', answers: undefined, seed: 1 } as const
   await expect(project.property(request)).rejects.toThrow('the mutation result for Fix.Small is missing: run zodac mutate')
   const mutated = project.cli('mutate', '--runs', '200')
@@ -437,10 +446,11 @@ test('examples hide which cases are mutants, and --answers prints only what diff
   const printed = project.cli('property examples', 'Fix.fee_table', '--seed', '1')
   expect(printed.status, printed.stderr).toBe(0)
   expect(project.cli('property examples', 'Fix.fee_table', '--seed', '1').stdout).toBe(printed.stdout)
-  const { theorem, cases, ...rest } = JSON.parse(printed.stdout) as { theorem: string; cases: { id: string; input: object; sides: string }[] }
+  const { theorem, cases, ...rest } = JSON.parse(printed.stdout) as { theorem: string; cases: { id: string; input: object; part: string; sides: string }[] }
   expect([theorem, cases.length, rest]).toEqual(['Fix.fee_table', 6, {}])
+  expect(new Set(cases.map(({ part }) => part)).size).toBe(1)
   for (const example of cases) {
-    expect(Object.keys(example)).toEqual(['id', 'input', 'sides'])
+    expect(Object.keys(example)).toEqual(['id', 'input', 'part', 'sides'])
     expect(example.input).toEqual([expect.any(Number)])
     expect(example.sides).toMatch(/^left \{"\$bigint":"-?\d+"\}, right \{"\$bigint":"-?\d+"\}$/)
   }
@@ -466,6 +476,21 @@ test('examples hide which cases are mutants, and --answers prints only what diff
   const [skipped, ...others] = Object.entries(correct)
   expect(judged(Object.fromEntries(others))).toMatchObject({ status: 1, differences: [{ id: skipped?.[0] }] })
   expect(judged({ ...correct, [cases[0]?.id ?? '']: 'maybe' }).status).toBe(2)
+
+  let later = 0
+  for (const seed of [1, 2, 3]) {
+    const several = { run: 'examples', name: 'Fix.fee_parts', seed } as const
+    const shown = JSON.parse((await project.property({ ...several, answers: undefined })).stdout) as { cases: { id: string; part: string }[] }
+    writeFileSync(answers, JSON.stringify(Object.fromEntries(shown.cases.map(({ id }) => [id, 'right']))))
+    const { differences } = JSON.parse((await project.property({ ...several, answers })).stdout) as { differences: { id: string }[] }
+    const broken = new Set(differences.map(({ id }) => id))
+    const parts = (isBroken: boolean) => new Set(shown.cases.flatMap(({ id, part }) => (broken.has(id) === isBroken ? [part] : [])))
+    expect([shown.cases.length, broken.size, parts(false).size]).toEqual([6, 3, 3])
+    expect([...parts(false)]).toEqual(expect.arrayContaining([...parts(true)]))
+    if ([...parts(true)].some((part) => !part.startsWith('0 <'))) later += 1
+  }
+  // Otherwise real cases that only ever show the first part would pass as well.
+  expect(later).toBeGreaterThan(0)
 
   const saved = project.path('lean/Fix/Small.mutation.json')
   const result = readFileSync(saved, 'utf8')

@@ -5,6 +5,7 @@ import Acceptance.Refactored.Equiv
 import Acceptance.Shapes.Equiv
 import Acceptance.Patterns.Equiv
 import Acceptance.PatternVariants.Equiv
+import Acceptance.Brands.Equiv
 
 /-! Fails the build unless the refactored golden example renders to its committed files, its
 equivalence theorems all check, and its property proofs are Golden's with only the module name
@@ -90,8 +91,24 @@ private def patternVariants : IO Ast.Module := Ast.Module.load "Acceptance/Patte
   let m ← patternVariants
   let actual ← checkModule m `Acceptance.PatternVariants `Acceptance.PatternVariants
   let expected := m.functions.map fun f => ({ name := f.name, status := "proven", reasons := [] } : Verdict)
-  unless actual.length == 27 && actual == expected do
-    throwError "patternVariants: expected 27 proven functions, got {repr (actual.filter (·.status != "proven"))}"
+  unless actual.length == 31 && actual == expected do
+    throwError "patternVariants: expected 31 proven functions, got {repr (actual.filter (·.status != "proven"))}"
+
+private def brands : IO Ast.Module := Ast.Module.load "Acceptance/Brands.ast.json"
+
+#eval show IO Unit from do
+  let m ← brands
+  let defs ← IO.FS.readFile "Acceptance/Brands.lean"
+  let equiv ← IO.FS.readFile "Acceptance/Brands/Equiv.lean"
+  throwAll (mismatch "Acceptance/Brands.lean" defs (renderDefs m "Acceptance.Brands") ++
+    mismatch "Acceptance/Brands/Equiv.lean" equiv (renderEquiv m "Acceptance.Brands"))
+
+#eval show MetaM Unit from do
+  let m ← brands
+  let actual ← checkModule m `Acceptance.Brands `Acceptance.Brands
+  let expected := m.functions.map fun f => ({ name := f.name, status := "proven", reasons := [] } : Verdict)
+  unless actual.length == 7 && actual == expected do
+    throwError "brands: expected 7 proven functions, got {repr (actual.filter (·.status != "proven"))}"
 
 private def renamed (line : String) : String :=
   match line with

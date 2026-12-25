@@ -50,8 +50,8 @@ jobs:
         run: >-
           docker run --rm -u root -e ELAN_HOME=/builder/.elan -e BASE -v "$GITHUB_WORKSPACE:/workspace" -w /workspace zodac-dev:ci
           -c 'git config --global --add safe.directory /workspace && case "$BASE" in
-          *[!0]*) pnpm zodac verify --config zodac.config.json --base "$BASE" ;;
-          *) pnpm zodac verify --config zodac.config.json ;;
+          *[!0]*) pnpm zodac verify --config zodac.config.json --base "$BASE" && node scripts/programs-shares.mjs --base "$BASE" ;;
+          *) pnpm zodac verify --config zodac.config.json && node scripts/programs-shares.mjs --base "$BASE" ;;
           esac'
 
   # The deep run, only after the checks pass: each change gets 100,000 cases per function and 2,000 generated programs,
@@ -97,7 +97,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: regressions
-          path: lean/**/*.regressions.json
+          path: |
+            lean/**/*.regressions.json
+            packages/cli/programs/regressions/*.txt
           if-no-files-found: ignore
 
   # What an adopter does: packs Zodac, installs it into an empty project, and takes one property through its approval.

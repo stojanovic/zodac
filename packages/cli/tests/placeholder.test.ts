@@ -1,8 +1,9 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
+import { toolProject } from '@zodac/properties/lean-project'
 import { beforeAll, expect, test, vi } from 'vitest'
 import { lakeBuild } from '../src/lake.ts'
-import { type Failed, recheck } from '../src/placeholder.ts'
+import { compileCopy, type Failed, recheck } from '../src/placeholder.ts'
 import { copyOf, type Name, stubPathWithoutNode22, temporaryDir, twoModules } from './lean-project.ts'
 
 const timeout = 600_000
@@ -63,7 +64,7 @@ function copy() {
       vi.unstubAllEnvs()
     }
   }
-  return { lean, edit, breakProof, append, judge }
+  return { lean, targets, edit, breakProof, append, judge }
 }
 
 const rejected = (name: Name, line: number, message = 'broken on purpose') => `unproven: Lean rejected the proof: ${message} (Fix/${name}/Equiv.lean:${line})`
@@ -160,6 +161,15 @@ test('a module that imports one left out is left out too', { timeout }, async ()
   const { append, judge } = copy()
   append('Base', 'def x : Int := "x"\n')
   expect(await judge()).toEqual({})
+})
+
+test('a copy whose compilation passes the time limit is given up', { timeout }, async () => {
+  const { lean, targets } = copy()
+  const built = temporaryDir('zodac-built-')
+  const env = { ...process.env, LEAN_PATH: [join(lean, '.lake/build/lib/lean'), toolProject(lean).leanPath].join(delimiter) }
+  const failed = { target: targets.Base, log: '' }
+  expect(await compileCopy(built, failed, { cwd: lean, env })).toEqual([])
+  expect(await compileCopy(built, failed, { cwd: lean, env, timeout: 1 })).toBeUndefined()
 })
 
 test('without a lean program no module is judged', { timeout }, async () => {

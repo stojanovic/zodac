@@ -1,0 +1,6 @@
+// refused: deductBooking: Lean accepts the proof and the checker does not: statement differs from the expected statement
+import { min } from '@zodac/stdlib'
+
+export function deductBooking<T>(rate: readonly T[], team: (tax: T) => bigint, offer: bigint): bigint {
+  return rate.reduce((profit, tax) => min(profit, (team(tax) - offer)), 3n)
+}

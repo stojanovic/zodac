@@ -27,6 +27,8 @@ export type Case = {
   readonly conjunct?: string
   readonly hypothesis?: string
   readonly sides?: string
+  /** Of a held case: every conjunct the input reached, in the order of the statement. */
+  readonly parts?: readonly { readonly conjunct: string; readonly sides: string }[]
 }
 
 export type Tested = {

@@ -444,6 +444,18 @@ partial def logical (s : Scope) (e : Ast.Expr) : String :=
   | .not _ => inline s none e
   | _ => wrap s e (inline s none e)
 
+/-- The condition of a checked brand as a proposition, which is how the statement checker builds the predicate of its
+subtype. `&&` would make it a `Bool` that Lean coerces, and that is another predicate. -/
+partial def proposition (s : Scope) : Ast.Expr → String
+  | .and a b => s!"{junct s a} ∧ {junct s b}"
+  | .or a b => s!"{junct s a} ∨ {junct s b}"
+  | .not a => "¬" ++ wrap s a (proposition s a)
+  | e => inline s none e
+
+partial def junct (s : Scope) : Ast.Expr → String
+  | e@(.not _) => proposition s e
+  | e => wrap s e (proposition s e)
+
 partial def render (s : Scope) (want : Option Ast.Ty) : Ast.Expr → String
   | .int n => intLit n
   | .bool b => toString b
@@ -462,7 +474,7 @@ partial def render (s : Scope) (want : Option Ast.Ty) : Ast.Expr → String
   | .or a b => s!"{logical s a} || {logical s b}"
   | .not a => "!" ++ wrap s a (inline s none a)
   | e@(.ite c t f) => match s.ctor? e with
-    | some (c, p) => s!"(if {s.proofName} : {inline s none c} then some ⟨{inline s (some .int) p}, {s.proofName}⟩ else none)"
+    | some (c, p) => s!"(if {s.proofName} : {proposition s c} then some ⟨{inline s (some .int) p}, {s.proofName}⟩ else none)"
     | none => s!"(if {inline s none c} then {inline s want t} else {inline s want f})"
   | e@(.let_ x type v body) => match s.unconsArms? e, type with
     | some (xs, arms), _ =>
@@ -600,7 +612,7 @@ partial def statement (s : Scope) (p : Place) (e : Ast.Expr) : String :=
   match s.ctor? e with
   | some (c, v) =>
     let h := s.proofName
-    s!"{line}if {h} : {inline s none c} then\n{pad (p.indent + 2)}some ⟨{inline s (some .int) v}, {h}⟩\n" ++
+    s!"{line}if {h} : {proposition s c} then\n{pad (p.indent + 2)}some ⟨{inline s (some .int) v}, {h}⟩\n" ++
       s!"{line}else\n{pad (p.indent + 2)}none"
   | none => match e with
     | .let_ x type v body => match s.unconsArms? e, type with
@@ -865,7 +877,7 @@ private def typeBlock (m : Ast.Module) : Ast.TypeDecl → List String
     instances m decl s!"{name}.encode__mk"
   | .brand name base (some (param, predicate)) =>
     let scope : Scope := { types := m.types, results := [], vars := [(param, base)] }
-    ["abbrev " ++ name ++ " := { " ++ param ++ " : " ++ renderTy base ++ " // " ++ inline scope none predicate ++ " }"]
+    ["abbrev " ++ name ++ " := { " ++ param ++ " : " ++ renderTy base ++ " // " ++ proposition scope predicate ++ " }"]
   | .brand name base none => [s!"abbrev {name} := {renderTy base}"]
   | decl@(.union name tag variants) =>
     let lemmas := variants.map fun fields =>
@@ -1237,12 +1249,17 @@ private def within (m : Ast.Module) (f : Ast.Function) : List String :=
   let bound (p : Ast.Param) : List String × List Ast.Ty := match p.type with
     | .function ps _ => (boundNames (f.params.map (·.name)) ps.length, ps)
     | _ => ([], [])
-  let hyps (holds : String → String → String) : String := " ".intercalate (fns.map fun p =>
+  let hyp (holds : String → String → String) (p : Ast.Param) : String :=
     let (bs, ps) := bound p
     let value := s!"{p.name}v [{", ".intercalate (bs.map (s!"encode {·}"))}]"
-    s!"(h{p.name} : {forallOf bs ps} {holds value (applyTo p.name bs)})")
-  let atTable (t : String) : String := hyps fun value call => s!"applyValue (limit {t}) {value} = .ok (encode {call})"
-  let applies := hyps fun value call => s!"Applies table {value} (encode {call})"
+    s!"(h{p.name} : {forallOf bs ps} {holds value (applyTo p.name bs)})"
+  let atTable (t : String) : String :=
+    " ".intercalate (fns.map (hyp fun value call => s!"applyValue (limit {t}) {value} = .ok (encode {call})"))
+  -- The statement checker binds the parts of one parameter together, before the next parameter.
+  let checkedBinders := String.join (f.params.map fun p =>
+    if isFunction p.type then
+      s!" ({p.name}v : Value) ({p.name} : {renderTy p.type})\n    {hyp (fun value call => s!"Applies table {value} (encode {call})") p}"
+    else s!" ({p.name} : {renderTy p.type})")
   let lifts := fns.map fun p =>
     let bs := " ".intercalate (bound p).1
     s!"fun {bs} => limit_apply.mpr (h{p.name} {bs})"
@@ -1262,8 +1279,7 @@ private def within (m : Ast.Module) (f : Ast.Function) : List String :=
      s!"    {atTable "table"} :\n" ++
      s!"    limit table \"{f.name}\" [{args}] = .ok (encode {applied}) :=\n" ++
      s!"  {f.name}__within table (fun _ _ h => h) {" ".intercalate (values ++ fnNames ++ fnNames.map ("h" ++ ·))}",
-   s!"theorem {f.name}__correct{typed} {fnBinders}\n" ++
-     s!"    {applies} :\n" ++
+   s!"theorem {f.name}__correct{typeBinders f.typeParams true}{checkedBinders} :\n" ++
      s!"    Returns table \"{f.name}\" [{args}] (encode {applied}) :=\n" ++
      s!"  limit_ok.mp ({f.name}__limit {" ".intercalate (values ++ fnNames ++ liftArgs)})"]
 

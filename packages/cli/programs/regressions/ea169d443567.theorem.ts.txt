@@ -1,0 +1,6 @@
+// refused: allocateSupplier: Lean accepts the proof and the checker does not: statement differs from the expected statement
+import { max } from '@zodac/stdlib'
+
+export function allocateSupplier<T>(expiredClaim: readonly T[], seat: (internalDebit: T) => bigint, grossTariff: bigint): bigint {
+  return expiredClaim.reduce((tariff, internalDebit) => max(tariff, (seat(internalDebit) + grossTariff)), 8n)
+}

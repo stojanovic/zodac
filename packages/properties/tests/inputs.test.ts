@@ -1,4 +1,7 @@
-import type { Value } from '@zodac/codec'
+import { createHash } from 'node:crypto'
+import { queryObjects, setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
+import { encode, type Value } from '@zodac/codec'
 import type { AstExpr, AstFunction, AstType, AstTypeDecl, CmpOp } from '@zodac/frontend'
 import fc from 'fast-check'
 import { expect, test } from 'vitest'
@@ -233,4 +236,96 @@ test('the same seed gives the same inputs, another seed gives others, and each t
   expect([...requests(4).values()].map((inputs) => inputs.length)).toEqual([50, 50])
   expect(requests(4)).toEqual(requests(4))
   expect(requests(4)).not.toEqual(requests(5))
+})
+
+const bounded = spec({ i: itemType, d: int }, [cmp('eq', field(v('i'), 'last'), v('d')), cmp('lt', v('d'), field(v('i'), 'day'))])
+const itemList: AstType = { kind: 'array', element: itemType }
+const reordering = spec({ xs: itemList, ys: itemList }, [
+  { kind: 'perm', left: v('xs'), right: v('ys') },
+  { kind: 'every', array: v('xs'), item: 'x', body: cmp('ne', field(v('x'), 'day'), lit(0)) },
+])
+const unmeetable = spec({ n: int }, [cmp('lt', v('n'), lit(0)), cmp('gt', v('n'), lit(0))])
+
+test.each([
+  { name: 'met', from: bounded, nearMiss: 0, sha256: 'b4e3547d73ff61e37df07056da0ef12305a52efd3600fa1894b171ad3d9a3bf0' },
+  { name: 'met, then moved', from: bounded, nearMiss: 0.5, sha256: 'f9519643b594a2c3b8bcedf20d8f57770c15de92063dc1a8460752e4cf9ae24f' },
+  { name: 'on a reordered list, met, then moved', from: reordering, nearMiss: 0.5, sha256: 'eda0d9c778cd0374c62b47a439e1452b1eea7d1cf73f64037c32fe54c2c03333' },
+  { name: 'never met', from: unmeetable, nearMiss: 0, sha256: 'a673b14a6cf488c190c90d1b936ec41f2a78c2d12abfe7f9ba96664bb10f9e10' },
+])('a seed keeps the inputs it has always given: hypotheses $name', ({ from, nearMiss, sha256 }) => {
+  const inputs = requestsFor(new Map([['one', from]]), { runs: 200, seed: 7, nearMiss }).get('one') ?? []
+  expect(inputs).toHaveLength(200)
+  expect(createHash('sha256').update(encode(inputs)).digest('hex')).toBe(sha256)
+})
+
+test('a requested input is a plain array, whether or not its hypotheses were met', () => {
+  const specs = new Map([
+    ['met', bounded],
+    ['never met', unmeetable],
+    ['no hypotheses', spec({ n: int }, [])],
+  ])
+  for (const nearMiss of [0, 1]) {
+    for (const [name, inputs] of requestsFor(specs, { runs: 50, seed: 1, nearMiss })) {
+      expect(inputs).toHaveLength(50)
+      for (const input of inputs) expect(Object.hasOwn(input, fc.cloneMethod), name).toBe(false)
+    }
+  }
+})
+
+function collectGarbage(): void {
+  setFlagsFromString('--expose-gc')
+  const gc = runInNewContext('gc') as () => void
+  gc()
+}
+
+test('a try that failed is released while the next ones are drawn, also after a repair', { timeout: 60_000 }, () => {
+  class Made {
+    readonly day: bigint
+    readonly last: bigint | null = null
+    constructor(day: bigint) {
+      this.day = day
+    }
+  }
+  const COUNTED_AT = 1000
+  let made = 0
+  let alive: number | undefined
+  const items = fc.bigInt({ min: 0n, max: 1000n }).map((day): Item => {
+    made += 1
+    if (made === COUNTED_AT) alive = queryObjects(Made, { format: 'count' })
+    return new Made(day)
+  })
+  const no: Known = { run: () => false, ast: fn('no', { n: int }, { kind: 'bool', value: false }) }
+  const ints: AstType = { kind: 'array', element: int }
+  const from = spec({ a: int, b: int, i: itemType, xs: ints, ys: ints }, [
+    cmp('lt', v('a'), v('b')),
+    { kind: 'perm', left: v('xs'), right: v('ys') },
+    { kind: 'call', fn: 'M.no', args: [v('a')] },
+  ])
+  draw(from, { functions: new Map([['M.no', no]]), inputs: { 'M.Item': items } })
+  expect(alive).toBeGreaterThan(0)
+  expect(alive).toBeLessThan(COUNTED_AT / 4)
+})
+
+test.each([
+  { name: 'met on every third try', every: 3, nearMiss: 0 },
+  { name: 'met on every third try, then moved', every: 3, nearMiss: 1 },
+  { name: 'never met', every: Infinity, nearMiss: 0 },
+])('a drawn input releases the tries made for it: hypotheses $name', async ({ every, nearMiss }) => {
+  const tried: WeakRef<Item>[] = []
+  const items = fc.bigInt({ min: 0n, max: 1000n }).map((day): Item => {
+    const made: Item = { day, last: null }
+    tried.push(new WeakRef(made))
+    return made
+  })
+  let calls = 0
+  const sometimes: Known = { run: () => ++calls % every === 0, ast: fn('sometimes', { i: itemType }, { kind: 'bool', value: false }) }
+  const from = spec({ i: itemType }, [{ kind: 'call', fn: 'M.sometimes', args: [v('i')] }])
+  const held = draw<[Item]>(from, { functions: new Map([['M.sometimes', sometimes]]), inputs: { 'M.Item': items }, nearMiss })
+  expect(tried.length).toBeGreaterThan(held.length)
+  // A WeakRef keeps its target until the job that made or read it ends.
+  await new Promise((resolve) => setImmediate(resolve))
+  collectGarbage()
+  const drawn = new Set(held.map(([i]) => i))
+  const alive = tried.map((ref) => ref.deref()).filter((i) => i !== undefined)
+  // The tries of the last draw can outlive it. Inputs that kept theirs would keep at least one each.
+  expect(alive.filter((i) => !drawn.has(i)).length).toBeLessThan(RUNS / 10)
 })

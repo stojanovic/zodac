@@ -10,13 +10,14 @@ import { functionCalls } from './lock.ts'
 import type { Verdict } from './report.ts'
 import { brokenProofs, checkedVerdicts, CheckError, type Target } from './statements.ts'
 
-type Options = { readonly cwd: string; readonly env: NodeJS.ProcessEnv }
+/** `timeout` is the limit of each `lean` process, in milliseconds. */
+export type Options = { readonly cwd: string; readonly env: NodeJS.ProcessEnv; readonly timeout?: number }
 
 /** A module whose equivalence file did not build, with the log of building it alone. */
 export type Failed = { readonly target: Target; readonly log: string }
 
 /** A module that compiled, with Lean's message for each of its functions that has a replaced proof. */
-type Compiled = { readonly target: Target; readonly rejected: ReadonlyMap<string, string> }
+export type Compiled = { readonly target: Target; readonly rejected: ReadonlyMap<string, string> }
 
 /**
  * The verdicts of modules whose equivalence files do not build, from copies in which every failed proof is a `sorry`.
@@ -68,7 +69,7 @@ async function linkBuilt(root: string, copy: string, failed: readonly Target[]):
 }
 
 /** Compiles a copy of the equivalence file. Returns the errors of the proofs it replaced, or undefined when it gives up. */
-async function compileCopy(copy: string, { target: { module }, log }: Failed, options: Options): Promise<readonly LeanError[] | undefined> {
+export async function compileCopy(copy: string, { target: { module }, log }: Failed, options: Options): Promise<readonly LeanError[] | undefined> {
   const path = `${modulePath(module)}/Equiv.lean`
   const file = join(copy, path)
   const committed = await readIfExists(join(options.cwd, path))
@@ -132,7 +133,7 @@ function leanErrors(stdout: string): readonly LeanError[] {
 }
 
 /** Undefined when there is no `lean` to start. */
-async function startLean(args: readonly string[], options: Options): Promise<LakeRun | undefined> {
+export async function startLean(args: readonly string[], options: Options): Promise<LakeRun | undefined> {
   try {
     return await runProgram('lean', args, options)
   } catch (error) {
@@ -141,10 +142,10 @@ async function startLean(args: readonly string[], options: Options): Promise<Lak
   }
 }
 
-const SORRY = 'unapproved axioms: sorryAx'
+export const SORRY = 'unapproved axioms: sorryAx'
 
 /** Turns the checker's verdicts on the copies into verdicts on the committed files. Never makes one proven. */
-function blame(
+export function blame(
   compiled: readonly Compiled[],
   checked: readonly (readonly Verdict[])[],
   asts: ReadonlyMap<string, AstModule>,

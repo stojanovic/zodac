@@ -32,7 +32,8 @@ export const errorsIn = (log: string, file: string): readonly LeanError[] =>
     path === file ? [{ line: Number(line), message }] : [],
   )
 
-type RunOptions = { readonly cwd: string; readonly env?: NodeJS.ProcessEnv }
+/** After `timeout` milliseconds the program is killed, and the run's code is null. */
+type RunOptions = { readonly cwd: string; readonly env?: NodeJS.ProcessEnv; readonly timeout?: number }
 
 export function runProgram(file: string, args: readonly string[], options: RunOptions): Promise<LakeRun> {
   return new Promise((done, fail) => {

@@ -52,6 +52,8 @@ These rules apply to people and agents alike. The tooling in `.claude/` assumes 
 | `pnpm zodac mutate` | Changes the code in small ways and lists the changes no property notices. |
 | `pnpm zodac property list` | Every property, its status, and what moved since it was approved. [docs/properties.md](docs/properties.md) has the other `property` commands. |
 | `pnpm zodac init` | Writes the files of a new Zodac project. It takes no `--config` and works only from an installed copy, so not in this repository. |
+| `pnpm programs check` | Compiles, proves and runs the random programs of `packages/cli/programs/shares.json` and every saved failure. Fails when a program fails or a share is lower than in that file. |
+| `pnpm programs update` | Runs the same programs and writes the new shares. A lower share needs `--decision <id>`. |
 | `make step-test FILES="..."` | The tests that cover exactly those files: vitest for JS/TS, `lake build <Module>` for Lean. |
 | `make step-check FILES="..."` | Format, lint, type-check, Lean build with the `sorry` check, and banned words, for exactly those files. |
 
@@ -70,6 +72,15 @@ These rules apply to people and agents alike. The tooling in `.claude/` assumes 
 6. **Tightening a rule CI enforces is a decision**, classed under `.claude/DECISION-CLASS.md`: it can fail code outside the change.
 
 This lint setup is for the repo's own code. The lint plugin Zodac ships for `.theorem.ts` files is a product package with its own rules.
+
+## Shares of proven programs
+
+`packages/cli/programs/shares.json` holds the seed and the number of the random programs, and for each shape of function the share that Zodac proves.
+
+- **CI fails when a share falls**, both against that file and against the file in the base commit.
+- **A share goes down only with a decision of the developer**, named with `pnpm programs update --decision <id>`. The same goes for another seed or fewer programs, which could hide it. The decision has to be new: record it in the change that lowers the share. An agent whose change lowers a share stops and asks.
+- **A saved failure stays.** A program that failed is saved in `packages/cli/programs/regressions`. Commit it with the fix and keep it there afterwards: every later run checks it again.
+- **`LEAN_WORDS` in `packages/cli/src/programs/words.ts` is extended by hand** when a new Lean version adds keywords.
 
 ## Decisions
 

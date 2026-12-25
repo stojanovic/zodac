@@ -4,14 +4,21 @@ import { createHash } from 'node:crypto'
 export type HeldCase = {
   readonly input: unknown
   readonly outcome: 'held' | 'failed' | 'no-premise' | 'invalid'
-  readonly sides?: string
+  /** The parts of the statement the input reached, in the order of the statement. */
+  readonly parts?: readonly { readonly part: string; readonly sides: string }[]
 }
 
-/** The counterexample that killed a mutant. */
-export type KilledCase = { readonly input: unknown; readonly sides: string }
+/** The counterexample that killed a mutant, with the part of the statement that is false for it. */
+export type KilledCase = { readonly input: unknown; readonly part: string; readonly sides: string }
 
 /** `origin` is the expected answer: only `printedExamples` may be shown to the person who judges. */
-export type Example = { readonly id: string; readonly input: unknown; readonly sides: string; readonly origin: 'held' | 'killed' }
+export type Example = {
+  readonly id: string
+  readonly input: unknown
+  readonly part: string
+  readonly sides: string
+  readonly origin: 'held' | 'killed'
+}
 
 export type Examples = { readonly cases: readonly Example[]; readonly note?: string }
 
@@ -29,6 +36,9 @@ export type Difference = { readonly id: string; readonly expected?: Answer; read
 type Request = { readonly held: readonly HeldCase[]; readonly killed: readonly KilledCase[]; readonly count: number; readonly seed: number }
 
 type Candidate = Example & { readonly key: string; readonly rank: string }
+
+/** `parts` are those of the real cases, in the order they first appear. */
+type Turns = { readonly kills: readonly Candidate[]; readonly parts: readonly string[]; readonly slots: number }
 
 const ID_LENGTH = 12
 const SEPARATOR = ', right '
@@ -118,18 +128,36 @@ function distinct(candidates: readonly Candidate[]): Candidate[] {
   return candidates.filter(({ key }) => !seen.has(key) && seen.add(key))
 }
 
+/** Real cases that show the parts in turn: a part that only one kind of case shows would tell the kinds apart. */
+function takeTurns(pool: readonly Candidate[], { kills, parts, slots }: Turns): Candidate[] {
+  const taken = new Set(kills.map(({ key }) => key))
+  const shown = [...new Set([...kills.map(({ part }) => part), ...parts])]
+  const picked: Candidate[] = []
+  while (picked.length < slots) {
+    const part = shown[picked.length % shown.length]
+    const unused = pool.filter(({ key }) => !taken.has(key))
+    const next = unused.find((candidate) => candidate.part === part) ?? unused[0]
+    if (next === undefined) break
+    picked.push(next)
+    taken.add(next.key)
+  }
+  return picked
+}
+
 /** Half the cases from each side, in an order fixed by the seed, and no input twice. */
 export function exampleCases({ held, killed, count, seed }: Request): Examples {
-  const candidate = ({ input, sides }: KilledCase, origin: Example['origin']): Candidate => {
+  const candidate = ({ input, part, sides }: KilledCase, origin: Example['origin']): Candidate => {
     const canonical = sorted(input)
     const key = JSON.stringify(canonical)
-    const id = sha256(JSON.stringify([key, sides])).slice(0, ID_LENGTH)
-    return { id, input: readable(canonical), sides, origin, key, rank: sha256(`pick ${seed} ${id}`) }
+    const id = sha256(JSON.stringify([key, part, sides])).slice(0, ID_LENGTH)
+    return { id, input: readable(canonical), part, sides, origin, key, rank: sha256(`pick ${seed} ${id}`) }
   }
   const byRank = (a: Candidate, b: Candidate) => compare(a.rank, b.rank)
 
-  const real = held.flatMap(({ input, outcome, sides }) => (outcome === 'held' && sides !== undefined ? [candidate({ input, sides }, 'held')] : []))
-  const heldPool = distinct(nearestFirst(real.toSorted(byRank)))
+  const real = held.flatMap(({ input, outcome, parts = [] }) =>
+    outcome === 'held' ? parts.map(({ part, sides }) => candidate({ input, part, sides }, 'held')) : [],
+  )
+  const heldPool = nearestFirst(real.toSorted(byRank))
   const heldKeys = new Set(heldPool.map(({ key }) => key))
   // Inputs only the kills have come first, so a scarce held input is not used up by a kill.
   const killedPool = distinct(
@@ -138,14 +166,13 @@ export function exampleCases({ held, killed, count, seed }: Request): Examples {
 
   const half = Math.floor(count / 2)
   const kills = killedPool.slice(0, half)
-  const taken = new Set(kills.map(({ key }) => key))
-  const reals = heldPool.filter(({ key }) => !taken.has(key)).slice(0, count - kills.length)
-  for (const { key } of reals) taken.add(key)
+  const reals = takeTurns(heldPool, { kills, parts: real.map(({ part }) => part), slots: count - kills.length })
+  const taken = new Set([...kills, ...reals].map(({ key }) => key))
   const extra = killedPool.filter(({ key }) => !taken.has(key)).slice(0, count - kills.length - reals.length)
 
   // A second hash: ordering by `rank` would put the kills first, since they were picked for their low ranks.
   const cases = [...kills, ...reals, ...extra]
-    .map(({ id, input, sides, origin }) => ({ example: { id, input, sides, origin }, place: sha256(`order ${seed} ${id}`) }))
+    .map(({ id, input, part, sides, origin }) => ({ example: { id, input, part, sides, origin }, place: sha256(`order ${seed} ${id}`) }))
     .toSorted((a, b) => compare(a.place, b.place))
     .map(({ example }) => example)
 
@@ -160,7 +187,7 @@ export function exampleCases({ held, killed, count, seed }: Request): Examples {
 export function printedExamples(theorem: string, { cases, note }: Examples): PrintedExamples {
   return {
     theorem,
-    cases: cases.map(({ id, input, sides }) => ({ id, input, sides })),
+    cases: cases.map(({ id, input, part, sides }) => ({ id, input, part, sides })),
     ...(note === undefined ? {} : { note }),
   }
 }

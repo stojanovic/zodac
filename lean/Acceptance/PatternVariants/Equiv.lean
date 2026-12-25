@@ -205,6 +205,60 @@ theorem allWeights__correct (orders : List Order) :
     Returns table "allWeights" [encode orders] (encode (allWeights orders)) :=
   limit_ok.mp (allWeights__limit orders)
 
+/-- Exported with a function-typed parameter: stated over every table extending this module's, because the
+function value a caller passes may be a lambda that exists only in the caller's table. -/
+theorem scaledSum__within (t : Table) (ht : table.Extends t) {T : Type} [Encode T] (items : List T) (amountv : Value) (scale : Int)
+    (amount : T → Int) (hamount : ∀ x : T, applyValue (limit t) amountv [encode x] = .ok (encode (amount x))) :
+    limit t "scaledSum" [encode items, amountv, encode scale] = .ok (encode (scaledSum items amount scale)) := by
+  apply limit_call scaledSum__ast (ht _ _ rfl) rfl
+  translation_equiv [scaledSum__ast, scaledSum]
+
+theorem scaledSum__limit {T : Type} [Encode T] (items : List T) (amountv : Value) (scale : Int) (amount : T → Int)
+    (hamount : ∀ x : T, applyValue (limit table) amountv [encode x] = .ok (encode (amount x))) :
+    limit table "scaledSum" [encode items, amountv, encode scale] = .ok (encode (scaledSum items amount scale)) :=
+  scaledSum__within table (fun _ _ h => h) items amountv scale amount hamount
+
+theorem scaledSum__correct {T : Type} [Encode T] (items : List T) (amountv : Value) (amount : T → Int)
+    (hamount : ∀ x : T, Applies table amountv [encode x] (encode (amount x))) (scale : Int) :
+    Returns table "scaledSum" [encode items, amountv, encode scale] (encode (scaledSum items amount scale)) :=
+  limit_ok.mp (scaledSum__limit items amountv scale amount fun x => limit_apply.mpr (hamount x))
+
+/-- Exported with a function-typed parameter: stated over every table extending this module's, because the
+function value a caller passes may be a lambda that exists only in the caller's table. -/
+theorem sumWhere__within (t : Table) (ht : table.Extends t) {T : Type} [Encode T] (isKeptv : Value) (items : List T) (amountv : Value)
+    (isKept : T → Bool) (amount : T → Int) (hisKept : ∀ x : T, applyValue (limit t) isKeptv [encode x] = .ok (encode (isKept x))) (hamount : ∀ x : T, applyValue (limit t) amountv [encode x] = .ok (encode (amount x))) :
+    limit t "sumWhere" [isKeptv, encode items, amountv] = .ok (encode (sumWhere isKept items amount)) := by
+  apply limit_call sumWhere__ast (ht _ _ rfl) rfl
+  translation_equiv [sumWhere__ast, sumWhere]
+
+theorem sumWhere__limit {T : Type} [Encode T] (isKeptv : Value) (items : List T) (amountv : Value) (isKept : T → Bool) (amount : T → Int)
+    (hisKept : ∀ x : T, applyValue (limit table) isKeptv [encode x] = .ok (encode (isKept x))) (hamount : ∀ x : T, applyValue (limit table) amountv [encode x] = .ok (encode (amount x))) :
+    limit table "sumWhere" [isKeptv, encode items, amountv] = .ok (encode (sumWhere isKept items amount)) :=
+  sumWhere__within table (fun _ _ h => h) isKeptv items amountv isKept amount hisKept hamount
+
+theorem sumWhere__correct {T : Type} [Encode T] (isKeptv : Value) (isKept : T → Bool)
+    (hisKept : ∀ x : T, Applies table isKeptv [encode x] (encode (isKept x))) (items : List T) (amountv : Value) (amount : T → Int)
+    (hamount : ∀ x : T, Applies table amountv [encode x] (encode (amount x))) :
+    Returns table "sumWhere" [isKeptv, encode items, amountv] (encode (sumWhere isKept items amount)) :=
+  limit_ok.mp (sumWhere__limit isKeptv items amountv isKept amount (fun x => limit_apply.mpr (hisKept x)) fun x => limit_apply.mpr (hamount x))
+
+theorem scaledRanks__lambda1__limit (order : Order) :
+    limit table "scaledRanks__lambda1" [encode order] = .ok (encode (scaledRanks__lambda1 order)) := by
+  translation_call scaledRanks__lambda1__ast [scaledRanks__lambda1__ast, scaledRanks__lambda1]
+
+theorem scaledRanks__lambda1__correct (order : Order) :
+    Returns table "scaledRanks__lambda1" [encode order] (encode (scaledRanks__lambda1 order)) :=
+  limit_ok.mp (scaledRanks__lambda1__limit order)
+
+theorem scaledRanks__limit (orders : List Order) (scale : Int) :
+    limit table "scaledRanks" [encode orders, encode scale] = .ok (encode (scaledRanks orders scale)) := by
+  translation_call scaledRanks__ast [scaledRanks__ast, scaledRanks, scaledRanks__lambda1__limit]
+    calls [scaledSum__within table (fun _ _ h => h) _ _ _ (fun order => order.rank)]
+
+theorem scaledRanks__correct (orders : List Order) (scale : Int) :
+    Returns table "scaledRanks" [encode orders, encode scale] (encode (scaledRanks orders scale)) :=
+  limit_ok.mp (scaledRanks__limit orders scale)
+
 theorem bestAndCount__limit (orders : List Order) :
     limit table "bestAndCount" [encode orders] = .ok (encode (bestAndCount orders)) := by
   translation_call bestAndCount__ast [bestAndCount__ast, bestAndCount, ← bestAndCount__loop1.encode__mk]

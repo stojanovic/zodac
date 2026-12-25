@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-// The deep run in CI: DRT on every module of zodac.config.json, the semantics run, then the property tests, the mutation
-// run and the report. Both workflows run this script.
+// The deep run in CI: DRT on every module of zodac.config.json, the semantics run, the random programs
+// (packages/cli/src/programs/main.ts: `check` on a push, `sample` on a new seed in the weekly run), then the property
+// tests, the mutation run and the report. Both workflows run this script.
 import { spawnSync } from 'node:child_process'
 import { randomInt } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 const CLI = ['node', 'packages/cli/src/main.ts']
+const PROGRAMS = ['node', 'packages/cli/src/programs/main.ts']
 
 // The commands run from the repo root, where zodac.config.json lives, so the relative paths below resolve there.
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -20,9 +22,11 @@ export function commands({ runs, programs, semanticsRuns, base, weeklySeed }) {
   const against = base === undefined ? [] : ['--base', base]
   const seed = weeklySeed === undefined ? [] : ['--seed', String(weeklySeed)]
   const mutateRuns = weeklySeed === undefined ? [] : ['--runs', '1000']
+  const randomPrograms = weeklySeed === undefined ? ['check'] : ['sample', '--programs', '2000', ...seed]
   return [
     [...CLI, 'drt', '--config', CONFIG, '--runs', String(runs)],
     [...CLI, 'semantics', '--programs', String(programs), '--runs', String(semanticsRuns)],
+    [...PROGRAMS, ...randomPrograms],
     [...CLI, 'test', '--config', CONFIG, ...seed],
     [...CLI, 'mutate', '--config', CONFIG, ...against, ...mutateRuns, ...seed],
     [...CLI, 'verify', '--config', CONFIG, ...against],

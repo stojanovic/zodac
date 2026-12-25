@@ -8,10 +8,11 @@ const root = resolve(import.meta.dirname, '..')
 const numbers = { runs: 7, programs: 3, semanticsRuns: 5 }
 const BASE = 'c04c7d8000000000000000000000000000000000'
 
-test('commands runs drt, semantics, test, mutate and last verify', () => {
+test('commands runs drt, semantics, the random programs, test, mutate and last verify', () => {
   expect(commands(numbers)).toEqual([
     ['node', 'packages/cli/src/main.ts', 'drt', '--config', 'zodac.config.json', '--runs', '7'],
     ['node', 'packages/cli/src/main.ts', 'semantics', '--programs', '3', '--runs', '5'],
+    ['node', 'packages/cli/src/programs/main.ts', 'check'],
     ['node', 'packages/cli/src/main.ts', 'test', '--config', 'zodac.config.json'],
     ['node', 'packages/cli/src/main.ts', 'mutate', '--config', 'zodac.config.json'],
     ['node', 'packages/cli/src/main.ts', 'verify', '--config', 'zodac.config.json'],
@@ -20,14 +21,16 @@ test('commands runs drt, semantics, test, mutate and last verify', () => {
 
 test('commands gives the base to mutate and verify', () => {
   expect(commands({ ...numbers, base: BASE }).slice(2)).toEqual([
+    ['node', 'packages/cli/src/programs/main.ts', 'check'],
     ['node', 'packages/cli/src/main.ts', 'test', '--config', 'zodac.config.json'],
     ['node', 'packages/cli/src/main.ts', 'mutate', '--config', 'zodac.config.json', '--base', BASE],
     ['node', 'packages/cli/src/main.ts', 'verify', '--config', 'zodac.config.json', '--base', BASE],
   ])
 })
 
-test('commands with a weekly seed gives it to test and mutate, and mutates at 1000 runs', () => {
+test('commands with a weekly seed samples 2000 new programs, gives the seed to test and mutate, and mutates at 1000 runs', () => {
   expect(commands({ ...numbers, weeklySeed: 42 }).slice(2)).toEqual([
+    ['node', 'packages/cli/src/programs/main.ts', 'sample', '--programs', '2000', '--seed', '42'],
     ['node', 'packages/cli/src/main.ts', 'test', '--config', 'zodac.config.json', '--seed', '42'],
     ['node', 'packages/cli/src/main.ts', 'mutate', '--config', 'zodac.config.json', '--runs', '1000', '--seed', '42'],
     ['node', 'packages/cli/src/main.ts', 'verify', '--config', 'zodac.config.json'],
@@ -45,8 +48,10 @@ test('runAll runs every command after a failure and reports that one failed', ()
   expect(runAll(['mutate', 'verify'], run)).toBe(true)
 })
 
-test('the CLI accepts the commands, and drt is the project form over every config module, wallet modules included', async () => {
-  const parsed = commands({ ...numbers, base: BASE, weeklySeed: 42 }).map(([, , ...args]) => parseArgs(args))
+test('the CLI accepts the zodac commands, and drt is the project form over every config module, wallet modules included', async () => {
+  const parsed = commands({ ...numbers, base: BASE, weeklySeed: 42 })
+    .filter(([, script]) => script === 'packages/cli/src/main.ts')
+    .map(([, , ...args]) => parseArgs(args))
   const [drt, semantics, properties, mutate, verify] = parsed
   expect(drt).toEqual({ command: 'project', action: 'drt', config: CONFIG, runs: 7, seed: undefined })
   expect(semantics).toEqual({ command: 'semantics', leanProject: 'lean', programs: 3, runs: 5, seed: undefined })

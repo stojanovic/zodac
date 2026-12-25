@@ -176,6 +176,18 @@ export function allWeights(orders: readonly Order[]): readonly bigint[] {
   return weights
 }
 
+export function scaledSum<T>(items: readonly T[], amount: (item: T) => bigint, scale: bigint): bigint {
+  return items.reduce((sum, item) => sum + amount(item) * scale, 0n)
+}
+
+export function sumWhere<T>(isKept: (item: T) => boolean, items: readonly T[], amount: (item: T) => bigint): bigint {
+  return items.reduce((sum, item) => (isKept(item) ? sum + amount(item) : sum), 0n)
+}
+
+export function scaledRanks(orders: readonly Order[], scale: bigint): bigint {
+  return scaledSum(orders, (order) => order.rank, scale)
+}
+
 export function bestAndCount(orders: readonly Order[]): bigint | null {
   let best: bigint | null = null
   let count = 0n

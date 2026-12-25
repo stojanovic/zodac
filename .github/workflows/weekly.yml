@@ -55,5 +55,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: regressions
-          path: lean/**/*.regressions.json
+          path: |
+            lean/**/*.regressions.json
+            packages/cli/programs/regressions/*.txt
           if-no-files-found: ignore

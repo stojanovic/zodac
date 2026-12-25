@@ -298,6 +298,18 @@ theorem bestAndCount__loop1.encode__mk (best__loop1 : Option Int) (count__loop1 
   let weights : List Int := orders.foldl (fun weights order => weights ++ [order.rank, routeAt [order] 0]) weights
   weights
 
+@[translation_def] def scaledSum {T : Type} (items : List T) (amount : T → Int) (scale : Int) : Int :=
+  items.foldl (fun sum item => sum + ((amount item) * scale)) (0 : Int)
+
+@[translation_def] def sumWhere {T : Type} (isKept : T → Bool) (items : List T) (amount : T → Int) : Int :=
+  items.foldl (fun sum item => (if isKept item then sum + (amount item) else sum)) (0 : Int)
+
+@[translation_def] def scaledRanks__lambda1 (order : Order) : Int :=
+  order.rank
+
+@[translation_def] def scaledRanks (orders : List Order) (scale : Int) : Int :=
+  scaledSum orders (fun order => order.rank) scale
+
 @[translation_def] def bestAndCount (orders : List Order) : Option Int :=
   let best : Option Int := none
   let count : Int := 0
@@ -438,6 +450,26 @@ def allWeights__ast : FunDecl where
   params := ["orders"]
   body := .let_ "weights" (.array []) (.let_ "weights" (.foldl (.var "orders") (.var "weights") "weights" "order" (.concat (.var "weights") (.concat (.array [.field (.var "order") "rank"]) (.array [.call "routeAt" [.array [.var "order"], .int 0]])))) (.var "weights"))
 
+def scaledSum__ast : FunDecl where
+  name := "scaledSum"
+  params := ["items", "amount", "scale"]
+  body := .foldl (.var "items") (.int 0) "sum" "item" (.bin .add (.var "sum") (.bin .mul (.apply (.var "amount") [.var "item"]) (.var "scale")))
+
+def sumWhere__ast : FunDecl where
+  name := "sumWhere"
+  params := ["isKept", "items", "amount"]
+  body := .foldl (.var "items") (.int 0) "sum" "item" (.ite (.apply (.var "isKept") [.var "item"]) (.bin .add (.var "sum") (.apply (.var "amount") [.var "item"])) (.var "sum"))
+
+def scaledRanks__lambda1__ast : FunDecl where
+  name := "scaledRanks__lambda1"
+  params := ["order"]
+  body := .field (.var "order") "rank"
+
+def scaledRanks__ast : FunDecl where
+  name := "scaledRanks"
+  params := ["orders", "scale"]
+  body := .call "scaledSum" [.var "orders", .closure "scaledRanks__lambda1" [], .var "scale"]
+
 def bestAndCount__ast : FunDecl where
   name := "bestAndCount"
   params := ["orders"]
@@ -449,6 +481,6 @@ def emptyThenEmpty__ast : FunDecl where
   body := .let_ "ranks" (.array []) (.let_ "ranks" (.foldl (.var "orders") (.var "ranks") "ranks" "order" (.concat (.var "ranks") (.array [.field (.var "order") "rank"]))) (.let_ "kept" (.array []) (.let_ "kept" (.foldl (.var "orders") (.var "kept") "kept" "order" (.concat (.var "kept") (.array [.var "order"]))) (.bin .add (.length (.var "ranks")) (.length (.var "kept"))))))
 
 /-- Every function of this module. -/
-def table : Table := [weightOf__ast, orZero__ast, nullablePassedWhole__ast, nullablePassedAndTested__ast, checked__ast, valueOf__ast, resultPassedWhole__ast, resultComputed__ast, faultOfComputed__ast, boxFor__ast, switchOnComputed__ast, nestedSwitch__ast, spareRoute__ast, fieldPassedAndSwitched__ast, keepsUnion__ast, returnsUnion__ast, sumOver__ast, anyBoxed__ast, countWeights__ast, firstTwo__ast, routeAt__ast, sameLength__ast, onlyRanks__ast, countRanks__ast, allWeights__ast, bestAndCount__ast, emptyThenEmpty__ast]
+def table : Table := [weightOf__ast, orZero__ast, nullablePassedWhole__ast, nullablePassedAndTested__ast, checked__ast, valueOf__ast, resultPassedWhole__ast, resultComputed__ast, faultOfComputed__ast, boxFor__ast, switchOnComputed__ast, nestedSwitch__ast, spareRoute__ast, fieldPassedAndSwitched__ast, keepsUnion__ast, returnsUnion__ast, sumOver__ast, anyBoxed__ast, countWeights__ast, firstTwo__ast, routeAt__ast, sameLength__ast, onlyRanks__ast, countRanks__ast, allWeights__ast, scaledSum__ast, sumWhere__ast, scaledRanks__lambda1__ast, scaledRanks__ast, bestAndCount__ast, emptyThenEmpty__ast]
 
 end Acceptance.PatternVariants

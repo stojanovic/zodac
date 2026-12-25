@@ -190,12 +190,13 @@ async function examples(project: Project, { name, answers, seed }: ExamplesReque
   const given = answers === undefined ? undefined : await readAnswers(answers)
   // The kills first: a missing result should not cost a Lean run.
   const killed = await savedKills(project, facts, name)
-  const held = await heldCases(project, facts, { name, seed })
+  const { held, texts } = await heldCases(project, facts, { name, seed })
   if (held.some((found) => found.outcome === 'failed')) {
     complain([`${name} does not hold on an input, so there is nothing to judge: run zodac test --config ${project.configFile}`])
     return 1
   }
-  const found = exampleCases({ held: alike(held, killed), killed, count: EXAMPLES, seed })
+  const named = killed.map((kill) => ({ ...kill, part: sameText(kill.part, texts) }))
+  const found = exampleCases({ held: alike(held, killed), killed: named, count: EXAMPLES, seed })
   if (given === undefined) {
     print([JSON.stringify(printedExamples(name, found), null, 2)])
     return 0
@@ -205,6 +206,16 @@ async function examples(project: Project, { name, answers, seed }: ExamplesReque
   return differences.length > 0 ? 1 : 0
 }
 
+/**
+ * The part as the real cases write it. Lean marks a private name with a dagger only when it prints an imported module,
+ * as for the real cases, so the same part of a counterexample would look different.
+ */
+function sameText(part: string, texts: readonly string[]): string {
+  // Without line breaks too: the dagger can move the place where Lean breaks a long line.
+  const plain = (text: string) => text.replaceAll('✝', '').replaceAll(/\s+/g, ' ')
+  return texts.find((text) => plain(text) === plain(part)) ?? (texts.length === 1 ? (texts[0] ?? part) : part)
+}
+
 /** Drops the real inputs longer than any counterexample, which would give themselves away, while enough others are left. */
 function alike(held: readonly HeldCase[], killed: readonly { readonly input: unknown }[]): readonly HeldCase[] {
   if (killed.length === 0) return held
@@ -212,7 +223,7 @@ function alike(held: readonly HeldCase[], killed: readonly { readonly input: unk
   const longest = Math.max(...killed.map(({ input }) => size(input)))
   const kept = new Set<string>()
   return held
-    .filter(({ outcome, sides }) => outcome === 'held' && sides !== undefined)
+    .filter(({ outcome, parts = [] }) => outcome === 'held' && parts.length > 0)
     .toSorted((a, b) => size(a.input) - size(b.input))
     .filter(({ input }) => {
       const keep = size(input) <= longest || kept.size < EXAMPLES
@@ -233,13 +244,17 @@ async function savedKills({ config, configFile, current, files }: Project, facts
     if (saved === undefined || status !== 'scored') {
       throw new Error(`the mutation result for ${module} is ${saved === undefined ? 'missing' : 'stale'}: run zodac mutate --config ${configFile}`)
     }
-    kills.push(...saved.kills.filter((kill) => kill.theorem === name))
+    kills.push(...saved.kills.filter((kill) => kill.theorem === name).map(({ input, conjunct, sides }) => ({ input, part: conjunct, sides })))
   }
   return kills
 }
 
 /** What the real code does on random inputs, each written as the saved counterexamples are, so the form does not tell them apart. */
-async function heldCases(project: Project, facts: PropertyFacts, { name, seed }: { readonly name: string; readonly seed: number }): Promise<HeldCase[]> {
+async function heldCases(
+  project: Project,
+  facts: PropertyFacts,
+  { name, seed }: { readonly name: string; readonly seed: number },
+): Promise<{ readonly held: readonly HeldCase[]; readonly texts: readonly string[] }> {
   const { config, current } = project
   const { module, covers } = facts.entry
   await buildProperties(config, [facts])
@@ -255,11 +270,12 @@ async function heldCases(project: Project, facts: PropertyFacts, { name, seed }:
   const inputs = requests.get(theorem) ?? []
   const [result] = run({ lean, module, requests, each: true })
   if (result?.cases?.length !== inputs.length) throw new Error(`Lean did not judge every input of ${name}: ${result?.reason ?? result?.status ?? 'no result'}`)
-  return result.cases.map(({ outcome, sides }, i) => ({
+  const held = result.cases.map(({ outcome, parts }, i) => ({
     input: codecJson({ function: theorem, args: inputs[i] ?? [] }),
     outcome,
-    ...(sides === undefined ? {} : { sides }),
+    ...(parts === undefined ? {} : { parts: parts.map(({ conjunct, sides }) => ({ part: conjunct, sides })) }),
   }))
+  return { held, texts: result.conjuncts.map(({ text }) => text) }
 }
 
 /** The arguments as Lean writes them in a counterexample. */

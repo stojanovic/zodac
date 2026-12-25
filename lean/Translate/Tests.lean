@@ -409,6 +409,20 @@ private def nullableInt : Ast.Ty := .nullable .int
     "  i + 1",
     "  body := .ite (.bin .gt (.var \"n\") (.int 0)) (.var \"n\") (.null)"]
 
+-- Several conditions are joined as propositions in the brand and in its constructor, because the statement checker
+-- builds the subtype's predicate that way. An ordinary condition keeps the operators of `Bool`.
+#eval throwAll <|
+  let check (x : String) : Expr :=
+    .or (.bin .eq (v x) (.int 0)) (.and (.bin .ge (v x) (.int 10)) (.and (.not (.bin .gt (v x) (.int 40))) (.bin .ne (v x) (.int 13))))
+  let slot : Ast.TypeDecl := .brand "Slot" .int (some ("n", check "n"))
+  let ctor : Ast.Function := {
+    name := "slot", params := ints ["n"], result := .nullable (.brand "Slot"), body := .ite (check "n") (.cast "Slot" (v "n")) .null }
+  let plain : Ast.Function := { name := "plain", params := ints ["n"], result := .int, body := .ite (check "n") (.int 1) (.int 0) }
+  missing (renderDefs (moduleOf [slot] [ctor, plain]) "T") [
+    "abbrev Slot := { n : Int // (n = 0) ∨ ((n ≥ 10) ∧ (¬(n > 40) ∧ (n ≠ 13))) }",
+    "  if h : (n = 0) ∨ ((n ≥ 10) ∧ (¬(n > 40) ∧ (n ≠ 13))) then",
+    "  if (n = 0) || ((n ≥ 10) && (!(n > 40) && (n ≠ 13))) then"]
+
 private def box : Ast.TypeDecl := .record "Box" [⟨"o", nullableInt⟩]
 
 -- A `T` meets `T | null` as `some`: a result, an `if` branch, a typed `let`, a call argument, a record field. A

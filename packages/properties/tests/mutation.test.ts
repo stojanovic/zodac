@@ -149,6 +149,25 @@ test(
 )
 
 test(
+  'a kill of a property with several conjuncts names the one that is false',
+  async () => {
+    const theorem = 'nextCycle_starts_fresh_from_closed_balance'
+    const module = 'Golden.CreditWallet.Cycles'
+    const mutants = sourceMutants('cycles.lean.ts', sourceOf(module)).filter((mutant) => mutant.fn === 'nextCycle' && mutant.label === '0n -> 1n')
+    expect(mutants).toHaveLength(1)
+    const result = await mutateModule({ ...wallet, properties: [{ ...walletProperties, theorems: [theorem] }], module, runs: 100, mutants })
+    expect(result.kills).toMatchObject([
+      {
+        theorem: `Golden.CreditWallet.${theorem}`,
+        conjunct: '(Golden.CreditWallet.Cycles.nextCycle i r).activeFrom = 0',
+        sides: 'left {"$bigint":"1"}, right {"$bigint":"0"}',
+      },
+    ])
+  },
+  LEAN_TIMEOUT,
+)
+
+test(
   'a property that is false on the unchanged module stops the run',
   async () => {
     // No committed module holds a false statement, so this builds one beside links to the project's own files.
@@ -346,7 +365,9 @@ test('kills of property files that share a short theorem name are counted apart,
   expect(result.scores.rules.killed).toBe(1)
   expect(result.killsByProperty).toEqual({ 'Shop0.t': 0, 'Shop1.t': 1, 'Shop2.t': 1 })
   const place = { file: 'twice.lean.ts', line: 2, column: 12, function: 'twice', change: '+ -> -', score: 'rules' }
-  expect(result.kills).toEqual(['Shop1.t', 'Shop2.t'].map((theorem) => ({ ...place, theorem, input: kill.input, sides: 'only twice' })))
+  expect(result.kills).toEqual(
+    ['Shop1.t', 'Shop2.t'].map((theorem) => ({ ...place, theorem, input: kill.input, conjunct: kill.conjunct, sides: 'only twice' })),
+  )
   expect(result.survivors).toEqual([])
 })
 

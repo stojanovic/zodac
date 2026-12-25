@@ -72,6 +72,9 @@ private def outcome (kind : String) (rest : List (String × Json) := []) : Json 
 /-- Every input runs, so the counterexample kept is the smallest of the batch and not the first. -/
 private def step (c : Compiled) (each : Bool) (input : Array Json) (t : Tally) : Tally :=
   let shown (l : Leaf) : List (String × Json) := [("conjunct", .str (c.leaves[l.index]?.getD "")), ("sides", .str (l.sides ()))]
+  -- By index: the items of a list can reach the conjuncts in another order than the statement has them.
+  let parts (leaves : List Leaf) : Json := .arr <| (Array.range c.leaves.size).filterMap fun i =>
+    (leaves.find? (·.index == i)).map fun l => .mkObj (shown l)
   let note (t : Tally) (case : Unit → Json) : Tally := if each then { t with cases := t.cases.push (case ()) } else t
   match c.check input with
   | .error e => note { t with invalid := t.invalid + 1, firstInvalid := t.firstInvalid <|> some e } fun _ => outcome "invalid"
@@ -83,7 +86,8 @@ private def step (c : Compiled) (each : Bool) (input : Array Json) (t : Tally) :
     let t := { t with reached := t.reached.mapIdx fun i n => if leaves.any (·.index == i) then n + 1 else n }
     match leaves.find? (fun (l : Leaf) => !l.held) with
     | none =>
-      note { t with held := t.held + 1 } fun _ => outcome "held" (shown ((leaves.find? (·.sides () != "")).getD first))
+      note { t with held := t.held + 1 } fun _ =>
+        outcome "held" (("parts", parts leaves) :: shown ((leaves.find? (·.sides () != "")).getD first))
     | some l =>
       let size := (Json.arr input).compress.length
       let smaller := t.counterexample.all fun (n, _) => size < n

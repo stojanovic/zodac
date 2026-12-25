@@ -119,7 +119,9 @@ instance : Encode T := ⟨fun r => .record [("f1", encode r.f1), ("fn", encode r
 
 with one `field__` lemma per field, in field order. `encode__mk` is tagged `←` so `simp` folds a record literal back into `encode (T.mk ...)`: values stay in encode form, so a fold over a record-literal `init` can be rewritten with `foldlM_encode`.
 
-A **checked brand** `B` with base `int`, parameter `p` and predicate `P`: `abbrev B := { p : Int // <P inline> }`. An **unchecked brand**: `abbrev B := Int`.
+A **checked brand** `B` with base `int`, parameter `p` and predicate `P`: `abbrev B := { p : Int // <P as a proposition> }`. An **unchecked brand**: `abbrev B := Int`.
+
+**As a proposition**, `and`, `or` and `not` render as `∧`, `∨` and `¬`, with their operands in `( )` except a `not` under `and` or `or`, and a comparison renders as it does inline: `(n = 0) ∨ ((n ≥ 10) ∧ (n ≠ 13))`. The statement checker builds the predicate of the subtype in this form, and `&&` would give Lean another one.
 
 A **union** `U` with tag field `t` and variants `v1 ... vn`. A variant's constructor is its tag value, which is a name; a boolean tag renders as `true__` / `false__`. Its arguments are its non-tag fields, in declared order:
 
@@ -215,7 +217,7 @@ Statement position is a definition body, the body of a `let` in statement positi
   - otherwise `else`, newline, `e` at indent + 2.
 - **A checked brand's constructor:** a body `if c (cast B p) null`, where `B` is checked (a checked brand or `NonZero`), renders as below. The proof is named `h`, or `h__` when `h` is already a name in scope.
   ```
-  if h : <c inline> then
+  if h : <c as a proposition> then
     some ⟨p, h⟩
   else
     none
@@ -267,7 +269,7 @@ Inline forms:
 | `coalesce v f` | `v.getD f`, `v` wrapped unless it is a `var` or a `field`, `f` wrapped as a call argument |
 | `cast B v` for an unchecked brand | `v` |
 | `divide op l r` | `(if r = 0 then .error .divisionByZero else .ok (l.tdiv r))`, with `.tmod` for `mod` |
-| a checked brand's constructor | `(if h : <c> then some ⟨p, h⟩ else none)`, used for `nonZero` anywhere |
+| a checked brand's constructor | `(if h : <c as a proposition> then some ⟨p, h⟩ else none)`, used for `nonZero` anywhere |
 | `match`, `ifNull`, `matchResult`, the `uncons` match | the statement form on one line, in parentheses: `(match x with \| none => 0 \| some x => x)` |
 | `map xs item body` | `xs.map (fun item => body)`; `body` is an ascription position |
 | `filter xs item body` | `xs.filter (fun item => body)` |
@@ -425,7 +427,7 @@ The hint is `g__within table <ext>`, then one `_` per parameter of `g`, then the
 - **`calls` and `steps`** are two forms of `translation_call`: a function with `calls` hints gets no `steps`, and neither does a function with a function-typed parameter or result.
 - **No hint is written**, and the proof is the one without hints, when a hint could not name its step in the theorem or could rewrite the wrong combinator: a callback reads a name the body binds, or a parameter the case split or the induction replaces; a combinator sits in a match arm, or its callback holds another combinator; a hinted combinator works on a map's value, or a map's own step branches; or a one-binder hint has the element type of a `map`, or (a boolean one) of a `filter` or `every` after it, whose lemma `translation_hint` tries first.
 
-**A function with a function-typed parameter** `p : A → R` states `f__within` over every table `t` extending the module's, because the function value a caller passes may be a lambda that exists only in the caller's table. Each such `p` is stated by its value `pv`, the Lean function `p`, and the hypothesis `hp` that `pv` applies as `p`; the argument is named `x` (`x1 … xn` for several, and `x__<i>` when the name is a parameter's):
+**A function with a function-typed parameter** `p : A → R` states `f__within` over every table `t` extending the module's, because the function value a caller passes may be a lambda that exists only in the caller's table. Each such `p` is stated by its value `pv`, the Lean function `p`, and the hypothesis `hp` that `pv` applies as `p`; the argument is named `x` (`x1 … xn` for several, and `x__<i>` when the name is a parameter's). `f__within` and `f__limit` bind every value first, then the functions, then the hypotheses. `f__correct` binds `pv`, `p` and `hp` together, each parameter in its own place, because the statement checker builds the statement in that order; the two differ only when another parameter follows `p`:
 
 ```
 /-- Exported with a function-typed parameter: stated over every table extending this module's, because the

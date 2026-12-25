@@ -31,7 +31,7 @@ const naturals = (): fc.Arbitrary<bigint> =>
   )
 const ATTEMPTS = 24
 const ROUNDS = 40
-// Each try is kept in memory until the last input is drawn, so hypotheses nothing meets would fill it.
+// Inputs in a row that may use up their attempts before any input has met the hypotheses. Without it, hypotheses nothing meets would cost every attempt for every input.
 const PATIENCE = 50
 // Tries for an input that Lean can evaluate, when none was found that meets the hypotheses.
 const SPARES = 8
@@ -56,6 +56,11 @@ const slack = (): fc.Arbitrary<bigint> =>
     { arbitrary: fc.bigInt({ min: 0n, max: 1000n }), weight: 2 },
   )
 
+// `fc.gen()` keeps every function and argument it is given until the last input is drawn. So these are made once and take a count,
+// where a function made for one draw would keep the values of its try in memory.
+const indexBelow = (count: number): fc.Arbitrary<number> => fc.constantFrom(...Array(count).keys())
+const orderOf = (count: number): fc.Arbitrary<number[]> => fc.shuffledSubarray([...Array(count).keys()], { minLength: count })
+
 class Unknown extends Error {}
 class Unrepairable extends Error {}
 
@@ -64,7 +69,7 @@ type Place = { readonly get: () => Value; readonly set?: (value: Value) => void;
 
 type Scope = {
   readonly env: ReadonlyMap<string, Place>
-  readonly g: <T>(arbitrary: () => fc.Arbitrary<T>) => T
+  readonly g: <T, Args extends unknown[]>(arbitrary: (...args: Args) => fc.Arbitrary<T>, ...args: Args) => T
   readonly ints: () => fc.Arbitrary<bigint>
   readonly functions: ReadonlyMap<string, Known>
   readonly types: ReadonlyMap<string, AstTypeDecl>
@@ -212,7 +217,7 @@ const NEGATED: Record<string, string> = { lt: 'ge', le: 'gt', gt: 'le', ge: 'lt'
 
 function pick<T>(scope: Scope, items: readonly T[]): T {
   if (items.length === 0) throw new Unrepairable('nothing to change')
-  return scope.g(() => fc.constantFrom(...items))
+  return items[scope.g(indexBelow, items.length)] as T
 }
 
 const bindersFirst = <T extends { readonly isBinder: boolean }>(ways: readonly T[]): readonly T[] => {
@@ -300,7 +305,7 @@ function repair(term: Term, want: boolean, scope: Scope): void {
       const items = evaluate(term.left, scope) as readonly Value[]
       return assign(
         term.right,
-        scope.g(() => fc.shuffledSubarray([...items], { minLength: items.length })),
+        scope.g(orderOf, items.length).map((index) => items[index] as Value),
         scope,
       )
     }
@@ -452,6 +457,13 @@ function met(hypotheses: readonly Term[], scope: Scope): boolean {
   return false
 }
 
+// fast-check gives a value mapped from `fc.gen()` a clone method that holds every value the generator drew, unless it has its own.
+// Outside `inputsFor`, so that the closure cannot hold the generator either.
+function withoutHistory(values: readonly Value[]): Value[] {
+  const own = [...values]
+  return Object.defineProperty(own, fc.cloneMethod, { value: () => [...own] })
+}
+
 /** Argument lists for one theorem. Lean decides which of them meet the hypotheses; this only tries to. */
 export function inputsFor(spec: Spec, { functions = new Map(), inputs = {}, nearMiss = 0, smallOnly = false }: InputOptions = {}): fc.Arbitrary<Value[]> {
   const ints = smallOnly ? allSmall : mostlySmall
@@ -462,6 +474,8 @@ export function inputsFor(spec: Spec, { functions = new Map(), inputs = {}, near
   const moved = Math.round(nearMiss * SHARES)
   const isNearMiss = fc.oneof({ arbitrary: fc.constant(true), weight: moved }, { arbitrary: fc.constant(false), weight: SHARES - moved })
   const bodies = new Map<string, AstExpr>()
+  const drawBase = () => base
+  const drawNearMiss = () => isNearMiss
   let patience = PATIENCE
   return fc.gen().map((g) => {
     const scopeOf = (values: Value[]): Scope => {
@@ -471,24 +485,25 @@ export function inputsFor(spec: Spec, { functions = new Map(), inputs = {}, near
       return { env, g, ints, functions, types, tags, bodies, depth: 0 }
     }
     for (let attempt = 0; attempt < ATTEMPTS && patience > 0; attempt += 1) {
-      const values: Value[] = [...g(() => base)]
+      const values: Value[] = [...g(drawBase)]
       const scope = scopeOf(values)
       const isReadable = (all: readonly Value[]) => spec.binders.every(({ type }, k) => readable(all[k] as Value, type, scope))
       if (!met(spec.hypotheses, scope) || !isReadable(values)) continue
       patience = Infinity
-      if (!g(() => isNearMiss)) return values
+      if (!g(drawNearMiss)) return withoutHistory(values)
       const near = moveOne(values, scope)
-      return isReadable(near) && !overflows(spec.hypotheses, scopeOf(near)) ? near : values
+      return withoutHistory(isReadable(near) && !overflows(spec.hypotheses, scopeOf(near)) ? near : values)
     }
     patience -= 1
-    let values = g(() => base)
-    for (let spare = SPARES; spare > 0 && overflows(spec.hypotheses, scopeOf([...values])); spare -= 1) values = g(() => base)
-    return values
+    let values = g(drawBase)
+    for (let spare = SPARES; spare > 0 && overflows(spec.hypotheses, scopeOf([...values])); spare -= 1) values = g(drawBase)
+    return withoutHistory(values)
   })
 }
 
 export function requestsFor(specs: ReadonlyMap<string, Spec>, options: SampleOptions): Requests {
-  return new Map([...specs].map(([theorem, spec]) => [theorem, fc.sample(inputsFor(spec, options), { numRuns: options.runs, seed: options.seed })]))
+  const sample = (spec: Spec) => fc.sample(inputsFor(spec, options), { numRuns: options.runs, seed: options.seed })
+  return new Map([...specs].map(([theorem, spec]) => [theorem, sample(spec).map((input) => [...input])]))
 }
 
 /** `undrawn` says, by theorem, why no input could be drawn. Those theorems have no request, and the others still do. */

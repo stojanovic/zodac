@@ -10,6 +10,7 @@
     "format:check": "oxfmt --check",
     "lean:build": "cd lean && lake build",
     "lint": "oxlint",
+    "programs": "node packages/cli/src/programs/main.ts",
     "test": "vitest run",
     "typecheck": "pnpm -r --if-present typecheck",
     "zodac": "node packages/cli/src/main.ts"

@@ -1,0 +1,400 @@
+import {
+  type Checked,
+  type DivisionByZero,
+  type OrderedMap,
+  type Result,
+  divide,
+  elementAt,
+  emptyMap,
+  equals,
+  err,
+  get,
+  length,
+  max,
+  min,
+  nonZero,
+  ok,
+  set,
+  sortBy,
+  uncons,
+} from '@zodac/stdlib'
+
+export type Status = { readonly kind: 'active' } | { readonly kind: 'closed' }
+export type Discount = { readonly kind: 'nothing' } | { readonly kind: 'fixed'; readonly amount: bigint } | { readonly kind: 'percent'; readonly points: bigint; readonly ceiling: bigint }
+export type Line = { readonly price: bigint; readonly quantity: bigint; readonly taxed: boolean }
+export type Order = {
+  readonly status: Status
+  readonly discount: Discount
+  readonly lines: readonly Line[]
+  readonly credit: bigint | null
+  readonly total: bigint
+}
+export type Refusal = { readonly kind: 'tooHigh'; readonly allowed: bigint } | { readonly kind: 'notActive' }
+export type Tier = { readonly kind: 'base'; readonly amount: bigint } | { readonly kind: 'plus'; readonly bonus: bigint; readonly inner: Tier }
+export type Points = Checked<bigint, 'Points'>
+
+// arithmetic
+export function lineTotal(line: Line, rate: bigint): bigint {
+  const gross = line.price * line.quantity
+  return line.taxed ? gross + rate : gross
+}
+
+// early-return
+export function shipping(total: bigint, weight: bigint): bigint {
+  if (total >= 5000n) return 0n
+  if (weight <= 0n) return 0n
+  return min(weight * 20n, 900n)
+}
+
+// nullable-field
+export function creditOr(order: Order, fallback: bigint): bigint {
+  const credit = order.credit
+  if (credit === null) return fallback
+  return credit > order.total ? order.total : credit
+}
+
+// nullish-default
+export function creditOrZero(order: Order): bigint {
+  return order.credit ?? 0n
+}
+
+// record-build
+export function makeLine(price: bigint, taxed: boolean): Line {
+  return { price, quantity: 1n, taxed }
+}
+
+// record-update
+export function withoutCredit(order: Order, extra: bigint): Order {
+  return { ...order, credit: null, total: order.total + extra }
+}
+
+// union-switch
+export function discountOf(discount: Discount, total: bigint): bigint {
+  switch (discount.kind) {
+    case 'nothing':
+      return 0n
+    case 'fixed':
+      return min(discount.amount, total)
+    case 'percent':
+      return min(total * discount.points, discount.ceiling)
+  }
+}
+
+// union-switch-default
+export function isActive(status: Status): boolean {
+  switch (status.kind) {
+    case 'active':
+      return true
+    default:
+      return false
+  }
+}
+
+// union-build
+export function pickDiscount(total: bigint, member: boolean): Discount {
+  if (member) return { kind: 'percent', points: 10n, ceiling: 2000n }
+  return total > 1000n ? { kind: 'fixed', amount: 50n } : { kind: 'nothing' }
+}
+
+// union-tag-if
+export function fixedPart(discount: Discount): bigint {
+  if (discount.kind === 'fixed') return discount.amount
+  return 0n
+}
+
+// union-passed-whole
+export function afterDiscount(discount: Discount, total: bigint): bigint {
+  return max(total - discountOf(discount, total), 0n)
+}
+
+// union-field-passed
+export function orderDiscount(order: Order): bigint {
+  return discountOf(order.discount, order.total)
+}
+
+// union-field-switch
+export function largestCut(order: Order): bigint {
+  const discount = order.discount
+  switch (discount.kind) {
+    case 'nothing':
+      return 0n
+    case 'fixed':
+      return discount.amount > order.total ? order.total : discount.amount
+    case 'percent':
+      return discount.ceiling
+  }
+}
+
+// union-field-switch-after-check
+export function cutWhenActive(order: Order): bigint | null {
+  if (!isActive(order.status)) return null
+  const discount = order.discount
+  switch (discount.kind) {
+    case 'nothing':
+      return 0n
+    case 'fixed':
+      return discount.amount
+    case 'percent':
+      return discount.points === 0n ? null : discount.ceiling
+  }
+}
+
+// nullable-record-returned
+export function activeOrder(order: Order, least: bigint): Order | null {
+  return isActive(order.status) && order.total >= least ? order : null
+}
+
+// null-check-returned
+export function isIgnored(order: Order, least: bigint): boolean {
+  const found = activeOrder(order, least)
+  return found === null
+}
+
+// loop-sum
+export function linesTotal(lines: readonly Line[], rate: bigint): bigint {
+  let total = 0n
+  for (const line of lines) total += lineTotal(line, rate)
+  return total
+}
+
+// loop-with-condition
+export function taxedCount(lines: readonly Line[]): bigint {
+  let count = 0n
+  for (const line of lines) {
+    if (line.taxed) count += 1n
+  }
+  return count
+}
+
+// loop-two-accumulators
+export function spread(lines: readonly Line[]): bigint {
+  let highest = 0n
+  let sum = 0n
+  for (const line of lines) {
+    highest = max(highest, line.price)
+    sum += line.price
+  }
+  return sum - highest
+}
+
+// collect-call
+export function addPrice(prices: readonly bigint[], line: Line): readonly bigint[] {
+  return line.price > 0n ? [...prices, line.price] : prices
+}
+
+// loop-from-empty
+export function positivePrices(lines: readonly Line[]): readonly bigint[] {
+  let prices: readonly bigint[] = []
+  for (const line of lines) prices = addPrice(prices, line)
+  return prices
+}
+
+// keep-call
+export function cheaper(best: bigint | null, line: Line): bigint | null {
+  if (best === null) return line.price
+  return line.price < best ? line.price : best
+}
+
+// loop-from-null
+export function cheapest(lines: readonly Line[]): bigint | null {
+  let best: bigint | null = null
+  for (const line of lines) best = cheaper(best, line)
+  return best
+}
+
+// reduce
+export function quantity(lines: readonly Line[]): bigint {
+  return lines.reduce((total, line) => total + line.quantity, 0n)
+}
+
+// filter
+export function taxedLines(lines: readonly Line[]): readonly Line[] {
+  return lines.filter((line) => line.taxed)
+}
+
+// map
+export function linePrices(lines: readonly Line[]): readonly bigint[] {
+  return lines.map((line) => line.price * line.quantity)
+}
+
+// every-some
+export function allTaxed(lines: readonly Line[]): boolean {
+  return lines.every((line) => line.taxed) && lines.some((line) => line.price > 0n)
+}
+
+// first-by
+export function firstByPrice(lines: readonly Line[]): Line | null {
+  return elementAt(
+    sortBy(lines, (line) => line.price),
+    0n,
+  )
+}
+
+// array-of-unions
+export function fixedSum(discounts: readonly Discount[]): bigint {
+  return discounts.reduce((total, discount) => total + fixedPart(discount), 0n)
+}
+
+// uncons-recursion
+export function highestPrice(lines: readonly Line[], best: bigint): bigint {
+  const next = uncons(lines)
+  if (next === null) return best
+  return highestPrice(next.tail, max(best, next.head.price))
+}
+
+// head-and-tail-passed
+export function priceSpan(lines: readonly Line[]): bigint {
+  const next = uncons(lines)
+  if (next === null) return 0n
+  return highestPrice(next.tail, next.head.price)
+}
+
+// countdown
+export function compound(amount: bigint, years: bigint): bigint {
+  if (years <= 0n) return amount
+  return compound(amount + amount, years - 1n)
+}
+
+// recursive-union
+export function tierAmount(tier: Tier): bigint {
+  switch (tier.kind) {
+    case 'base':
+      return tier.amount
+    case 'plus':
+      return tier.bonus + tierAmount(tier.inner)
+  }
+}
+
+// result-build
+export function charge(order: Order, allowed: bigint): Result<bigint, Refusal> {
+  if (!isActive(order.status)) return err({ kind: 'notActive' })
+  if (order.total > allowed) return err({ kind: 'tooHigh', allowed })
+  return ok(order.total)
+}
+
+// result-read
+export function chargedOrZero(order: Order, allowed: bigint): bigint {
+  const result = charge(order, allowed)
+  return result.ok ? result.value : 0n
+}
+
+// result-error-switch
+export function missingAmount(order: Order, allowed: bigint): bigint {
+  const result = charge(order, allowed)
+  if (result.ok) return 0n
+  const refusal = result.error
+  switch (refusal.kind) {
+    case 'notActive':
+      return 0n
+    case 'tooHigh':
+      return order.total - refusal.allowed
+  }
+}
+
+// division-guarded
+export function share(total: bigint, people: bigint): bigint {
+  const count = nonZero(people)
+  if (count === null) return total
+  return total / count
+}
+
+// division-result
+export function ratio(part: bigint, whole: bigint): Result<bigint, DivisionByZero> {
+  return divide(part * 10000n, whole)
+}
+
+// brand-constructor
+export function points(n: bigint): Points | null {
+  return 0n <= n && n <= 100n ? (n as Points) : null
+}
+
+// brand-used
+export function pointsOrNone(n: bigint): bigint {
+  const found = points(n)
+  if (found === null) return 0n
+  return found * 2n
+}
+
+// brand-parameter
+export function pointsWorth(rate: bigint, level: Points): bigint {
+  return rate * level
+}
+
+// brand-passed
+export function pointsBonus(rate: bigint, level: Points): bigint {
+  return pointsWorth(rate, level) + 1n
+}
+
+// ordered-map
+export function countOne(counts: OrderedMap<bigint>, key: bigint): OrderedMap<bigint> {
+  const current = get(counts, key)
+  return set(counts, key, (current ?? 0n) + 1n)
+}
+
+// ordered-map-built
+export function singleCount(key: bigint): OrderedMap<bigint> {
+  return countOne(emptyMap(), key)
+}
+
+// records-equal
+export function sameLine(first: Line, second: Line): boolean {
+  return equals(first, second)
+}
+
+// generic-function
+export function sumOf<T>(items: readonly T[], amountOf: (item: T) => bigint): bigint {
+  return items.reduce((total, item) => total + amountOf(item), 0n)
+}
+
+// generic-call
+export function sumOfPrices(lines: readonly Line[]): bigint {
+  return sumOf(lines, (line) => line.price)
+}
+
+// call-chain
+export function invoice(order: Order, rate: bigint): bigint {
+  const gross = linesTotal(order.lines, rate)
+  const net = afterDiscount(order.discount, gross)
+  if (net <= 0n) return 0n
+  return net + shipping(net, length(order.lines))
+}
+
+// boolean-mix
+export function needsReview(order: Order, allowed: bigint): boolean {
+  return (isActive(order.status) && order.total > allowed) || order.credit !== null
+}
+
+// filtered-to-generic
+export function taxedSum(lines: readonly Line[]): bigint {
+  return sumOf(
+    lines.filter((line) => line.taxed),
+    (line) => line.price,
+  )
+}
+
+// branching-map-inside
+export function knownCount(lines: readonly Line[], positions: readonly bigint[]): bigint {
+  return length(
+    positions.map((position) => {
+      const line = elementAt(lines, position)
+      if (line === null) return 0n
+      return line.price
+    }),
+  )
+}
+
+// two-empty-maps
+export function emptyPair(key: bigint, line: Line): bigint {
+  const prices: OrderedMap<bigint> = set(emptyMap(), key, line.price)
+  const lines: OrderedMap<Line> = set(emptyMap(), key, line)
+  const price = get(prices, key)
+  const found = get(lines, key)
+  if (found === null) return 0n
+  return (price ?? 0n) + found.price
+}
+
+// function-and-split
+export function adjusted(amount: bigint | null, change: (amount: bigint) => bigint): bigint {
+  if (amount === null) return 0n
+  return change(amount)
+}

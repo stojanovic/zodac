@@ -1,0 +1,612 @@
+{
+  "version": 5,
+  "source": "examples/golden/fixtures/brands.theorem.ts",
+  "types": [
+    {
+      "kind": "brand",
+      "name": "Percent",
+      "base": {
+        "kind": "int"
+      },
+      "check": {
+        "param": "n",
+        "predicate": {
+          "kind": "and",
+          "left": {
+            "kind": "cmp",
+            "op": "le",
+            "left": {
+              "kind": "int",
+              "value": "0"
+            },
+            "right": {
+              "kind": "var",
+              "name": "n"
+            }
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "le",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "100"
+            }
+          }
+        }
+      }
+    },
+    {
+      "kind": "brand",
+      "name": "Outside",
+      "base": {
+        "kind": "int"
+      },
+      "check": {
+        "param": "n",
+        "predicate": {
+          "kind": "or",
+          "left": {
+            "kind": "cmp",
+            "op": "lt",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "0"
+            }
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "gt",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "100"
+            }
+          }
+        }
+      }
+    },
+    {
+      "kind": "brand",
+      "name": "AtMost",
+      "base": {
+        "kind": "int"
+      },
+      "check": {
+        "param": "n",
+        "predicate": {
+          "kind": "not",
+          "operand": {
+            "kind": "cmp",
+            "op": "gt",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "100"
+            }
+          }
+        }
+      }
+    },
+    {
+      "kind": "brand",
+      "name": "Slot",
+      "base": {
+        "kind": "int"
+      },
+      "check": {
+        "param": "n",
+        "predicate": {
+          "kind": "or",
+          "left": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "0"
+            }
+          },
+          "right": {
+            "kind": "and",
+            "left": {
+              "kind": "and",
+              "left": {
+                "kind": "cmp",
+                "op": "ge",
+                "left": {
+                  "kind": "var",
+                  "name": "n"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "10"
+                }
+              },
+              "right": {
+                "kind": "not",
+                "operand": {
+                  "kind": "cmp",
+                  "op": "gt",
+                  "left": {
+                    "kind": "var",
+                    "name": "n"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "40"
+                  }
+                }
+              }
+            },
+            "right": {
+              "kind": "cmp",
+              "op": "ne",
+              "left": {
+                "kind": "var",
+                "name": "n"
+              },
+              "right": {
+                "kind": "int",
+                "value": "13"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "kind": "record",
+      "name": "Booking",
+      "fields": [
+        {
+          "name": "slot",
+          "type": {
+            "kind": "brand",
+            "name": "Slot"
+          }
+        },
+        {
+          "name": "share",
+          "type": {
+            "kind": "brand",
+            "name": "Percent"
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "percent",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "brand",
+          "name": "Percent"
+        }
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "and",
+          "left": {
+            "kind": "cmp",
+            "op": "le",
+            "left": {
+              "kind": "int",
+              "value": "0"
+            },
+            "right": {
+              "kind": "var",
+              "name": "n"
+            }
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "le",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "100"
+            }
+          }
+        },
+        "then": {
+          "kind": "cast",
+          "brand": "Percent",
+          "value": {
+            "kind": "var",
+            "name": "n"
+          }
+        },
+        "else": {
+          "kind": "null"
+        }
+      }
+    },
+    {
+      "name": "outside",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "brand",
+          "name": "Outside"
+        }
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "or",
+          "left": {
+            "kind": "cmp",
+            "op": "lt",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "0"
+            }
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "gt",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "100"
+            }
+          }
+        },
+        "then": {
+          "kind": "cast",
+          "brand": "Outside",
+          "value": {
+            "kind": "var",
+            "name": "n"
+          }
+        },
+        "else": {
+          "kind": "null"
+        }
+      }
+    },
+    {
+      "name": "atMost",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "brand",
+          "name": "AtMost"
+        }
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "not",
+          "operand": {
+            "kind": "cmp",
+            "op": "gt",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "100"
+            }
+          }
+        },
+        "then": {
+          "kind": "cast",
+          "brand": "AtMost",
+          "value": {
+            "kind": "var",
+            "name": "n"
+          }
+        },
+        "else": {
+          "kind": "null"
+        }
+      }
+    },
+    {
+      "name": "slot",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "brand",
+          "name": "Slot"
+        }
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "or",
+          "left": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "0"
+            }
+          },
+          "right": {
+            "kind": "and",
+            "left": {
+              "kind": "and",
+              "left": {
+                "kind": "cmp",
+                "op": "ge",
+                "left": {
+                  "kind": "var",
+                  "name": "n"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "10"
+                }
+              },
+              "right": {
+                "kind": "not",
+                "operand": {
+                  "kind": "cmp",
+                  "op": "gt",
+                  "left": {
+                    "kind": "var",
+                    "name": "n"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "40"
+                  }
+                }
+              }
+            },
+            "right": {
+              "kind": "cmp",
+              "op": "ne",
+              "left": {
+                "kind": "var",
+                "name": "n"
+              },
+              "right": {
+                "kind": "int",
+                "value": "13"
+              }
+            }
+          }
+        },
+        "then": {
+          "kind": "cast",
+          "brand": "Slot",
+          "value": {
+            "kind": "var",
+            "name": "n"
+          }
+        },
+        "else": {
+          "kind": "null"
+        }
+      }
+    },
+    {
+      "name": "shareOf",
+      "params": [
+        {
+          "name": "total",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "share",
+          "type": {
+            "kind": "brand",
+            "name": "Percent"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "mul",
+        "left": {
+          "kind": "var",
+          "name": "total"
+        },
+        "right": {
+          "kind": "var",
+          "name": "share"
+        }
+      }
+    },
+    {
+      "name": "booking",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "share",
+          "type": {
+            "kind": "brand",
+            "name": "Percent"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "record",
+          "name": "Booking"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "found",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "brand",
+            "name": "Slot"
+          }
+        },
+        "value": {
+          "kind": "call",
+          "fn": "slot",
+          "args": [
+            {
+              "kind": "var",
+              "name": "n"
+            }
+          ]
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "found"
+          },
+          "then": {
+            "kind": "null"
+          },
+          "else": {
+            "kind": "record",
+            "type": "Booking",
+            "fields": [
+              {
+                "name": "slot",
+                "value": {
+                  "kind": "var",
+                  "name": "found"
+                }
+              },
+              {
+                "name": "share",
+                "value": {
+                  "kind": "var",
+                  "name": "share"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "bookedShare",
+      "params": [
+        {
+          "name": "total",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "booked",
+          "type": {
+            "kind": "record",
+            "name": "Booking"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "bin",
+          "op": "mul",
+          "left": {
+            "kind": "var",
+            "name": "total"
+          },
+          "right": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "booked"
+            },
+            "name": "share"
+          }
+        },
+        "right": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "booked"
+          },
+          "name": "slot"
+        }
+      }
+    }
+  ]
+}
