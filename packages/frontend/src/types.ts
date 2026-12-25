@@ -172,6 +172,8 @@ function nullableOf(ctx: Context, node: ts.UnionTypeNode): AstType | undefined {
 
 function functionType(ctx: Context, node: ts.FunctionTypeNode): AstType | undefined {
   if (node.typeParameters !== undefined) return reject(ctx, 'S133', node)
+  // Lean has no function without a parameter: it would be the value itself.
+  if (node.parameters.length === 0) return reject(ctx, 'S137', node)
   const params = node.parameters.map((param) => {
     if (param.dotDotDotToken !== undefined || param.initializer !== undefined || !ts.isIdentifier(param.name) || param.name.text === 'this') {
       return reject(ctx, 'S112', param)

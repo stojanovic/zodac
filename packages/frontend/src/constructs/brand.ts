@@ -40,12 +40,21 @@ function firstCall(node: ts.Node): ts.CallExpression | undefined {
   return ts.isCallExpression(node) ? node : ts.forEachChild(node, firstCall)
 }
 
+/** Whether the statement checker can state the condition: comparisons of the parameter and literals, joined by &&, || and !. */
+function isStatable(cond: Typed, param: string): boolean {
+  if (cond.kind === 'and' || cond.kind === 'or') return isStatable(cond.left, param) && isStatable(cond.right, param)
+  if (cond.kind === 'not') return isStatable(cond.operand, param)
+  const isOperand = (side: Typed) => side.kind === 'int' || (side.kind === 'var' && side.name === param)
+  return cond.kind === 'cmp' && isOperand(cond.left) && isOperand(cond.right)
+}
+
 export function compileConstructor({ ctx, scope, narrowings }: Site, shape: BrandConstructor): Typed | undefined {
   const call = firstCall(shape.predicate)
   if (call !== undefined) return reject(ctx, 'S122', call)
   const cond = ctx.compile.expr({ ctx, scope, narrowings, expected: BOOL }, shape.predicate)
   const value = ctx.compile.expr({ ctx, scope, narrowings, expected: INT }, shape.param)
   if (cond === undefined || value === undefined) return undefined
+  if (!isStatable(cond, shape.param.text)) return reject(ctx, 'S136', shape.predicate)
   const brand = { kind: 'brand', name: shape.brand } as const
   const type = { kind: 'nullable', inner: brand } as const
   return { kind: 'if', type, cond, then: { kind: 'cast', type: brand, brand: shape.brand, value }, else: { kind: 'null', type } }

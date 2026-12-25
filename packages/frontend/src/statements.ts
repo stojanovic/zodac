@@ -6,7 +6,7 @@ import { compileSwitch } from './constructs/union.ts'
 import { bind, declareLocal, reject, type Site } from './context.ts'
 import type { DiagnosticCode } from './diagnostics.ts'
 import { compileExpr } from './expressions.ts'
-import type { Typed } from './typed.ts'
+import { letIn, type Typed } from './typed.ts'
 import { compileType } from './types.ts'
 
 // The statements still to compile, the site they see, the node a missing return is reported at, and the lets a loop may update.
@@ -102,7 +102,7 @@ function compileConst(statement: ts.VariableStatement, after: Tail): Typed | und
   const lets = after.lets ?? NO_LETS
   const body = compileTail({ ...after, site: declared.site, lets: declared.isLet ? new Map(lets).set(name, type) : lets })
   if (!declared.accepted || type === undefined || value === undefined || body === undefined) return undefined
-  return { kind: 'let', type, name, value, body }
+  return letIn(type, { name, value, body })
 }
 
 function compileForOf(statement: ts.ForOfStatement, after: Tail): Typed | undefined {

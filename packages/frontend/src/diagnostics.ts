@@ -128,6 +128,17 @@ export const DIAGNOSTICS = {
     reason: "A union's tag is compared only as the whole condition of an if or a ternary, on a variable that holds the union.",
     rewrite: 'Write a function that takes the union as its parameter, switches on the tag and returns true or false, and call it here.',
   },
+  S136: {
+    construct: 'a Checked condition that computes: n % 2n === 0n, n + 1n > 5n, n > 0n && true',
+    reason: "A Checked brand's condition becomes part of its Lean type, so it only compares its parameter with literals.",
+    rewrite: 'Compare the parameter itself with literals, joined by &&, || and !, or check the rest in a function that returns null or a Result.',
+  },
+  S137: {
+    construct: 'a function type without parameters: g: () => bigint',
+    reason: 'Lean has no function without a parameter, only the value it would return.',
+    rewrite:
+      'Pass the value itself: write g: bigint, use g instead of g(), and call the function where the value is passed. A declared function without parameters, such as maxAmount(): bigint, is allowed.',
+  },
   S130: {
     construct: 'two theorem files with the same name apart from their suffix in one directory',
     reason: '.theorem.ts, .zodac.ts and .lean.ts mark the same kind of file, and both files would become the same Lean module.',

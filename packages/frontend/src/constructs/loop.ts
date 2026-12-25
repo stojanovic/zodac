@@ -3,7 +3,7 @@ import { ts } from '../checker.ts'
 import { bind, type Context, declareLocal, reject, type Site } from '../context.ts'
 import type { DiagnosticCode } from '../diagnostics.ts'
 import { compileDeclared } from '../statements.ts'
-import { isInt, type Typed } from '../typed.ts'
+import { isInt, letIn, type Typed } from '../typed.ts'
 import { compileTest } from './conditional.ts'
 
 // The `let` variables a statement list has declared, in declaration order, with their declared types.
@@ -132,12 +132,12 @@ function foldInto(loop: Loop, parts: { readonly array: Typed; readonly item: str
   if (loop.record === undefined) {
     if (single === undefined) return undefined
     const fold: Typed = { kind: 'fold', type: single.type, array, init: variable(single), acc: single.name, item, body }
-    return { kind: 'let', type: single.type, name: single.name, value: fold, body: after }
+    return letIn(single.type, { name: single.name, value: fold, body: after })
   }
   const { accumulators, record: type, state } = loop
   const init: Typed = { kind: 'record', type, fields: accumulators.map((acc) => ({ name: acc.field, value: variable(acc) })) }
   const fold: Typed = { kind: 'fold', type, array, init, acc: state, item, body }
-  return { kind: 'let', type, name: state, value: fold, body: unpack(loop, state, after) }
+  return letIn(type, { name: state, value: fold, body: unpack(loop, state, after) })
 }
 
 function startReads(loop: Loop): Reads {
@@ -153,7 +153,7 @@ function fieldReads(loop: RecordLoop, from: string): Reads {
 function unpack(loop: RecordLoop, from: string, body: Typed): Typed {
   const reads = fieldReads(loop, from)
   return loop.accumulators.reduceRight<Typed>(
-    (inner, acc) => ({ kind: 'let', type: acc.type, name: acc.name, value: reads.get(acc.name) ?? variable(acc), body: inner }),
+    (inner, acc) => letIn(acc.type, { name: acc.name, value: reads.get(acc.name) ?? variable(acc), body: inner }),
     body,
   )
 }
@@ -209,7 +209,7 @@ function compileAssignment(loop: Loop, node: ts.AssignmentExpression<ts.Assignme
   if (atEnd(after)) return finalValue(loop, new Map(after.current).set(acc.name, combined))
   const reread = { ...after, site: bind(after.site, acc.name, acc.type), current: new Map(after.current).set(acc.name, variable(acc)) }
   const body = compileBody(loop, reread)
-  return body === undefined ? undefined : { kind: 'let', type: acc.type, name: acc.name, value: combined, body }
+  return body === undefined ? undefined : letIn(acc.type, { name: acc.name, value: combined, body })
 }
 
 function arithmetic({ op, left, right }: { readonly op: BinOp; readonly left: Typed; readonly right: Typed }): Typed | undefined {
@@ -224,7 +224,7 @@ function compileLocal(loop: Loop, statement: ts.VariableStatement, after: Body):
   const value = rewrite(after.current, declared.value)
   const body = compileBody(loop, { ...after, site: declared.site })
   if (!declared.accepted || type === undefined || value === undefined || body === undefined) return undefined
-  return { kind: 'let', type, name, value, body }
+  return letIn(type, { name, value, body })
 }
 
 // Each branch compiles only its own statements and ends in the accumulators' values after it. With nothing after the if, the if
@@ -257,10 +257,10 @@ function compileJoin(loop: Loop, joined: { readonly statement: ts.IfStatement; r
   const rest = compileBody(loop, { site, statements: after.statements, current })
   const [single] = loop.accumulators
   if (rest === undefined || single === undefined) return undefined
-  if (loop.record === undefined) return { kind: 'let', type: single.type, name: single.name, value: joined.value, body: rest }
+  if (loop.record === undefined) return letIn(single.type, { name: single.name, value: joined.value, body: rest })
   const name = loop.joins.get(joined.statement)
   if (name === undefined) return reject(after.site.ctx, 'S112', joined.statement)
-  return { kind: 'let', type: loop.record, name, value: joined.value, body: unpack(loop, name, rest) }
+  return letIn(loop.record, { name, value: joined.value, body: unpack(loop, name, rest) })
 }
 
 function heldReads(current: Reads): Reads {
@@ -282,7 +282,7 @@ function without(reads: Reads, name: string): Reads {
 function rebind(node: Typed, name: string, reads: Reads): Typed {
   const value = reads.get(name)
   const body = substitute(node, without(reads, name))
-  return value === undefined ? body : { kind: 'let', type: value.type, name, value, body }
+  return value === undefined ? body : letIn(value.type, { name, value, body })
 }
 
 // Replaces each read of an accumulator by its current expression; a let, fold or callback that binds the name again hides it from its body.
@@ -311,8 +311,6 @@ function substitute(node: Typed, reads: Reads): Typed {
       return { ...node, operand: go(node.operand) }
     case 'if':
       return { ...node, cond: go(node.cond), then: go(node.then), else: go(node.else) }
-    case 'let':
-      return { ...node, value: go(node.value), body: under([node.name], node.body) }
     case 'record':
       return { ...node, fields: node.fields.map((field) => ({ name: field.name, value: go(field.value) })) }
     case 'field':

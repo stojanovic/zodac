@@ -448,6 +448,10 @@ theorem encode_list [Encode α] (xs : List α) : encode xs = .array (xs.map enco
 @[translation_simp] theorem encode_strLit (s : String) : (Value.str s) = .str s := rfl
 @[translation_simp] theorem binop_eq_null_int (n : Int) : binop .eq (encode n) .null = .ok (encode false) := rfl
 @[translation_simp] theorem binop_eq_null_null : binop .eq .null .null = .ok (encode true) := rfl
+@[translation_simp] theorem binop_ne_bool (a b : Bool) : binop .ne (.bool a) (.bool b) = .ok (encode (decide (a ≠ b))) := by
+  cases a <;> cases b <;> rfl
+@[translation_simp] theorem binop_eq_bool (a b : Bool) : binop .eq (.bool a) (.bool b) = .ok (encode (decide (a = b))) := by
+  cases a <;> cases b <;> rfl
 @[translation_simp] theorem binop_eq_str (a b : String) : binop .eq (.str a) (.str b) = .ok (encode (a == b)) := rfl
 @[translation_simp] theorem binop_ne_str (a b : String) : binop .ne (.str a) (.str b) = .ok (encode (!(a == b))) := rfl
 @[translation_simp] theorem choose_bool (b : Bool) (t e : Unit → Result) :
@@ -861,6 +865,12 @@ theorem encode_emptyMap {V : Type} [Encode V] : (Value.array []) = encode (IntMa
   show Except.ok (Value.array ((IntMap.set (m.map (fun e => (e.1, encode e.2))) k (encode v)).map entryValue)) = _
   rw [IntMap.set_map, List.map_map]
   rfl
+
+/-- An empty map evaluates to `.array []` whatever its values are, so it can carry another type than the value set in it. -/
+@[translation_simp] theorem mapSetValue_empty [Encode W] [Encode V] (k : Int) (v : V) :
+    mapSetValue (encode (IntMap.empty : IntMap W)) (encode k) (encode v) = .ok (encode (IntMap.set (IntMap.empty : IntMap V) k v)) :=
+  mapSetValue_encode (IntMap.empty : IntMap V) k v
+
 
 @[translation_simp] theorem mapRemoveValue_encode [Encode V] (m : IntMap V) (k : Int) :
     mapRemoveValue (encode m) (encode k) = .ok (encode (IntMap.remove m k)) := by

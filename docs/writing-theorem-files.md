@@ -118,7 +118,7 @@ export function balanceAfter(balance: bigint, amount: bigint): bigint {
 
 ## Brands
 
-A `Brand` keeps two kinds of `bigint` apart. A `Checked` brand also carries a condition: it has one constructor, in exactly this form, and a property may then rely on the condition.
+A `Brand` keeps two kinds of `bigint` apart. A `Checked` brand also carries a condition: it has one constructor, in exactly this form, and a property may then rely on the condition. The condition compares the parameter with literals, also negative ones, and joins comparisons with `&&`, `||` and `!`: `-40n <= n && n <= 60n`.
 
 ```ts
 import { type Brand, type Checked } from '@zodac/stdlib'
@@ -416,6 +416,18 @@ export function f(state: State, ready: boolean): boolean {
   return state.kind === 'draft' && ready
 }
 
+// S136: compare n itself, and check the rest in another function
+import { type Checked } from '@zodac/stdlib'
+export type Step = Checked<bigint, 'Step'>
+export function step(n: bigint): Step | null {
+  return n + 1n > 5n ? (n as Step) : null
+}
+
+// S137: take bonus: bigint, and let the caller pass the value
+export function f(amount: bigint, bonus: () => bigint): bigint {
+  return amount + bonus()
+}
+
 // S126: remove the second case
 export type Mark = { readonly kind: 'dot' } | { readonly kind: 'line' }
 export function f(m: Mark): bigint {
@@ -461,8 +473,8 @@ A function that compiles can still be reported as unproven, because Lean could n
 
 | What does not prove | Write instead |
 | --- | --- |
-| A filtered array passed to a generic function: `sumBy(xs.filter(f), g)` | Pass it to a function with concrete types that calls the generic one, as `sum` above. |
-| A `map` whose callback branches on something it computed, inside a larger expression: `length(ids.map(...))` | Move the callback's body into a function of its own and call that. |
+| A function that chooses which function to return: `if (up) return (x) => x + 1n`, then another `return` | Return one arrow and choose inside it. |
+| A function parameter passed on inside a callback: `xs.reduce((sum, x) => sum + twice(f, x), 0n)` | Use `f` in the callback itself, or map with `f` first. |
 
 "Known proof limits" in [render-rules.md](render-rules.md#known-proof-limits) lists the others.
 

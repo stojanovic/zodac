@@ -325,6 +325,57 @@ export function pointsBonus(rate: bigint, level: Points): bigint {
   return pointsWorth(rate, level) + 1n
 }
 
+// function-and-split
+export function adjusted(amount: bigint | null, change: (amount: bigint) => bigint): bigint {
+  if (amount === null) return 0n
+  return change(amount)
+}
+
+// function-passed-on
+export function adjustedSum(amounts: readonly bigint[], change: (amount: bigint) => bigint): bigint {
+  return amounts.reduce((sum, amount) => sum + adjusted(amount, change), 0n)
+}
+
+// function-chosen
+export function rounding(up: boolean): (amount: bigint) => bigint {
+  if (up) return (amount) => amount + 1n
+  return (other) => other - 1n
+}
+
+// booleans-compared
+export function isExpected(line: Line, most: bigint): boolean {
+  return line.taxed === (line.price > most)
+}
+
+// nullable-list
+export function amountsOrNone(order: Order, extra: bigint): readonly (bigint | null)[] {
+  return [order.total, order.credit, null, extra + 1n]
+}
+
+// two-branching-maps
+export function knownTwice(lines: readonly Line[], positions: readonly bigint[]): bigint {
+  return length(
+    positions.map((position) => {
+      const line = elementAt(lines, position)
+      if (line === null) return 0n
+      return line.price
+    }),
+  ) + length(
+    positions.map((other) => {
+      const found = elementAt(lines, other)
+      if (found === null) return 1n
+      return found.quantity
+    }),
+  )
+}
+
+// recursion-with-function
+export function sumWith(lines: readonly Line[], amountOf: (line: Line) => bigint): bigint {
+  const next = uncons(lines)
+  if (next === null) return 0n
+  return amountOf(next.head) + sumWith(next.tail, amountOf)
+}
+
 // ordered-map
 export function countOne(counts: OrderedMap<bigint>, key: bigint): OrderedMap<bigint> {
   const current = get(counts, key)
@@ -391,10 +442,4 @@ export function emptyPair(key: bigint, line: Line): bigint {
   const found = get(lines, key)
   if (found === null) return 0n
   return (price ?? 0n) + found.price
-}
-
-// function-and-split
-export function adjusted(amount: bigint | null, change: (amount: bigint) => bigint): bigint {
-  if (amount === null) return 0n
-  return change(amount)
 }

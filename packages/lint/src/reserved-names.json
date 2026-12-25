@@ -154,6 +154,7 @@
   "binop_mod_nonZero",
   "binop_mul",
   "binop_ne",
+  "binop_ne_bool",
   "binop_ne_null_option",
   "binop_ne_str",
   "binop_sub",
@@ -263,6 +264,7 @@
   "mapRemoveValue",
   "mapRemoveValue_encode",
   "mapSetValue",
+  "mapSetValue_empty",
   "mapSetValue_encode",
   "mapStep",
   "mapValues",
@@ -465,5 +467,6 @@
   "while",
   "with_annotate_term",
   "with_weak_namespace",
-  "without_expected_type"
+  "without_expected_type",
+  "binop_eq_bool"
 ]

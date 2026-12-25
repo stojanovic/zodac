@@ -40,6 +40,11 @@ const STRUCTURE: Readonly<Record<string, RegExp>> = {
   'brand-passed': /\(\w+: bigint, (\w+): [A-Z]\w*\): bigint \{\n {2}return .*\w+\(\w+, \1\)/,
   'records-equal': /\((\w+): (\w+), (\w+): \2\): boolean \{\n {2}return !?equals\((\1, \3|\3, \1)\)/,
   'boolean-mix': /return \((?=.*\w+\(\w+\.\w+\)).+ (&&|\|\|) .+\) (?!\1)(&&|\|\|) \w+\.\w+ [!=]== null/,
+  'function-passed-on':
+    /\((\w+): readonly bigint\[\], (\w+): \(\w+: bigint\) => bigint\): bigint \{\n {2}return \1\.reduce\(\((\w+), (\w+)\) => .*\b\3\b.*\w+\(\4, \2\).*, 0n\)/,
+  'function-chosen': /\((\w+): boolean\): \(\w+: bigint\) => bigint \{\n {2}if \(\1\) return \((\w+)\) => .*\b\2\b.*\n {2}return \((\w+)\) => .*\b\3\b/,
+  'booleans-compared': /: boolean \{\n {2}return (\w+\.\w+ [!=]== \(.+\)|\(.+\) [!=]== \w+\.\w+)$/m,
+  'nullable-list': /: readonly \(bigint \| null\)\[\] \{\n {2}return \[(?=.*\bnull\b).*\w+\.\w+.*\]/,
   'function-and-split': /\((\w+): bigint \| null, (\w+): \(\w+: bigint\) => bigint\): bigint \{\n {2}if \(\1 === null\) return .+\n {2}return .*\b\2\(.*\b\1\b/,
 }
 const NAMES = Object.keys(STRUCTURE)
@@ -75,8 +80,8 @@ function expectAccepted(group: string, programs: readonly Program[]): void {
   expect(diagnostics).toEqual([])
 }
 
-test('VALUE_SHAPES has exactly the 29 names, each once, and the reference file has an example of each', () => {
-  expect(NAMES).toHaveLength(29)
+test('VALUE_SHAPES has exactly the 33 names, each once, and the reference file has an example of each', () => {
+  expect(NAMES).toHaveLength(33)
   expect(VALUE_SHAPES.map(({ shape }) => shape).toSorted()).toEqual(NAMES.toSorted())
   expect(NAMES.filter((shape) => !examples.has(shape))).toEqual([])
 })

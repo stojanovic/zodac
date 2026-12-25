@@ -9,6 +9,7 @@ test.each([
   { file: 'patterns.theorem.ts', module: 'Patterns' },
   { file: 'pattern-variants.theorem.ts', module: 'PatternVariants' },
   { file: 'brands.theorem.ts', module: 'Brands' },
+  { file: 'closed-limits.theorem.ts', module: 'ClosedLimits' },
 ])('compiles $file to the committed acceptance AST', ({ file, module }) => {
   const expected = fs.readFileSync(path.join(repoRoot, `lean/Acceptance/${module}.ast.json`), 'utf8')
   const result = compileFile(path.join(repoRoot, 'examples/golden/fixtures', file), { sourceRoot: repoRoot })

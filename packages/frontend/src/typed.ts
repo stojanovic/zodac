@@ -17,7 +17,6 @@ export type Typed =
   | { readonly kind: 'and' | 'or'; readonly type: typeof BOOL; readonly left: Typed; readonly right: Typed }
   | { readonly kind: 'not'; readonly type: typeof BOOL; readonly operand: Typed }
   | { readonly kind: 'if'; readonly type: Type; readonly cond: Typed; readonly then: Typed; readonly else: Typed }
-  | { readonly kind: 'let'; readonly type: AstType; readonly name: string; readonly value: Typed; readonly body: Typed }
   | {
       readonly kind: 'record'
       readonly type: Extract<AstType, { readonly kind: 'record' | 'union' }>
@@ -229,6 +228,11 @@ export function unify(param: Type, arg: Type, bindings: Map<string, Type | undef
   )
 }
 
+/** `value` bound to `name` in `body`. The type of the whole is the body's, not that of the name. */
+export function letIn(bound: AstType, { name, value, body }: { readonly name: string; readonly value: Typed; readonly body: Typed }): Typed {
+  return { kind: 'bind', type: body.type, name, bound, value, body }
+}
+
 export function toAst(node: Typed): AstExpr {
   switch (node.kind) {
     case 'int':
@@ -253,8 +257,6 @@ export function toAst(node: Typed): AstExpr {
       return { kind: 'not', operand: toAst(node.operand) }
     case 'if':
       return { kind: 'if', cond: toAst(node.cond), then: toAst(node.then), else: toAst(node.else) }
-    case 'let':
-      return { kind: 'let', name: node.name, type: node.type, value: toAst(node.value), body: toAst(node.body) }
     case 'record':
       return { kind: 'record', type: node.type.name, fields: node.fields.map((field) => ({ name: field.name, value: toAst(field.value) })) }
     case 'field':

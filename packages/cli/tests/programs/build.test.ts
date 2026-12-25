@@ -18,19 +18,14 @@ const PROGRAMS = {
 }
 `,
   Filtered: `type Line = { readonly price: bigint; readonly paid: boolean }
-export function sumOf<T>(items: readonly T[], amount: (item: T) => bigint): bigint {
-  let total = 0n
-  for (const item of items) total = total + amount(item)
-  return total
+export function twice(f: (x: bigint) => bigint, n: bigint): bigint {
+  return f(f(n))
 }
-export function unpaid(lines: readonly Line[]): bigint {
-  return sumOf(
-    lines.filter((line) => !line.paid),
-    (line) => line.price,
-  )
+export function unpaid(amounts: readonly bigint[], change: (x: bigint) => bigint): bigint {
+  return amounts.reduce((total, x) => total + twice(change, x), 0n)
 }
-export function due(lines: readonly Line[]): bigint {
-  return unpaid(lines) + 1n
+export function due(amounts: readonly bigint[]): bigint {
+  return unpaid(amounts, (x) => x + 1n) + 1n
 }
 export function next(a: bigint): bigint {
   return a + 1n
@@ -92,8 +87,8 @@ test('each of four programs gets its own result', { timeout }, async () => {
   expect(results[0]).toEqual({ kind: 'unbuilt', error: expect.stringMatching(/^Programs\/Broken\.lean:\d+: .*missing_value/) as string })
   expect(results[1]).toMatchObject({ kind: 'judged' })
   const functions = results[1]?.kind === 'judged' ? results[1].functions : []
-  expect(functions.filter((f) => ['sumOf', 'unpaid', 'due', 'next'].includes(f.name))).toEqual([
-    proven('sumOf'),
+  expect(functions.filter((f) => ['twice', 'unpaid', 'due', 'next'].includes(f.name))).toEqual([
+    proven('twice'),
     { name: 'unpaid', status: 'unproven', rejected: expect.stringMatching(/\(Programs\/Filtered\/Equiv\.lean:\d+\)$/) as string, blockedBy: [] },
     { name: 'due', status: 'unproven', blockedBy: ['unpaid'] },
     proven('next'),

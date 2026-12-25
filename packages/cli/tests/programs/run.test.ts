@@ -35,52 +35,34 @@ const HAND_WRITTEN: readonly Runnable[] = [
   {
     id: 'Dependent',
     source: `${LINE}
-export function sumOf<T>(items: readonly T[], amount: (item: T) => bigint): bigint {
-  let total = 0n
-  for (const item of items) total = total + amount(item)
-  return total
+export function twice(f: (x: bigint) => bigint, n: bigint): bigint {
+  return f(f(n))
 }
-export function unpaid(lines: readonly Line[]): bigint {
-  return sumOf(
-    lines.filter((line) => !line.paid),
-    (line) => line.price,
-  )
+export function unpaid(amounts: readonly bigint[], change: (x: bigint) => bigint): bigint {
+  return amounts.reduce((total, x) => total + twice(change, x), 0n)
 }
-export function due(lines: readonly Line[]): bigint {
-  return unpaid(lines) + 1n
+export function due(amounts: readonly bigint[]): bigint {
+  return unpaid(amounts, (x) => x + 1n) + 1n
 }
-export function dueTwice(lines: readonly Line[]): bigint {
-  return due(lines) * 2n
+export function dueTwice(amounts: readonly bigint[]): bigint {
+  return due(amounts) * 2n
 }
 export function unlisted(a: bigint): bigint {
   return a
 }
 `,
-    shapes: { sumOf: 'generic', unpaid: 'filtered', due: 'caller', dueTwice: 'caller' },
+    shapes: { twice: 'function', unpaid: 'filtered', due: 'caller', dueTwice: 'caller' },
   },
   {
     id: 'Lifted',
-    source: `import { elementAt, length } from '@zodac/stdlib'
-${LINE}
-type Group = { readonly lines: readonly Line[] }
-export function sumOf<T>(items: readonly T[], amount: (item: T) => bigint): bigint {
-  let total = 0n
-  for (const item of items) total = total + amount(item)
-  return total
+    source: `export function twice(f: (x: bigint) => bigint, n: bigint): bigint {
+  return f(f(n))
 }
-export function known(groups: readonly Group[], positions: readonly bigint[]): bigint {
-  return sumOf(groups, (group) =>
-    length(
-      positions.map((position) => {
-        const line = elementAt(group.lines, position)
-        if (line === null) return 0n
-        return line.price
-      }),
-    ),
-  )
+export function known(f: (x: bigint) => bigint, n: bigint): bigint {
+  return twice((x) => twice(f, x), n)
 }
-export function missing(groups: readonly Group[], positions: readonly bigint[]): bigint {
-  return length(positions) - known(groups, positions)
+export function missing(n: bigint): bigint {
+  return known((x) => x + 1n, n) + 1n
 }
 `,
     shapes: { known: 'generic-call', missing: 'caller' },
@@ -106,11 +88,11 @@ test('the outcomes come in the order of the programs', () => {
   expect(outcomes.map((each) => each.id)).toEqual(['Reference', ...GENERATED.map((each) => each.id), 'Dependent', 'Lifted', 'Mistyped'])
 })
 
-test('every shape of the reference file is proven, except the five known ones', () => {
+test('every shape of the reference file is proven, except the two known ones', () => {
   const functions = functionsOf('Reference')
   expect(functions.map((each) => each.shape).toSorted()).toEqual([...SHAPES].toSorted())
   const unproven = functions.filter((each) => each.status === 'unproven').map((each) => each.shape)
-  expect(unproven.toSorted()).toEqual(['branching-map-inside', 'brand-passed', 'every-some', 'filtered-to-generic', 'two-empty-maps'])
+  expect(unproven.toSorted()).toEqual(['function-chosen', 'function-passed-on'])
   expect(functions.filter((each) => each.status === 'blocked')).toEqual([])
 })
 
@@ -121,7 +103,7 @@ test.each(GENERATED)('the generated program $id is judged', ({ id, source, shape
 
 test('a caller of an unproven function is blocked, and only the listed functions are there', () => {
   expect(functionsOf('Dependent')).toEqual([
-    { name: 'sumOf', shape: 'generic', status: 'proven' },
+    { name: 'twice', shape: 'function', status: 'proven' },
     { name: 'unpaid', shape: 'filtered', status: 'unproven', reason: expect.stringMatching(/^unpaid: /) as string },
     { name: 'due', shape: 'caller', status: 'blocked', reason: 'depends on unproven unpaid' },
     { name: 'dueTwice', shape: 'caller', status: 'blocked', reason: expect.stringMatching(/^depends on unproven /) as string },

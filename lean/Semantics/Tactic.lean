@@ -61,7 +61,8 @@ macro_rules
       all_goals (try (subst_vars; simp_all [translation_simp, -List.foldl_append_eq_append]))
       all_goals (try omega)
       all_goals (try rfl)
-      all_goals (try (simp [translation_simp, -List.foldl_append_eq_append, $ts,*, *]; done))))
+      all_goals (try (simp [translation_simp, -List.foldl_append_eq_append, $ts,*, *]; done))
+      all_goals (try (rw [Bool.eq_iff_iff]; simp; done))))
 
 syntax "translation_equiv" "[" Lean.Parser.Tactic.simpLemma,* "]" : tactic
 /-- `translation_call d [ts]` proves `limit t "f" args = .ok v` for the function declared by `d`:
@@ -85,8 +86,12 @@ set_option hygiene false in
 macro_rules
   | `(tactic| translation_call $d:ident [$ts,*] calls [$cs,*]) => do
       let hints ← cs.getElems.mapM fun c => `(tactic| (
-        rw [$c:term]
-        all_goals (try (intros; simp [translation_simp, -List.foldl_append_eq_append, Semantics.applyValue, $ts,*, *]; done))))
+        first
+          | rw [$c:term]
+          | (translation_callbacks [$ts,*]; rw [$c:term])
+        all_goals (try (intros; simp [translation_simp, -List.foldl_append_eq_append, Semantics.applyValue, $ts,*, *]; done))
+        all_goals (try (intros; simp [translation_simp, translation_def, -List.foldl_append_eq_append, Semantics.applyValue, $ts,*, *]; done))
+        all_goals (try (intros; simp [translation_simp, translation_def, -List.foldl_append_eq_append, Semantics.applyValue, $ts,*, *]; split <;> simp_all; done))))
       `(tactic| (
         apply Semantics.limit_call $d (by rfl) (by rfl)
         simp only [List.zip_cons_cons, List.zip_nil_left, List.zip_nil_right, $ts,*]
@@ -116,6 +121,7 @@ macro_rules
   | `(tactic| translation_hint [$ts,*] $g) => `(tactic| (
       (first
         | rw [Semantics.foldValues_encode _ ($g) ?_]
+        | rw [@Semantics.mapValues_encode _ _ _ (by infer_instance) _ ($g) ?_]
         | rw [Semantics.mapValues_encode _ ($g) ?_]
         | rw [Semantics.filterValues_encode _ ($g) ?_]
         | rw [Semantics.sortValues_encode _ ($g) ?_]
@@ -150,6 +156,8 @@ macro_rules
       all_goals (first
         | (translation_close [$ts,*] (repeat' split); done)
         | (translation_close [$ts,*] (repeat' (split <;> try simp_all [translation_simp, -List.foldl_append_eq_append])); done)
+        | rfl
+        | (simp [Semantics.encode_list, Semantics.concatValues, Semantics.encode_none, Semantics.encode_some, bind, Except.bind, pure, Except.pure]; done)
         | (translation_reads [$ts,*]; done)
         | translation_close [$ts,*] (repeat' (split <;> try simp_all [translation_simp, -List.foldl_append_eq_append])))))
 

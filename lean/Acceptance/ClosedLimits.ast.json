@@ -1,0 +1,2797 @@
+{
+  "version": 5,
+  "source": "examples/golden/fixtures/closed-limits.theorem.ts",
+  "types": [
+    {
+      "kind": "brand",
+      "name": "Celsius",
+      "base": {
+        "kind": "int"
+      },
+      "check": {
+        "param": "n",
+        "predicate": {
+          "kind": "and",
+          "left": {
+            "kind": "and",
+            "left": {
+              "kind": "cmp",
+              "op": "ge",
+              "left": {
+                "kind": "var",
+                "name": "n"
+              },
+              "right": {
+                "kind": "int",
+                "value": "-90"
+              }
+            },
+            "right": {
+              "kind": "not",
+              "operand": {
+                "kind": "cmp",
+                "op": "gt",
+                "left": {
+                  "kind": "var",
+                  "name": "n"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "60"
+                }
+              }
+            }
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "ne",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "-1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "kind": "union",
+      "name": "Mode",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "fast"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "slow"
+              }
+            },
+            {
+              "name": "step",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Reading",
+      "fields": [
+        {
+          "name": "station",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "checked",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "celsius",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "brand",
+          "name": "Celsius"
+        }
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "and",
+          "left": {
+            "kind": "and",
+            "left": {
+              "kind": "cmp",
+              "op": "ge",
+              "left": {
+                "kind": "var",
+                "name": "n"
+              },
+              "right": {
+                "kind": "int",
+                "value": "-90"
+              }
+            },
+            "right": {
+              "kind": "not",
+              "operand": {
+                "kind": "cmp",
+                "op": "gt",
+                "left": {
+                  "kind": "var",
+                  "name": "n"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "60"
+                }
+              }
+            }
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "ne",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "-1"
+            }
+          }
+        },
+        "then": {
+          "kind": "cast",
+          "brand": "Celsius",
+          "value": {
+            "kind": "var",
+            "name": "n"
+          }
+        },
+        "else": {
+          "kind": "null"
+        }
+      }
+    },
+    {
+      "name": "warmer",
+      "params": [
+        {
+          "name": "degrees",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "base",
+          "type": {
+            "kind": "brand",
+            "name": "Celsius"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "var",
+          "name": "base"
+        },
+        "right": {
+          "kind": "var",
+          "name": "degrees"
+        }
+      }
+    },
+    {
+      "name": "warmerTwice",
+      "params": [
+        {
+          "name": "degrees",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "base",
+          "type": {
+            "kind": "brand",
+            "name": "Celsius"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "call",
+          "fn": "warmer",
+          "args": [
+            {
+              "kind": "var",
+              "name": "degrees"
+            },
+            {
+              "kind": "var",
+              "name": "base"
+            }
+          ]
+        },
+        "right": {
+          "kind": "call",
+          "fn": "warmer",
+          "args": [
+            {
+              "kind": "int",
+              "value": "1"
+            },
+            {
+              "kind": "var",
+              "name": "base"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "sumOf",
+      "typeParams": [
+        "T"
+      ],
+      "params": [
+        {
+          "name": "items",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "typeVar",
+              "name": "T"
+            }
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "typeVar",
+                "name": "T"
+              }
+            ],
+            "result": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "fold",
+        "array": {
+          "kind": "var",
+          "name": "items"
+        },
+        "init": {
+          "kind": "int",
+          "value": "0"
+        },
+        "acc": "sum",
+        "item": "item",
+        "body": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "var",
+            "name": "sum"
+          },
+          "right": {
+            "kind": "apply",
+            "fn": {
+              "kind": "var",
+              "name": "amount"
+            },
+            "args": [
+              {
+                "kind": "var",
+                "name": "item"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "checkedSum__lambda1",
+      "params": [
+        {
+          "name": "reading",
+          "type": {
+            "kind": "record",
+            "name": "Reading"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "lifted": {
+        "parent": "checkedSum",
+        "captures": []
+      },
+      "body": {
+        "kind": "field",
+        "record": {
+          "kind": "var",
+          "name": "reading"
+        },
+        "name": "value"
+      }
+    },
+    {
+      "name": "checkedSum",
+      "params": [
+        {
+          "name": "readings",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Reading"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "call",
+        "fn": "sumOf",
+        "args": [
+          {
+            "kind": "filter",
+            "array": {
+              "kind": "var",
+              "name": "readings"
+            },
+            "item": "reading",
+            "body": {
+              "kind": "and",
+              "left": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "reading"
+                },
+                "name": "checked"
+              },
+              "right": {
+                "kind": "cmp",
+                "op": "gt",
+                "left": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "reading"
+                  },
+                  "name": "value"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "-40"
+                }
+              }
+            }
+          },
+          {
+            "kind": "closure",
+            "fn": "checkedSum__lambda1",
+            "captures": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "chosenSum__lambda1",
+      "params": [
+        {
+          "name": "other",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "reading",
+          "type": {
+            "kind": "record",
+            "name": "Reading"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "lifted": {
+        "parent": "chosenSum",
+        "captures": [
+          "other"
+        ]
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "reading"
+          },
+          "name": "checked"
+        },
+        "then": {
+          "kind": "var",
+          "name": "other"
+        },
+        "else": {
+          "kind": "bin",
+          "op": "sub",
+          "left": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "reading"
+            },
+            "name": "value"
+          },
+          "right": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "reading"
+            },
+            "name": "value"
+          }
+        }
+      }
+    },
+    {
+      "name": "chosenSum",
+      "params": [
+        {
+          "name": "readings",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Reading"
+            }
+          }
+        },
+        {
+          "name": "other",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "call",
+        "fn": "sumOf",
+        "args": [
+          {
+            "kind": "var",
+            "name": "readings"
+          },
+          {
+            "kind": "closure",
+            "fn": "chosenSum__lambda1",
+            "captures": [
+              "other"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "allCheckedSomeCold",
+      "params": [
+        {
+          "name": "readings",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Reading"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "and",
+        "left": {
+          "kind": "every",
+          "array": {
+            "kind": "var",
+            "name": "readings"
+          },
+          "item": "reading",
+          "body": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "reading"
+            },
+            "name": "checked"
+          }
+        },
+        "right": {
+          "kind": "some",
+          "array": {
+            "kind": "var",
+            "name": "readings"
+          },
+          "item": "reading",
+          "body": {
+            "kind": "cmp",
+            "op": "lt",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "reading"
+              },
+              "name": "value"
+            },
+            "right": {
+              "kind": "int",
+              "value": "0"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "knownStations",
+      "params": [
+        {
+          "name": "readings",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Reading"
+            }
+          }
+        },
+        {
+          "name": "positions",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "length",
+        "array": {
+          "kind": "map",
+          "array": {
+            "kind": "var",
+            "name": "positions"
+          },
+          "item": "position",
+          "body": {
+            "kind": "let",
+            "name": "reading",
+            "type": {
+              "kind": "nullable",
+              "inner": {
+                "kind": "record",
+                "name": "Reading"
+              }
+            },
+            "value": {
+              "kind": "elementAt",
+              "array": {
+                "kind": "var",
+                "name": "readings"
+              },
+              "index": {
+                "kind": "var",
+                "name": "position"
+              }
+            },
+            "body": {
+              "kind": "ifNull",
+              "value": {
+                "kind": "var",
+                "name": "reading"
+              },
+              "then": {
+                "kind": "int",
+                "value": "-1"
+              },
+              "else": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "reading"
+                },
+                "name": "station"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "twoMaps",
+      "params": [
+        {
+          "name": "key",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "reading",
+          "type": {
+            "kind": "record",
+            "name": "Reading"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "values",
+        "type": {
+          "kind": "orderedMap",
+          "value": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "set",
+          "map": {
+            "kind": "emptyMap",
+            "value": {
+              "kind": "int"
+            }
+          },
+          "key": {
+            "kind": "var",
+            "name": "key"
+          },
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "reading"
+            },
+            "name": "value"
+          }
+        },
+        "body": {
+          "kind": "let",
+          "name": "readings",
+          "type": {
+            "kind": "orderedMap",
+            "value": {
+              "kind": "record",
+              "name": "Reading"
+            }
+          },
+          "value": {
+            "kind": "set",
+            "map": {
+              "kind": "emptyMap",
+              "value": {
+                "kind": "record",
+                "name": "Reading"
+              }
+            },
+            "key": {
+              "kind": "var",
+              "name": "key"
+            },
+            "value": {
+              "kind": "var",
+              "name": "reading"
+            }
+          },
+          "body": {
+            "kind": "let",
+            "name": "value",
+            "type": {
+              "kind": "nullable",
+              "inner": {
+                "kind": "int"
+              }
+            },
+            "value": {
+              "kind": "get",
+              "map": {
+                "kind": "var",
+                "name": "values"
+              },
+              "key": {
+                "kind": "var",
+                "name": "key"
+              }
+            },
+            "body": {
+              "kind": "let",
+              "name": "found",
+              "type": {
+                "kind": "nullable",
+                "inner": {
+                  "kind": "record",
+                  "name": "Reading"
+                }
+              },
+              "value": {
+                "kind": "get",
+                "map": {
+                  "kind": "var",
+                  "name": "readings"
+                },
+                "key": {
+                  "kind": "var",
+                  "name": "key"
+                }
+              },
+              "body": {
+                "kind": "ifNull",
+                "value": {
+                  "kind": "var",
+                  "name": "found"
+                },
+                "then": {
+                  "kind": "int",
+                  "value": "0"
+                },
+                "else": {
+                  "kind": "bin",
+                  "op": "add",
+                  "left": {
+                    "kind": "coalesce",
+                    "value": {
+                      "kind": "var",
+                      "name": "value"
+                    },
+                    "fallback": {
+                      "kind": "int",
+                      "value": "0"
+                    }
+                  },
+                  "right": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "found"
+                    },
+                    "name": "station"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "differs",
+      "params": [
+        {
+          "name": "reading",
+          "type": {
+            "kind": "record",
+            "name": "Reading"
+          }
+        },
+        {
+          "name": "most",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "cmp",
+        "op": "ne",
+        "left": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "reading"
+          },
+          "name": "checked"
+        },
+        "right": {
+          "kind": "cmp",
+          "op": "gt",
+          "left": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "reading"
+            },
+            "name": "value"
+          },
+          "right": {
+            "kind": "var",
+            "name": "most"
+          }
+        }
+      }
+    },
+    {
+      "name": "agrees",
+      "params": [
+        {
+          "name": "reading",
+          "type": {
+            "kind": "record",
+            "name": "Reading"
+          }
+        },
+        {
+          "name": "most",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "Reading"
+      },
+      "body": {
+        "kind": "update",
+        "record": {
+          "kind": "var",
+          "name": "reading"
+        },
+        "type": "Reading",
+        "fields": [
+          {
+            "name": "checked",
+            "value": {
+              "kind": "cmp",
+              "op": "eq",
+              "left": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "reading"
+                },
+                "name": "checked"
+              },
+              "right": {
+                "kind": "cmp",
+                "op": "le",
+                "left": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "reading"
+                  },
+                  "name": "value"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "most"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "keptLast",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "sum",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "rate",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "countdown",
+        "param": "n"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "le",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "var",
+          "name": "sum"
+        },
+        "else": {
+          "kind": "call",
+          "fn": "keptLast",
+          "args": [
+            {
+              "kind": "bin",
+              "op": "sub",
+              "left": {
+                "kind": "var",
+                "name": "n"
+              },
+              "right": {
+                "kind": "int",
+                "value": "1"
+              }
+            },
+            {
+              "kind": "bin",
+              "op": "add",
+              "left": {
+                "kind": "var",
+                "name": "sum"
+              },
+              "right": {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "var",
+                  "name": "rate"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "rate"
+                }
+              }
+            },
+            {
+              "kind": "var",
+              "name": "rate"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "keptUnread",
+      "params": [
+        {
+          "name": "rate",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "sum",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "countdown",
+        "param": "n"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "le",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "var",
+          "name": "sum"
+        },
+        "else": {
+          "kind": "call",
+          "fn": "keptUnread",
+          "args": [
+            {
+              "kind": "var",
+              "name": "rate"
+            },
+            {
+              "kind": "bin",
+              "op": "sub",
+              "left": {
+                "kind": "var",
+                "name": "n"
+              },
+              "right": {
+                "kind": "int",
+                "value": "1"
+              }
+            },
+            {
+              "kind": "bin",
+              "op": "add",
+              "left": {
+                "kind": "var",
+                "name": "sum"
+              },
+              "right": {
+                "kind": "var",
+                "name": "n"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "keptInCondition",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "sum",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "most",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "countdown",
+        "param": "n"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "le",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "var",
+          "name": "sum"
+        },
+        "else": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "gt",
+            "left": {
+              "kind": "var",
+              "name": "sum"
+            },
+            "right": {
+              "kind": "var",
+              "name": "most"
+            }
+          },
+          "then": {
+            "kind": "var",
+            "name": "most"
+          },
+          "else": {
+            "kind": "call",
+            "fn": "keptInCondition",
+            "args": [
+              {
+                "kind": "bin",
+                "op": "sub",
+                "left": {
+                  "kind": "var",
+                  "name": "n"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              },
+              {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "var",
+                  "name": "sum"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "n"
+                }
+              },
+              {
+                "kind": "var",
+                "name": "most"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "clashing",
+      "params": [
+        {
+          "name": "f",
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "int"
+              }
+            ],
+            "result": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "fv",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "hf",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "apply",
+        "fn": {
+          "kind": "var",
+          "name": "f"
+        },
+        "args": [
+          {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "var",
+              "name": "fv"
+            },
+            "right": {
+              "kind": "var",
+              "name": "hf"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "clashingTable",
+      "params": [
+        {
+          "name": "t",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "f",
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "int"
+              }
+            ],
+            "result": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "ht",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "mul",
+        "left": {
+          "kind": "apply",
+          "fn": {
+            "kind": "var",
+            "name": "f"
+          },
+          "args": [
+            {
+              "kind": "var",
+              "name": "t"
+            }
+          ]
+        },
+        "right": {
+          "kind": "var",
+          "name": "ht"
+        }
+      }
+    },
+    {
+      "name": "sumWith",
+      "params": [
+        {
+          "name": "readings",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Reading"
+            }
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "record",
+                "name": "Reading"
+              }
+            ],
+            "result": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "uncons",
+        "param": "readings"
+      },
+      "body": {
+        "kind": "let",
+        "name": "next",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "uncons",
+            "element": {
+              "kind": "record",
+              "name": "Reading"
+            }
+          }
+        },
+        "value": {
+          "kind": "uncons",
+          "array": {
+            "kind": "var",
+            "name": "readings"
+          }
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "next"
+          },
+          "then": {
+            "kind": "int",
+            "value": "0"
+          },
+          "else": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "apply",
+              "fn": {
+                "kind": "var",
+                "name": "amount"
+              },
+              "args": [
+                {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "next"
+                  },
+                  "name": "head"
+                }
+              ]
+            },
+            "right": {
+              "kind": "call",
+              "fn": "sumWith",
+              "args": [
+                {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "next"
+                  },
+                  "name": "tail"
+                },
+                {
+                  "kind": "var",
+                  "name": "amount"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "countWith",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "sum",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "step",
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "int"
+              }
+            ],
+            "result": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "countdown",
+        "param": "n"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "le",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "var",
+          "name": "sum"
+        },
+        "else": {
+          "kind": "call",
+          "fn": "countWith",
+          "args": [
+            {
+              "kind": "bin",
+              "op": "sub",
+              "left": {
+                "kind": "var",
+                "name": "n"
+              },
+              "right": {
+                "kind": "int",
+                "value": "1"
+              }
+            },
+            {
+              "kind": "bin",
+              "op": "add",
+              "left": {
+                "kind": "var",
+                "name": "sum"
+              },
+              "right": {
+                "kind": "apply",
+                "fn": {
+                  "kind": "var",
+                  "name": "step"
+                },
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "n"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "var",
+              "name": "step"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "stationsTwice",
+      "params": [
+        {
+          "name": "readings",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Reading"
+            }
+          }
+        },
+        {
+          "name": "positions",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "found",
+        "type": {
+          "kind": "array",
+          "element": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "map",
+          "array": {
+            "kind": "var",
+            "name": "positions"
+          },
+          "item": "position",
+          "body": {
+            "kind": "let",
+            "name": "reading",
+            "type": {
+              "kind": "nullable",
+              "inner": {
+                "kind": "record",
+                "name": "Reading"
+              }
+            },
+            "value": {
+              "kind": "elementAt",
+              "array": {
+                "kind": "var",
+                "name": "readings"
+              },
+              "index": {
+                "kind": "var",
+                "name": "position"
+              }
+            },
+            "body": {
+              "kind": "ifNull",
+              "value": {
+                "kind": "var",
+                "name": "reading"
+              },
+              "then": {
+                "kind": "int",
+                "value": "0"
+              },
+              "else": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "reading"
+                },
+                "name": "station"
+              }
+            }
+          }
+        },
+        "body": {
+          "kind": "let",
+          "name": "values",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          },
+          "value": {
+            "kind": "map",
+            "array": {
+              "kind": "var",
+              "name": "positions"
+            },
+            "item": "position",
+            "body": {
+              "kind": "let",
+              "name": "reading",
+              "type": {
+                "kind": "nullable",
+                "inner": {
+                  "kind": "record",
+                  "name": "Reading"
+                }
+              },
+              "value": {
+                "kind": "elementAt",
+                "array": {
+                  "kind": "var",
+                  "name": "readings"
+                },
+                "index": {
+                  "kind": "bin",
+                  "op": "add",
+                  "left": {
+                    "kind": "var",
+                    "name": "position"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "1"
+                  }
+                }
+              },
+              "body": {
+                "kind": "ifNull",
+                "value": {
+                  "kind": "var",
+                  "name": "reading"
+                },
+                "then": {
+                  "kind": "int",
+                  "value": "1"
+                },
+                "else": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "reading"
+                  },
+                  "name": "value"
+                }
+              }
+            }
+          },
+          "body": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "length",
+              "array": {
+                "kind": "filter",
+                "array": {
+                  "kind": "var",
+                  "name": "found"
+                },
+                "item": "station",
+                "body": {
+                  "kind": "cmp",
+                  "op": "gt",
+                  "left": {
+                    "kind": "var",
+                    "name": "station"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "0"
+                  }
+                }
+              }
+            },
+            "right": {
+              "kind": "length",
+              "array": {
+                "kind": "var",
+                "name": "values"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "readingsOrNone",
+      "params": [
+        {
+          "name": "reading",
+          "type": {
+            "kind": "record",
+            "name": "Reading"
+          }
+        },
+        {
+          "name": "other",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "int"
+          }
+        }
+      },
+      "body": {
+        "kind": "array",
+        "items": [
+          {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "reading"
+            },
+            "name": "value"
+          },
+          {
+            "kind": "null"
+          },
+          {
+            "kind": "var",
+            "name": "other"
+          }
+        ]
+      }
+    },
+    {
+      "name": "spreadNullable",
+      "params": [
+        {
+          "name": "x",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "ys",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "nullable",
+              "inner": {
+                "kind": "int"
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "int"
+          }
+        }
+      },
+      "body": {
+        "kind": "concat",
+        "left": {
+          "kind": "array",
+          "items": [
+            {
+              "kind": "var",
+              "name": "x"
+            }
+          ]
+        },
+        "right": {
+          "kind": "var",
+          "name": "ys"
+        }
+      }
+    },
+    {
+      "name": "spreadBoth",
+      "params": [
+        {
+          "name": "x",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "ys",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "nullable",
+              "inner": {
+                "kind": "int"
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "int"
+          }
+        }
+      },
+      "body": {
+        "kind": "concat",
+        "left": {
+          "kind": "concat",
+          "left": {
+            "kind": "concat",
+            "left": {
+              "kind": "var",
+              "name": "ys"
+            },
+            "right": {
+              "kind": "array",
+              "items": [
+                {
+                  "kind": "var",
+                  "name": "x"
+                },
+                {
+                  "kind": "null"
+                }
+              ]
+            }
+          },
+          "right": {
+            "kind": "var",
+            "name": "ys"
+          }
+        },
+        "right": {
+          "kind": "array",
+          "items": [
+            {
+              "kind": "int",
+              "value": "1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "nestedEmpty",
+      "params": [
+        {
+          "name": "xs",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        }
+      },
+      "body": {
+        "kind": "array",
+        "items": [
+          {
+            "kind": "var",
+            "name": "xs"
+          },
+          {
+            "kind": "array",
+            "items": []
+          },
+          {
+            "kind": "array",
+            "items": [
+              {
+                "kind": "int",
+                "value": "1"
+              },
+              {
+                "kind": "int",
+                "value": "2"
+              }
+            ]
+          },
+          {
+            "kind": "null"
+          }
+        ]
+      }
+    },
+    {
+      "name": "constRead",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "sum",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "rate",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "countdown",
+        "param": "n"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "le",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "var",
+          "name": "sum"
+        },
+        "else": {
+          "kind": "let",
+          "name": "next",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "var",
+              "name": "sum"
+            },
+            "right": {
+              "kind": "var",
+              "name": "rate"
+            }
+          },
+          "body": {
+            "kind": "call",
+            "fn": "constRead",
+            "args": [
+              {
+                "kind": "bin",
+                "op": "sub",
+                "left": {
+                  "kind": "var",
+                  "name": "n"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              },
+              {
+                "kind": "var",
+                "name": "next"
+              },
+              {
+                "kind": "var",
+                "name": "rate"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "coalesceRead",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "sum",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "cap",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "countdown",
+        "param": "n"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "le",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "var",
+          "name": "sum"
+        },
+        "else": {
+          "kind": "let",
+          "name": "most",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "coalesce",
+            "value": {
+              "kind": "var",
+              "name": "cap"
+            },
+            "fallback": {
+              "kind": "int",
+              "value": "100"
+            }
+          },
+          "body": {
+            "kind": "call",
+            "fn": "coalesceRead",
+            "args": [
+              {
+                "kind": "bin",
+                "op": "sub",
+                "left": {
+                  "kind": "var",
+                  "name": "n"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              },
+              {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "var",
+                  "name": "sum"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "most"
+                }
+              },
+              {
+                "kind": "var",
+                "name": "cap"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "nullTest",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "sum",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "cap",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "countdown",
+        "param": "n"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "le",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "var",
+          "name": "sum"
+        },
+        "else": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "cap"
+          },
+          "then": {
+            "kind": "var",
+            "name": "sum"
+          },
+          "else": {
+            "kind": "call",
+            "fn": "nullTest",
+            "args": [
+              {
+                "kind": "bin",
+                "op": "sub",
+                "left": {
+                  "kind": "var",
+                  "name": "n"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              },
+              {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "var",
+                  "name": "sum"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "cap"
+                }
+              },
+              {
+                "kind": "var",
+                "name": "cap"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "nullInArgument",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "sum",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "cap",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "countdown",
+        "param": "n"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "le",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "var",
+          "name": "sum"
+        },
+        "else": {
+          "kind": "call",
+          "fn": "nullInArgument",
+          "args": [
+            {
+              "kind": "bin",
+              "op": "sub",
+              "left": {
+                "kind": "var",
+                "name": "n"
+              },
+              "right": {
+                "kind": "int",
+                "value": "1"
+              }
+            },
+            {
+              "kind": "ifNull",
+              "value": {
+                "kind": "var",
+                "name": "cap"
+              },
+              "then": {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "var",
+                  "name": "sum"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              },
+              "else": {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "var",
+                  "name": "sum"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "cap"
+                }
+              }
+            },
+            {
+              "kind": "var",
+              "name": "cap"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "firstNull",
+      "params": [
+        {
+          "name": "cap",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "sum",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "countdown",
+        "param": "n"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "cap"
+        },
+        "then": {
+          "kind": "var",
+          "name": "sum"
+        },
+        "else": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "le",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "0"
+            }
+          },
+          "then": {
+            "kind": "var",
+            "name": "sum"
+          },
+          "else": {
+            "kind": "call",
+            "fn": "firstNull",
+            "args": [
+              {
+                "kind": "var",
+                "name": "cap"
+              },
+              {
+                "kind": "bin",
+                "op": "sub",
+                "left": {
+                  "kind": "var",
+                  "name": "n"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              },
+              {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "var",
+                  "name": "sum"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "cap"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "switchKept",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "sum",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "mode",
+          "type": {
+            "kind": "union",
+            "name": "Mode"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "countdown",
+        "param": "n"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "le",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "var",
+          "name": "sum"
+        },
+        "else": {
+          "kind": "match",
+          "on": "mode",
+          "union": "Mode",
+          "arms": [
+            {
+              "tag": "fast",
+              "body": {
+                "kind": "call",
+                "fn": "switchKept",
+                "args": [
+                  {
+                    "kind": "bin",
+                    "op": "sub",
+                    "left": {
+                      "kind": "var",
+                      "name": "n"
+                    },
+                    "right": {
+                      "kind": "int",
+                      "value": "1"
+                    }
+                  },
+                  {
+                    "kind": "bin",
+                    "op": "add",
+                    "left": {
+                      "kind": "var",
+                      "name": "sum"
+                    },
+                    "right": {
+                      "kind": "int",
+                      "value": "10"
+                    }
+                  },
+                  {
+                    "kind": "var",
+                    "name": "mode"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "slow",
+              "body": {
+                "kind": "call",
+                "fn": "switchKept",
+                "args": [
+                  {
+                    "kind": "bin",
+                    "op": "sub",
+                    "left": {
+                      "kind": "var",
+                      "name": "n"
+                    },
+                    "right": {
+                      "kind": "int",
+                      "value": "1"
+                    }
+                  },
+                  {
+                    "kind": "bin",
+                    "op": "add",
+                    "left": {
+                      "kind": "var",
+                      "name": "sum"
+                    },
+                    "right": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "mode"
+                      },
+                      "name": "step"
+                    }
+                  },
+                  {
+                    "kind": "var",
+                    "name": "mode"
+                  }
+                ]
+              }
+            }
+          ],
+          "default": null
+        }
+      }
+    },
+    {
+      "name": "paramT",
+      "params": [
+        {
+          "name": "t",
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "int"
+              }
+            ],
+            "result": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "apply",
+        "fn": {
+          "kind": "var",
+          "name": "t"
+        },
+        "args": [
+          {
+            "kind": "int",
+            "value": "1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "both",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "int"
+              }
+            ],
+            "result": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "v",
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "int"
+              }
+            ],
+            "result": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "apply",
+          "fn": {
+            "kind": "var",
+            "name": "h"
+          },
+          "args": [
+            {
+              "kind": "int",
+              "value": "1"
+            }
+          ]
+        },
+        "right": {
+          "kind": "apply",
+          "fn": {
+            "kind": "var",
+            "name": "v"
+          },
+          "args": [
+            {
+              "kind": "int",
+              "value": "2"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "callsBoth__lambda1",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "x",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "lifted": {
+        "parent": "callsBoth",
+        "captures": [
+          "n"
+        ]
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "var",
+          "name": "x"
+        },
+        "right": {
+          "kind": "var",
+          "name": "n"
+        }
+      }
+    },
+    {
+      "name": "callsBoth__lambda2",
+      "params": [
+        {
+          "name": "x",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "lifted": {
+        "parent": "callsBoth",
+        "captures": []
+      },
+      "body": {
+        "kind": "bin",
+        "op": "mul",
+        "left": {
+          "kind": "var",
+          "name": "x"
+        },
+        "right": {
+          "kind": "int",
+          "value": "2"
+        }
+      }
+    },
+    {
+      "name": "callsBoth",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "call",
+        "fn": "both",
+        "args": [
+          {
+            "kind": "closure",
+            "fn": "callsBoth__lambda1",
+            "captures": [
+              "n"
+            ]
+          },
+          {
+            "kind": "closure",
+            "fn": "callsBoth__lambda2",
+            "captures": []
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -31,7 +31,7 @@ theorem nextCycle__correct (i : CycleInput) (r : CycleResult) :
 /-- A well-founded definition is unfolded once per case (`rw`), never by `simp`. -/
 theorem closeCycles__limit (i : CycleInput) (n : Int) :
     limit table "closeCycles" [encode i, encode n] = .ok (encode (closeCycles i n)) := by
-  induction i, n using closeCycles.induct <;> rw [closeCycles] <;>
+  fun_induction closeCycles i n <;> (try simp +zetaDelta only at *) <;>
     translation_call closeCycles__ast [closeCycles__ast, closeCycle__imported, nextCycle__limit]
 
 theorem closeCycles__correct (i : CycleInput) (n : Int) :

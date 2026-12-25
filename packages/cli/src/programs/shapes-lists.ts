@@ -421,12 +421,13 @@ const callChain = shape('call-chain', (world) => {
   }
 })
 
-const branchingMapInside = shape('branching-map-inside', (world) => {
-  const type = itemType(world)
-  const [items, positions] = [local(world, arrayOf(type)), local(world, arrayOf(INT))]
+type Positions = { readonly items: Field; readonly positions: Field; readonly others: Scope }
+
+/** `length(positions.map(...))` with a callback that branches on the item it finds, as lines. */
+function branchingMap(world: World, { items, positions, others }: Positions): readonly string[] {
+  const type = items.type.kind === 'array' ? items.type.of : INT
   const [position, item] = [local(world, INT), local(world, type)]
-  const others = extra(world)
-  const mapped = [
+  return [
     `length(`,
     `  ${positions.name}.map((${position.name}) => {`,
     `    const ${item.name} = elementAt(${items.name}, ${position.name})`,
@@ -434,11 +435,39 @@ const branchingMapInside = shape('branching-map-inside', (world) => {
     `    return ${intOf(world, { item, others: [position, ...others] })}`,
     `  }),`,
   ]
-  const [head, ...rest] = mapped
+}
+
+const branchingMapInside = shape('branching-map-inside', (world) => {
+  const [items, positions, others] = [local(world, arrayOf(itemType(world))), local(world, arrayOf(INT)), extra(world)]
+  const [head, ...rest] = branchingMap(world, { items, positions, others })
   return {
     params: [...world.random.shuffled([items, positions]), ...others],
     result: INT,
     body: [`return ${head}`, ...rest, world.random.chance(50) ? ')' : `) + ${small(world)}`],
+  }
+})
+
+const twoBranchingMaps = shape('two-branching-maps', (world) => {
+  const [items, positions, others] = [local(world, arrayOf(itemType(world))), local(world, arrayOf(INT)), extra(world)]
+  const [[head, ...rest], [secondHead, ...secondRest]] = [0, 1].map(() => branchingMap(world, { items, positions, others })) as [string[], string[]]
+  return {
+    params: [...world.random.shuffled([items, positions]), ...others],
+    result: INT,
+    body: [`return ${head}`, ...rest, `) + ${secondHead}`, ...secondRest, ')'],
+  }
+})
+
+const recursionWithFunction = shape('recursion-with-function', (world) => {
+  const name = world.name('function')
+  const type = itemType(world)
+  const [items, next] = [local(world, arrayOf(type)), world.name('local')]
+  const amountOf = local(world, { kind: 'text', text: `(${world.name('local')}: ${typeText(type)}) => bigint` })
+  const [taken, rest] = [`${amountOf.name}(${next}.head)`, `${name}(${next}.tail, ${amountOf.name})`]
+  return {
+    name,
+    params: [items, amountOf],
+    result: INT,
+    body: [`const ${next} = uncons(${items.name})`, `if (${next} === null) return ${small(world)}`, `return ${combined(world, taken, rest)}`],
   }
 })
 
@@ -486,5 +515,7 @@ export const LIST_SHAPES: readonly ShapeWriter[] = [
     genericCall(world, (items, item) => `${items.name}.filter((${item.name}) => ${boolOf(world, { item, others: [] })})`),
   ),
   branchingMapInside,
+  twoBranchingMaps,
+  recursionWithFunction,
   twoEmptyMaps,
 ]

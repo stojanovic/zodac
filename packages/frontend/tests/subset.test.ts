@@ -316,7 +316,11 @@ test.each(captures)('$name', ({ source, diagnostics }) => {
 test.each([
   { name: 'a call as the whole predicate', predicate: 'big(n)', at: 'S122:7:10' },
   { name: 'a call inside the predicate', predicate: 'n > 0n && big(n)', at: 'S122:7:20' },
-])('S122 for a checked brand constructor with $name', ({ predicate, at }) => {
+  { name: 'a computed side', predicate: 'n + 1n > 5n', at: 'S136:7:10' },
+  { name: 'a negated parameter', predicate: '-n < 5n', at: 'S136:7:10' },
+  { name: 'a boolean literal', predicate: 'n > 0n && true', at: 'S136:7:10' },
+  { name: 'a comparison of booleans', predicate: '(n > 0n) === true', at: 'S136:7:10' },
+])('a checked brand constructor is rejected with $name', ({ predicate, at }) => {
   const source = lines(
     checkedPos.trimEnd(),
     'export function big(n: bigint): boolean {',
@@ -327,6 +331,58 @@ test.each([
     '}',
   )
   expect(foundAt(compileSource(source))).toStrictEqual([at])
+})
+
+test.each(['n >= -100n', '-5n < n && !(n > -1n)', 'n === 0n || n !== -3n'])('a checked brand may compare with a negative literal: %s', (predicate) => {
+  const source = lines(checkedPos.trimEnd(), 'export function pos(n: bigint): Pos | null {', `  return ${predicate} ? (n as Pos) : null`, '}')
+  expect(foundAt(compileSource(source))).toStrictEqual([])
+})
+
+test('a callback body has the type it returns, not the type of its const', () => {
+  const source = lines(
+    "import { elementAt } from '@zodac/stdlib'",
+    'export function f(xs: readonly bigint[], ks: readonly bigint[]): readonly bigint[] {',
+    '  const found = ks.map((k) => {',
+    '    const x = elementAt(xs, k)',
+    '    const isOdd = k > 1n',
+    '    if (x === null) return 0n',
+    '    return isOdd ? x : k',
+    '  })',
+    '  return found.filter((x) => x > 0n)',
+    '}',
+  )
+  expect(bodyOf(source, 'f')).toMatchObject({ kind: 'let', name: 'found', type: { kind: 'array', element: { kind: 'int' } } })
+})
+
+test.each([
+  { where: 'a parameter', source: 'export function f(n: bigint, g: () => bigint): bigint {\n  return n + g()\n}\n', at: 'S137:1:33' },
+  { where: 'a field', source: 'export type Clock = { readonly now: () => bigint }\n', at: 'S137:1:37' },
+  { where: 'a result', source: 'export function f(n: bigint): () => bigint {\n  return () => n\n}\n', at: 'S137:1:31' },
+])('a function type without a parameter in $where is S137, and nothing else', ({ source, at }) => {
+  expect(foundAt(compileSource(source))).toStrictEqual([at])
+})
+
+test('a declared function without parameters compiles, and so does a call of it', () => {
+  const source = lines(
+    'export function dayMs(): bigint {',
+    '  return 86400000n',
+    '}',
+    'export function daysToMs(days: bigint): bigint {',
+    '  return days * dayMs()',
+    '}',
+    'export function allToMs(days: readonly bigint[]): readonly bigint[] {',
+    '  return days.map((day) => day * dayMs())',
+    '}',
+  )
+  expect(foundAt(compileSource(source))).toStrictEqual([])
+  expect(bodyOf(source, 'dayMs')).toStrictEqual({ kind: 'int', value: '86400000' })
+  expect(bodyOf(source, 'daysToMs')).toMatchObject({ kind: 'bin', op: 'mul', right: { kind: 'call', fn: 'dayMs', args: [] } })
+})
+
+test('an array of nullable values takes plain ones too, and only those', () => {
+  const array = (items: string) => lines('export function f(a: bigint, b: boolean): readonly (bigint | null)[] {', `  return [${items}]`, '}')
+  expect(foundAt(compileSource(array('1n, null, a')))).toStrictEqual([])
+  expect(foundAt(compileSource(array('...[a], null')))).toStrictEqual([])
 })
 
 test('a ?? whose left operand is not a variable or a field read is S112', () => {
@@ -508,6 +564,11 @@ test('unary minus is 0 minus the operand', () => {
   expect(bodyOf(source, 'neg')).toStrictEqual({ kind: 'bin', op: 'sub', left: { kind: 'int', value: '0' }, right: a })
 })
 
+test('a negated literal is one literal', () => {
+  const source = lines('export function k(a: bigint): bigint {', '  return a * -100n', '}')
+  expect(bodyOf(source, 'k')).toStrictEqual({ kind: 'bin', op: 'mul', left: a, right: { kind: 'int', value: '-100' } })
+})
+
 test('bigint literals become canonical decimal strings', () => {
   const source = lines('export function k(a: bigint): bigint {', '  return 0x10n + 1_000n * 15000n - -0n + a', '}')
   const int = (value: string) => ({ kind: 'int', value })
@@ -518,7 +579,7 @@ test('bigint literals become canonical decimal strings', () => {
       kind: 'bin',
       op: 'sub',
       left: { kind: 'bin', op: 'add', left: int('16'), right: { kind: 'bin', op: 'mul', left: int('1000'), right: int('15000') } },
-      right: { kind: 'bin', op: 'sub', left: int('0'), right: int('0') },
+      right: int('0'),
     },
     right: a,
   })
@@ -1377,7 +1438,7 @@ const accepted: readonly { readonly name: string; readonly source: string; reado
   {
     name: 'slice',
     source: collection('xs: readonly bigint[]): readonly bigint[]', 'slice(xs, 1n, -1n)'),
-    body: { kind: 'slice', array: xs, start: int('1'), end: { kind: 'bin', op: 'sub', left: int('0'), right: int('1') } },
+    body: { kind: 'slice', array: xs, start: int('1'), end: int('-1') },
   },
   { name: 'range', source: collection('k: bigint): readonly bigint[]', 'range(0n, k)'), body: { kind: 'range', start: int('0'), end: k } },
   {

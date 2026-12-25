@@ -38,7 +38,7 @@ theorem slot__correct (n : Int) :
   limit_ok.mp (slot__limit n)
 
 theorem shareOf__limit (total : Int) (share : Percent) :
-    limit table "shareOf" [encode total, encode share] = .ok (encode (shareOf total share)) := by
+    limit table "shareOf" [encode total, encode share.val] = .ok (encode (shareOf total share)) := by
   translation_call shareOf__ast [shareOf__ast, shareOf]
 
 theorem shareOf__correct (total : Int) (share : Percent) :
@@ -46,7 +46,7 @@ theorem shareOf__correct (total : Int) (share : Percent) :
   limit_ok.mp (shareOf__limit total share)
 
 theorem booking__limit (n : Int) (share : Percent) :
-    limit table "booking" [encode n, encode share] = .ok (encode (booking n share)) := by
+    limit table "booking" [encode n, encode share.val] = .ok (encode (booking n share)) := by
   translation_call booking__ast [booking__ast, booking, slot__limit]
 
 theorem booking__correct (n : Int) (share : Percent) :

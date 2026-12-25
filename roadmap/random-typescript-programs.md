@@ -701,6 +701,9 @@ context:
 11. **Several conditions of a `Checked` type render as propositions.** [Repair] Found by the first run: `{ n : Int // (0 ≤ n) && (n ≤ 100) }` made the checker refuse every function of the module, because it builds the predicate with `∧`. Chose to change the renderer over accepting both forms in the checker, which decides every "proven". Settled by the developer during the run. Commits us to `∧`, `∨` and `¬` in brands and their constructors, and to `&&`, `||` and `!` everywhere else.
 12. **`f__correct` binds the parts of a function parameter together, in the parameter's own place.** [Repair] Found by the first 200 programs: with a parameter after the function value, the checker refused the theorem, because the renderer listed the function and its hypothesis last. Chose the renderer over the checker, as in decision 11. No golden file changes.
 13. **Another seed or fewer programs needs a decision, and a decision has to be new.** [Repair] Found by the review: both could hide a share that fell, and any old decision of the developer was accepted. Chose to compare the log with the base commit's over checking what a decision is about. Commits us to recording the decision in the same change that lowers the share.
+14. **The proof tactic, its lemmas and the renderer close the limits the programs found.** [Migrate] Approved by the developer, to be done in the main session and not in a second run. Only lemmas and proof steps were added to `Semantics`. The statement checker, the meaning of `eval` and what the theorems claim are unchanged, and the kernel checks every proof.
+15. **A `Checked` condition compares its parameter with literals, and anything else is S136. A function type needs a parameter.** [Migrate] Accepted by the developer after the agent had chosen both. **Options**: (a) reject with a message; (b) teach the statement checker and the renderer these cases. Chose (a) because the checker decides every "proven", and allowing more later breaks no theorem file. A negative literal is one literal now, so a bound may be negative.
+16. **A function type without parameters has its own code, S137, which says to pass the value.** [Repair] Asked for by the developer, because S112 does not say what to do. A declared function without parameters, such as `dayMs(): bigint`, stays allowed, and a test holds that.
 
 ## Open risks for the end-of-run review
 
@@ -1053,4 +1056,23 @@ After the run:
 - On a push to `main`, the base check compares with the previous push only. A lowered share that was pushed anyway passes on the next push.
 - In judged examples, a part no broken case shows appears on correct cases only.
 - Shrinking and saving a failing program ran for real on the 27 refused programs, and has no test.
+---
+
+---
+**Progress Update - The proof limits** (2026-12-25)
+
+✅ Completed
+- **No second plan was needed.** Each shape failed for one cause, and the main session fixed them directly, with `examples/golden/fixtures/closed-limits.theorem.ts` as the acceptance module `Acceptance.ClosedLimits`.
+- **57 of 59 shapes prove at 100%** in the committed sample. The other two, `function-chosen` and `function-passed-on`, were added to track limits that remain. `docs/render-rules.md` has a workaround for each.
+- **Six shapes added:** `function-passed-on`, `function-chosen`, `booleans-compared`, `nullable-list`, `two-branching-maps` and `recursion-with-function`. A brand's lower bound can be negative.
+- **A fault of the frontend,** found while testing: a callback that starts with a `const` got the type of that `const`, so a later use of its result was rejected or did not build.
+- One review of the change. It found lists that did not build, countdowns that still failed and names that still clashed. These are fixed and in the acceptance module. The fixes made after the review are tested and were not reviewed again.
+- **S137** names a function type without parameters and says to pass the value. A new test compiles a declared function without parameters and calls to it, one of them inside a callback.
+
+🔍 Known gaps, not in a shape:
+- In 300 programs of seed 909, one `result-error-switch` with four error variants reached Lean's limit on work.
+- A recursion that swaps its function parameters does not prove.
+- A long list literal that mixes calls, conditions and `null` can fail to prove.
+- A checked value passed where `T | null` is expected, or in a list, does not prove.
+- `[x > 0n].map(...)` renders Lean that does not build.
 ---

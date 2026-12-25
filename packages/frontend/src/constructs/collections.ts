@@ -69,7 +69,8 @@ function compileExtremum(site: Site, node: ts.CallExpression, op: 'min' | 'max')
 }
 
 // Each run of plain items is one `array`, and the runs and spread arrays are joined left to right by `concat`. The element type is
-// the expected one, or else the first item's; Lean has no subtyping, so every item and spread must have exactly that type.
+// the expected one, or else the first item's; Lean has no subtyping, so every spread must have
+// exactly that type. An item may also be the T of an expected T | null, which the renderer writes as some.
 export function compileArrayLiteral(site: Site, node: ts.ArrayLiteralExpression): Typed | undefined {
   const { ctx, scope, narrowings } = site
   const expected = site.expected?.kind === 'nullable' ? site.expected.inner : site.expected
@@ -86,7 +87,9 @@ export function compileArrayLiteral(site: Site, node: ts.ArrayLiteralExpression)
   if (compiled.length !== parts.length) return undefined
   const type = array
   if (type?.kind !== 'array') return reject(ctx, 'S112', node)
-  const fits = compiled.every(({ spread, value }) => sameType(value.type, spread ? type : type.element))
+  const { element } = type
+  const isItem = (item: Type) => sameType(item, element) || (element.kind === 'nullable' && sameType(item, element.inner))
+  const fits = compiled.every(({ spread, value }) => (spread ? sameType(value.type, type) : isItem(value.type)))
   if (!fits) return reject(ctx, 'S112', node)
   const segments: Typed[] = []
   let run: Typed[] = []

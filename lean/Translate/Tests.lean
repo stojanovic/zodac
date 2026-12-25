@@ -792,7 +792,7 @@ private def atIndex (onNull onScore : Expr) : Expr :=
 private def score : Expr := .field (v "p") "score"
 
 /-- Callbacks that branch on a value they compute, inside an operand, after another combinator, under `size`, and as
-the whole result. Only the first three need `steps` hints. -/
+the whole result. All but the last need `steps` hints. -/
 private def stepsModule : Ast.Module :=
   let ids : Ast.Param := ⟨"ids", .array .int⟩
   moduleOf [scored] [
@@ -806,12 +806,14 @@ private def stepsModule : Ast.Module :=
       body := .size (.foldl (v "ids") (.emptyMap .int) "m" "i"
         (.let_ "c" nullableInt (.mapGet (v "m") (v "i"))
           (.mapSet (v "m") (v "i") (.ifNull (v "c") (.int 1) (.bin .add (v "c") (.int 1)))))) },
+    { name := "foldOfMap", params := [ps, ids], result := .int
+      body := .bin .add (.foldl (.map (v "ids") "j" (.bin .mul (v "j") (.int 2))) (.int 0) "s" "i"
+        (atIndex (v "s") (.bin .add (v "s") score))) (.int 1) },
     { name := "pick", params := [ps, ids], result := .array .int
       body := .filter (v "ids") "i" (atIndex (.bool false) (.bin .gt score (.int 0))) }]
 
 -- A callback that branches on whether a value it computes is null gets its Lean step as a hint, one per combinator
--- outside any callback in the order `rw` reaches them, with its binders and body typed. A `map` takes none (it is
--- rewritten after the hints), and the whole result needs none.
+-- outside any callback in the order `rw` reaches them, with its binders and body typed. The whole result needs none.
 #eval throwAll <|
   let equiv := renderEquiv stepsModule "Steps"
   missing equiv [
@@ -819,24 +821,24 @@ private def stepsModule : Ast.Module :=
     "    steps [(fun (s : Int) (i : Int) => (((let p : Option P := elementAt ps i; " ++
       "(match p with | none => s | some p => s + p.score)) : Int) : Int))]",
     "  translation_call positives__ast [positives__ast, positives]",
-    "    steps [(fun (i : Int) => ((let p : Option P := elementAt ps i; " ++
+    "    steps [(fun (q : P) => (q.score : Int)), (fun (i : Int) => ((let p : Option P := elementAt ps i; " ++
       "(match p with | none => false | some p => p.score > 0)) : Bool))]",
     "  translation_call tallied__ast [tallied__ast, tallied, Semantics.encode_emptyMap (V := Int)]",
     "    steps [(fun (m : IntMap Int) (i : Int) => ((let c : Option Int := IntMap.get m i; " ++
       "IntMap.set m i (match c with | none => 1 | some c => c + 1)) : IntMap Int))]",
     "  translation_call pick__ast [pick__ast, pick]"] ++
-  (if (equiv.splitOn "steps [").length == 4 then [] else [s!"a steps hint where none is needed in:\n{equiv}"])
+  (if (equiv.splitOn "steps [").length == 5 then [] else [s!"a steps hint where none is needed in:\n{equiv}"])
 
 -- The hints prove: the rendered files elaborate here, and each statement rests on no `sorry`.
 #eval show Lean.Elab.Command.CommandElabM Unit from do
   elabRendered "Steps.lean" (renderDefs stepsModule "Steps")
   elabRendered "Steps/Equiv.lean" (renderEquiv stepsModule "Steps")
-  for f in ["firstScores", "positives", "tallied", "pick"] do
+  for f in ["firstScores", "positives", "tallied", "foldOfMap", "pick"] do
     axiomFree (.str `Translate.Tests.Steps s!"{f}__correct")
 
 -- No hint where one could not name the step in the theorem or could reach the wrong combinator: a callback that
 -- reads a name the body binds or a parameter the proof case-splits, a branching `filter` beside a `map` over the
--- same element type, which `map`'s lemma, tried first, would take, and a fold over a map's value. None for a `??` on
+-- same element type, which `map`'s lemma, tried first, would take. None for a `??` on
 -- a computed value, which a hint does not prove.
 #eval throwAll <|
   let ids : Ast.Param := ⟨"ids", .array .int⟩
@@ -850,9 +852,6 @@ private def stepsModule : Ast.Module :=
     { name := "filterThenMap", params := [ps, ids], result := .int
       body := .bin .add (.length (.filter (v "ids") "i" (atIndex (.bool false) (.bin .gt score (.int 0)))))
         (.length (.map (v "ids") "i" (.bin .mul (v "i") (.int 2)))) },
-    { name := "foldOfMap", params := [ps, ids], result := .int
-      body := .bin .add (.foldl (.map (v "ids") "j" (.bin .mul (v "j") (.int 2))) (.int 0) "s" "i"
-        (atIndex (v "s") (.bin .add (v "s") score))) (.int 1) },
     { name := "coalesced", params := [ids], result := .int
       body := .size (.foldl (v "ids") (.emptyMap .int) "m" "i"
         (.mapSet (v "m") (v "i") (.bin .add (.coalesce (.mapGet (v "m") (v "i")) (.int 0)) (.int 1)))) }]
@@ -861,7 +860,6 @@ private def stepsModule : Ast.Module :=
     "  translation_call boundRead__ast [boundRead__ast, boundRead]",
     "  cases o <;> translation_call splitRead__ast [splitRead__ast, splitRead]",
     "  translation_call filterThenMap__ast [filterThenMap__ast, filterThenMap]",
-    "  translation_call foldOfMap__ast [foldOfMap__ast, foldOfMap]",
     "  translation_call coalesced__ast [coalesced__ast, coalesced, Semantics.encode_emptyMap (V := Int)]"] ++
   (if equiv.contains "steps [" then [s!"unexpected steps hint in:\n{equiv}"] else [])
 

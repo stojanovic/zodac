@@ -6,8 +6,8 @@ import semanticsNames from '../src/semantics-names.json' with { type: 'json' }
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..')
 
-test('the table has exactly the codes S100 to S135 except the retired S117, each with reason and rewrite', () => {
-  const expected = Array.from({ length: 36 }, (_, i) => `S${100 + i}`).filter((code) => code !== 'S117')
+test('the table has exactly the codes S100 to S137 except the retired S117, each with reason and rewrite', () => {
+  const expected = Array.from({ length: 38 }, (_, i) => `S${100 + i}`).filter((code) => code !== 'S117')
   expect(Object.keys(DIAGNOSTICS).sort()).toEqual(expected)
   for (const entry of Object.values(DIAGNOSTICS)) {
     expect(entry.reason.length).toBeGreaterThan(0)
@@ -96,8 +96,19 @@ test('failure carries its exact reason', () => {
 })
 
 test('the codes for import cycles, suffix clashes, recursion, captured lets, bounded generics and tag comparisons carry their exact texts', () => {
-  const { S129, S130, S131, S132, S133, S134, S135 } = DIAGNOSTICS
-  expect({ S129, S130, S131, S132, S133, S134, S135 }).toStrictEqual({
+  const { S129, S130, S131, S132, S133, S134, S135, S136, S137 } = DIAGNOSTICS
+  expect({ S129, S130, S131, S132, S133, S134, S135, S136, S137 }).toStrictEqual({
+    S137: {
+      construct: 'a function type without parameters: g: () => bigint',
+      reason: 'Lean has no function without a parameter, only the value it would return.',
+      rewrite:
+        'Pass the value itself: write g: bigint, use g instead of g(), and call the function where the value is passed. A declared function without parameters, such as maxAmount(): bigint, is allowed.',
+    },
+    S136: {
+      construct: 'a Checked condition that computes: n % 2n === 0n, n + 1n > 5n, n > 0n && true',
+      reason: "A Checked brand's condition becomes part of its Lean type, so it only compares its parameter with literals.",
+      rewrite: 'Compare the parameter itself with literals, joined by &&, || and !, or check the rest in a function that returns null or a Result.',
+    },
     S135: {
       construct: "a union's tag compared inside an expression: k.kind === 'a' && b, return k.kind === 'a', rule.scope.kind === 'a'",
       reason: "A union's tag is compared only as the whole condition of an if or a ternary, on a variable that holds the union.",

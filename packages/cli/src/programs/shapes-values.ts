@@ -286,7 +286,7 @@ export const VALUE_SHAPES: readonly ShapeWriter[] = [
     world.declareType({ name: brand, text: `export type ${brand} = Checked<bigint, '${brand}'>`, uses: [] })
     const { name } = local(world, INT)
     // The bounds always leave values in between: a brand nothing belongs to would make its users' branches unreachable.
-    const [low, high] = [`${world.random.int(0, 10)}n`, `${world.random.int(20, 1000)}n`]
+    const [low, high] = [`${world.random.int(-50, 10)}n`, `${world.random.int(20, 1000)}n`]
     const bounds = [
       world.random.pick([`${low} <= ${name}`, `${low} < ${name}`, `${name} >= ${low}`, `${name} > ${low}`]),
       world.random.pick([`${name} <= ${high}`, `${name} < ${high}`, `${high} >= ${name}`, `${high} > ${name}`]),
@@ -352,6 +352,39 @@ export const VALUE_SHAPES: readonly ShapeWriter[] = [
       body: [`if (${amount.name} === null) return ${world.int([], 0)}`, `return ${change.name}(${passed})`],
     }
   }),
+
+  shape('function-passed-on', (world) => {
+    const helper = world.use('function-and-split')
+    const change = local(world, helper.params.at(-1)?.type ?? INT)
+    const [amounts, total, amount] = [local(world, { kind: 'array', of: INT }), local(world, INT), local(world, INT)]
+    const call = `${helper.name}(${amount.name}, ${change.name})`
+    const added = operationWithoutProduct(world, total.name, call)
+    return { params: [amounts, change], result: INT, body: [`return ${amounts.name}.reduce((${total.name}, ${amount.name}) => ${added}, 0n)`] }
+  }),
+
+  shape('function-chosen', (world) => {
+    const [flag, first, second] = [local(world, BOOL), local(world, INT), local(world, INT)]
+    const answer = (param: Field) => `(${param.name}) => ${operation(world, param.name, world.int([param], 1))}`
+    return {
+      params: [flag],
+      result: text(`(${world.name('local')}: bigint) => bigint`),
+      body: [`if (${flag.name}) return ${answer(first)}`, `return ${answer(second)}`],
+    }
+  }),
+
+  shape('booleans-compared', (world) => {
+    const { param, fields } = holding(world, BOOL, INT)
+    const allowed = local(world, INT)
+    const sides = [read(param, fields[0]), `(${comparison(world, read(param, fields[1]), atMostOne(world, allowed))})`]
+    return { params: [param, allowed], result: BOOL, body: [`return ${world.random.shuffled(sides).join(world.random.pick([' === ', ' !== ']))}`] }
+  }),
+
+  shape('nullable-list', (world) => {
+    const { param, fields } = holding(world, INT, nullable(INT))
+    const other = local(world, INT)
+    const items = [read(param, fields[0]), read(param, fields[1]), 'null', world.int([other], 1)]
+    return { params: [param, other], result: { kind: 'array', of: nullable(INT) }, body: [`return [${world.random.shuffled(items).join(', ')}]`] }
+  }),
 ]
 
 function shape(name: string, written: (world: World) => Written): ShapeWriter {
@@ -402,6 +435,12 @@ function constant(world: World, variable: Field, field: Field): Field & { readon
 function operation(world: World, left: string, right: string): string {
   const operator = world.random.pick(['+', '-', '*', 'min', 'max'])
   return operator.startsWith('m') ? `${operator}(${left}, ${right})` : `${left} ${operator} ${right}`
+}
+
+/** For an accumulator: random inputs are large and lists are long. */
+function operationWithoutProduct(world: World, left: string, right: string): string {
+  const operator = world.random.pick(['+', 'min', 'max'])
+  return operator === '+' ? `${left} + ${right}` : `${operator}(${left}, ${right})`
 }
 
 function comparison(world: World, left: string, right: string): string {

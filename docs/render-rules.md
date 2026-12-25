@@ -43,7 +43,7 @@ Source names match `^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$`, so they never conta
 
 The statement checker looks up `f__ast` and `f__correct` (`StatementCheck/Check.lean`). Generated instances are anonymous. The attributes `translation_simp`, `translation_def` and `equals_simp` and the `Semantics` lemma names are not generated per module and keep their names.
 
-The statements of a function with a function-typed parameter `p` also bind `pv` (the function value), `hp` (the hypothesis that `pv` applies as `p`), `t` and `ht` (the extending table and its proof). These names have no `__`: a source parameter named `pv`, `hp`, `t` or `ht` beside them makes the module fail to build, never state something else.
+The statements of a function with a function-typed parameter `p` also bind `pv` (the function value), `hp` (the hypothesis that `pv` applies as `p`), `t` and `ht` (the extending table and its proof). An added name that a parameter or an earlier added one already has gets a number: `pv__0`.
 
 ## Types
 
@@ -386,6 +386,8 @@ theorem f__correct {T : Type} [Encode T] (p1 : t1) (pn : tn) :
   limit_ok.mp (f__limit p1 pn)
 ```
 
+In `f__limit` a parameter of a checked brand or `NonZero` appears as `encode p.val`, the form `simp` gives a caller's goal; `f__correct` states `encode p`, which is the same by definition.
+
 With no parameters the statements are `limit table "f" [] = .ok (encode f)` and `Returns table "f" [] (encode f)`, the proof `limit_ok.mp f__limit`, and the theorems have no binders. A lifted lambda states `f__limit` only: it runs only through its parent.
 
 **Lemmas**, in this order:
@@ -397,12 +399,12 @@ With no parameters the statements are `limit table "f" [] = .ok (encode f)` and 
 **Prefix**, by the function's shape:
 - **Case splits.** Each parameter whose type is a `union`, a `nullable` or a `result`, in parameter order: `cases p1 <;> cases p2 <;> `. A recursive union is not split: a recursion on it inducts instead, and anything else passes it whole to a callee whose theorem takes it as it is. For the same reason, no parameter is split that the body passes whole, as a variable, to another function of the module or an import. The tactic then splits it itself where the goal reads one of its fields.
 - **`union` or `uncons` recursion** on `p`: `induction p <;> ` before the splits, or `induction p generalizing q1 q2 <;> ` naming each other parameter some self call passes something other than itself. The induction hypothesis rewrites the self call.
-- **`countdown` recursion:** every parameter, in order, with the definition's own induction principle, and the definition unfolded once per case, since `simp` would loop on a well-founded definition. The theorem carries a comment:
+- **`countdown` recursion:** `fun_induction` on the call of the definition. It gives one case per path through the body, each with the definition unfolded once, since `simp` would loop on a well-founded definition, and it leaves out the parameters every self call passes on. `+zetaDelta` then puts in the value of each `const`. Case splits follow as `(try cases p)`, because a case has already taken apart what the definition matches on. The theorem carries a comment:
   ```
   /-- A well-founded definition is unfolded once per case (`rw`), never by `simp`. -/
   theorem f__limit (i : CycleInput) (n : Int) :
       limit table "f" [encode i, encode n] = .ok (encode (f i n)) := by
-    induction i, n using f.induct <;> rw [f] <;>
+    fun_induction f i n <;> (try simp +zetaDelta only at *) <;>
       translation_call f__ast [f__ast, <lemmas>]
   ```
 
@@ -422,10 +424,9 @@ The hint is `g__within table <ext>`, then one `_` per parameter of `g`, then the
     steps [(fun (s : Int) (i : Int) => (((let p : Option P := elementAt ps i; (match p with | none => s | some p => s + p.score)) : Int) : Int))]
 ```
 
-- **One hint per fold, `filter`, `sortBy`, `every` and `some` outside any callback**, in the order `rw` reaches them: a combinator in another's array or `init` first, then left to right, a repeated one once. A hint is the callback as the definition renders it, with each binder typed and the body ascribed with its type, or the function value a callback that only applies one passes.
-- **A `map` gets no hint.** Its lemma leaves `Encode β` for `rfl` to fix, so a given step would leave it as one more goal; maps are rewritten after the hinted combinators.
+- **One hint per fold, `map`, `filter`, `sortBy`, `every` and `some` outside any callback**, in the order `rw` reaches them: a combinator in another's array or `init` first, then left to right, a repeated one once. A hint is the callback as the definition renders it, with each binder typed and the body ascribed with its type, or the function value a callback that only applies one passes.
 - **`calls` and `steps`** are two forms of `translation_call`: a function with `calls` hints gets no `steps`, and neither does a function with a function-typed parameter or result.
-- **No hint is written**, and the proof is the one without hints, when a hint could not name its step in the theorem or could rewrite the wrong combinator: a callback reads a name the body binds, or a parameter the case split or the induction replaces; a combinator sits in a match arm, or its callback holds another combinator; a hinted combinator works on a map's value, or a map's own step branches; or a one-binder hint has the element type of a `map`, or (a boolean one) of a `filter` or `every` after it, whose lemma `translation_hint` tries first.
+- **No hint is written**, and the proof is the one without hints, when a hint could not name its step in the theorem or could rewrite the wrong combinator: a callback reads a name the body binds, or a parameter the case split or the induction replaces; a combinator sits in a match arm, or its callback holds another combinator; or a one-binder hint has the element type of a `map`, or (a boolean one) of a `filter` or `every` after it, whose lemma `translation_hint` tries first.
 
 **A function with a function-typed parameter** `p : A → R` states `f__within` over every table `t` extending the module's, because the function value a caller passes may be a lambda that exists only in the caller's table. Each such `p` is stated by its value `pv`, the Lean function `p`, and the hypothesis `hp` that `pv` applies as `p`; the argument is named `x` (`x1 … xn` for several, and `x__<i>` when the name is a parameter's). `f__within` and `f__limit` bind every value first, then the functions, then the hypotheses. `f__correct` binds `pv`, `p` and `hp` together, each parameter in its own place, because the statement checker builds the statement in that order; the two differ only when another parameter follows `p`:
 
@@ -448,6 +449,8 @@ theorem sumBy__correct {T : Type} [Encode T] (xs : List T) (fv : Value) (f : T �
     Returns table "sumBy" [encode xs, fv] (encode (sumBy xs f)) :=
   limit_ok.mp (sumBy__limit xs fv f fun x => limit_apply.mpr (hf x))
 ```
+
+A recursive function starts the proof of `f__within` with the induction and the case splits of any other recursion.
 
 **A function that returns a function value** states that some value is returned and applies as the definition does, then names that value with `resultOf` so a caller's proof can rewrite with it. The argument names are the lifted lambda's own parameters when the body is one, and `x` otherwise:
 
@@ -484,13 +487,11 @@ The first bullet's lemmas are the plain list without the definition and without 
 
 ## Known proof limits
 
-**A `map` whose callback branches on a value it computes, used inside a larger expression**, as in `length(ids.map((i) => { const item = find(items, i); if (item === null) return 0n; return item.price }))`. The `map` proves when it is the whole result, and a fold proves in any place. Workaround: move the callback body into a function of its own and call it from the callback, or return the `map` from a function of its own.
+**A function that chooses which function to return**, as in `if (up) return (x) => x + 1n; return (x) => x`. A body that is one arrow proves. Workaround: return one arrow and choose inside it.
 
-**A filtered array as the argument of a generic function.** `g(xs.filter(f), h)` with a generic `g` fails in the caller's proof: a rewrite does not find its pattern. Workaround: call `g` from a function with concrete types and pass the filtered array to that.
+**A function-typed parameter passed on inside a callback**, as in `xs.reduce((sum, x) => sum + twice(f, x), 0n)` where `f` is a parameter and `twice` takes a function. Workaround: map with `f` first, or write what `twice` does in the callback.
 
-**`emptyMap` at two value types.** A function whose body contains `emptyMap` at two different value types gets one `Semantics.encode_emptyMap (V := v)` per type, but every hint has the same left side, `.array []`, so the tactic cannot tell the two maps apart and the module fails to build. Workaround: move each `emptyMap` at a further value type into a function of its own and call it.
-
-**Imports.** The module's table extends its last import's, so a module whose imports do not all reach each other through the last one (two imports that do not import each other) could not build its `table__extends__` lemmas; the frontend rejects such imports (S134) until the table can join them. An imported function that returns a function value has no `__imported` lemma, so a call to one does not prove. A function with a function-typed parameter that also needs a case split or a recursion is stated as above but proven without the split or the induction.
+**Imports.** The module's table extends its last import's, so a module whose imports do not all reach each other through the last one (two imports that do not import each other) could not build its `table__extends__` lemmas; the frontend rejects such imports (S134) until the table can join them. An imported function that returns a function value has no `__imported` lemma, so a call to one does not prove.
 
 ## Documented mismatches
 

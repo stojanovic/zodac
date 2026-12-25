@@ -24,5 +24,7 @@ export function compileNegation({ ctx, scope, narrowings }: Site, node: ts.Prefi
   const operand = ctx.compile.expr({ ctx, scope, narrowings }, node.operand)
   if (operand === undefined) return undefined
   if (!isInt(operand.type)) return reject(ctx, 'S112', node)
+  // One literal, so a brand's check can compare with a negative bound.
+  if (operand.kind === 'int') return { ...operand, value: (-BigInt(operand.value)).toString() }
   return { kind: 'bin', type: INT, op: 'sub', left: { kind: 'int', type: INT, value: '0' }, right: operand }
 }
