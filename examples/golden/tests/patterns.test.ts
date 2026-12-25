@@ -1,0 +1,16 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { expect, test } from 'vitest'
+import { compileFile, formatDiagnostic } from '@zodac/frontend'
+
+const repoRoot = path.resolve(import.meta.dirname, '../../..')
+
+test.each([
+  { file: 'patterns.theorem.ts', module: 'Patterns' },
+  { file: 'pattern-variants.theorem.ts', module: 'PatternVariants' },
+])('compiles $file to the committed acceptance AST', ({ file, module }) => {
+  const expected = fs.readFileSync(path.join(repoRoot, `lean/Acceptance/${module}.ast.json`), 'utf8')
+  const result = compileFile(path.join(repoRoot, 'examples/golden/fixtures', file), { sourceRoot: repoRoot })
+  if (!result.ok) throw new Error(result.diagnostics.map(formatDiagnostic).join('\n'))
+  expect(JSON.stringify(result.module, null, 2) + '\n').toBe(expected)
+})

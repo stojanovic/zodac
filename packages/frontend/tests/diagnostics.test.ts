@@ -6,8 +6,8 @@ import semanticsNames from '../src/semantics-names.json' with { type: 'json' }
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..')
 
-test('the table has exactly the codes S100 to S134 except the retired S117, each with reason and rewrite', () => {
-  const expected = Array.from({ length: 35 }, (_, i) => `S${100 + i}`).filter((code) => code !== 'S117')
+test('the table has exactly the codes S100 to S135 except the retired S117, each with reason and rewrite', () => {
+  const expected = Array.from({ length: 36 }, (_, i) => `S${100 + i}`).filter((code) => code !== 'S117')
   expect(Object.keys(DIAGNOSTICS).sort()).toEqual(expected)
   for (const entry of Object.values(DIAGNOSTICS)) {
     expect(entry.reason.length).toBeGreaterThan(0)
@@ -95,9 +95,14 @@ test('failure carries its exact reason', () => {
   expect(DIAGNOSTICS.S104.reason).toBe('Failure is not in the subset.')
 })
 
-test('the codes for import cycles, suffix clashes, recursion, captured lets and bounded generics carry their exact texts', () => {
-  const { S129, S130, S131, S132, S133, S134 } = DIAGNOSTICS
-  expect({ S129, S130, S131, S132, S133, S134 }).toStrictEqual({
+test('the codes for import cycles, suffix clashes, recursion, captured lets, bounded generics and tag comparisons carry their exact texts', () => {
+  const { S129, S130, S131, S132, S133, S134, S135 } = DIAGNOSTICS
+  expect({ S129, S130, S131, S132, S133, S134, S135 }).toStrictEqual({
+    S135: {
+      construct: "a union's tag compared inside an expression: k.kind === 'a' && b, return k.kind === 'a', rule.scope.kind === 'a'",
+      reason: "A union's tag is compared only as the whole condition of an if or a ternary, on a variable that holds the union.",
+      rewrite: 'Write a function that takes the union as its parameter, switches on the tag and returns true or false, and call it here.',
+    },
     S134: {
       construct: 'imports of two theorem files neither of which imports the other',
       reason: "A module's Lean call table extends its last import's table, so every other imported file must be one the last import also imports.",

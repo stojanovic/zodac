@@ -150,7 +150,7 @@ A project with neither `properties` nor `approvals` in its config never calls gi
 
 The status says nothing about approval: a proven property may await approval, and an approved one may be unproven. Proof, test and approval are three separate facts in the report.
 
-`verify` exits 1 when a listed property is unproven, awaits approval, or has a counterexample `zodac test` saved for the current source. A missing or outdated test result does not fail it. When a property file does not build, all its properties are unproven, each naming Lean's error or the theorem that failed, and the other files are still checked.
+`verify` exits 1 when a listed property is unproven, awaits approval, or has a counterexample `zodac test` saved for the current source. A missing or outdated test result does not fail it. When a property file does not build, all its properties are unproven, each naming Lean's error or the theorem that failed, and the other files are still checked. When a module the file covers does not build, its properties are not checked, and `verify` exits 2.
 
 ## Known limits
 

@@ -1,0 +1,2728 @@
+{
+  "version": 5,
+  "source": "examples/golden/fixtures/pattern-variants.theorem.ts",
+  "types": [
+    {
+      "kind": "union",
+      "name": "Box",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "small"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "large"
+              }
+            },
+            {
+              "name": "weight",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "Route",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "pickup"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "post"
+              }
+            },
+            {
+              "name": "miles",
+              "type": {
+                "kind": "int"
+              }
+            },
+            {
+              "name": "box",
+              "type": {
+                "kind": "union",
+                "name": "Box"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Order",
+      "fields": [
+        {
+          "name": "route",
+          "type": {
+            "kind": "union",
+            "name": "Route"
+          }
+        },
+        {
+          "name": "spare",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "union",
+              "name": "Route"
+            }
+          }
+        },
+        {
+          "name": "rank",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Tagged",
+      "fields": [
+        {
+          "name": "box",
+          "type": {
+            "kind": "union",
+            "name": "Box"
+          }
+        },
+        {
+          "name": "count",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "Fault",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "missing"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "low"
+              }
+            },
+            {
+              "name": "gap",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "sameLength__loop1",
+      "fields": [
+        {
+          "name": "kept__loop1",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        },
+        {
+          "name": "seen__loop1",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "bestAndCount__loop1",
+      "fields": [
+        {
+          "name": "best__loop1",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "count__loop1",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "weightOf",
+      "params": [
+        {
+          "name": "box",
+          "type": {
+            "kind": "union",
+            "name": "Box"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "match",
+        "on": "box",
+        "union": "Box",
+        "arms": [
+          {
+            "tag": "small",
+            "body": {
+              "kind": "int",
+              "value": "100"
+            }
+          },
+          {
+            "tag": "large",
+            "body": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "box"
+              },
+              "name": "weight"
+            }
+          }
+        ],
+        "default": null
+      }
+    },
+    {
+      "name": "orZero",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "amount"
+        },
+        "then": {
+          "kind": "int",
+          "value": "0"
+        },
+        "else": {
+          "kind": "var",
+          "name": "amount"
+        }
+      }
+    },
+    {
+      "name": "nullablePassedWhole",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "extra",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "call",
+          "fn": "orZero",
+          "args": [
+            {
+              "kind": "var",
+              "name": "amount"
+            }
+          ]
+        },
+        "right": {
+          "kind": "var",
+          "name": "extra"
+        }
+      }
+    },
+    {
+      "name": "nullablePassedAndTested",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "amount"
+        },
+        "then": {
+          "kind": "call",
+          "fn": "orZero",
+          "args": [
+            {
+              "kind": "var",
+              "name": "amount"
+            }
+          ]
+        },
+        "else": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "call",
+            "fn": "orZero",
+            "args": [
+              {
+                "kind": "var",
+                "name": "amount"
+              }
+            ]
+          },
+          "right": {
+            "kind": "var",
+            "name": "amount"
+          }
+        }
+      }
+    },
+    {
+      "name": "checked",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "result",
+        "value": {
+          "kind": "int"
+        },
+        "error": {
+          "kind": "union",
+          "name": "Fault"
+        }
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "lt",
+          "left": {
+            "kind": "var",
+            "name": "amount"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "err",
+          "error": {
+            "kind": "record",
+            "type": "Fault",
+            "fields": [
+              {
+                "name": "kind",
+                "value": {
+                  "kind": "str",
+                  "value": "low"
+                }
+              },
+              {
+                "name": "gap",
+                "value": {
+                  "kind": "bin",
+                  "op": "sub",
+                  "left": {
+                    "kind": "int",
+                    "value": "0"
+                  },
+                  "right": {
+                    "kind": "var",
+                    "name": "amount"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "else": {
+          "kind": "ok",
+          "value": {
+            "kind": "var",
+            "name": "amount"
+          }
+        }
+      }
+    },
+    {
+      "name": "valueOf",
+      "params": [
+        {
+          "name": "result",
+          "type": {
+            "kind": "result",
+            "value": {
+              "kind": "int"
+            },
+            "error": {
+              "kind": "union",
+              "name": "Fault"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "matchResult",
+        "on": "result",
+        "ok": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "result"
+          },
+          "name": "value"
+        },
+        "err": {
+          "kind": "int",
+          "value": "0"
+        }
+      }
+    },
+    {
+      "name": "resultPassedWhole",
+      "params": [
+        {
+          "name": "result",
+          "type": {
+            "kind": "result",
+            "value": {
+              "kind": "int"
+            },
+            "error": {
+              "kind": "union",
+              "name": "Fault"
+            }
+          }
+        },
+        {
+          "name": "extra",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "call",
+          "fn": "valueOf",
+          "args": [
+            {
+              "kind": "var",
+              "name": "result"
+            }
+          ]
+        },
+        "right": {
+          "kind": "var",
+          "name": "extra"
+        }
+      }
+    },
+    {
+      "name": "resultComputed",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "result",
+        "type": {
+          "kind": "result",
+          "value": {
+            "kind": "int"
+          },
+          "error": {
+            "kind": "union",
+            "name": "Fault"
+          }
+        },
+        "value": {
+          "kind": "call",
+          "fn": "checked",
+          "args": [
+            {
+              "kind": "var",
+              "name": "amount"
+            }
+          ]
+        },
+        "body": {
+          "kind": "matchResult",
+          "on": "result",
+          "ok": {
+            "kind": "if",
+            "cond": {
+              "kind": "cmp",
+              "op": "gt",
+              "left": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "result"
+                },
+                "name": "value"
+              },
+              "right": {
+                "kind": "int",
+                "value": "10"
+              }
+            },
+            "then": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "result"
+              },
+              "name": "value"
+            },
+            "else": {
+              "kind": "int",
+              "value": "10"
+            }
+          },
+          "err": {
+            "kind": "bin",
+            "op": "sub",
+            "left": {
+              "kind": "int",
+              "value": "0"
+            },
+            "right": {
+              "kind": "int",
+              "value": "1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "faultOfComputed",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "result",
+        "type": {
+          "kind": "result",
+          "value": {
+            "kind": "int"
+          },
+          "error": {
+            "kind": "union",
+            "name": "Fault"
+          }
+        },
+        "value": {
+          "kind": "call",
+          "fn": "checked",
+          "args": [
+            {
+              "kind": "var",
+              "name": "amount"
+            }
+          ]
+        },
+        "body": {
+          "kind": "matchResult",
+          "on": "result",
+          "ok": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "result"
+            },
+            "name": "value"
+          },
+          "err": {
+            "kind": "let",
+            "name": "fault",
+            "type": {
+              "kind": "union",
+              "name": "Fault"
+            },
+            "value": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "result"
+              },
+              "name": "error"
+            },
+            "body": {
+              "kind": "match",
+              "on": "fault",
+              "union": "Fault",
+              "arms": [
+                {
+                  "tag": "missing",
+                  "body": {
+                    "kind": "int",
+                    "value": "0"
+                  }
+                },
+                {
+                  "tag": "low",
+                  "body": {
+                    "kind": "if",
+                    "cond": {
+                      "kind": "cmp",
+                      "op": "gt",
+                      "left": {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "fault"
+                        },
+                        "name": "gap"
+                      },
+                      "right": {
+                        "kind": "int",
+                        "value": "5"
+                      }
+                    },
+                    "then": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "fault"
+                      },
+                      "name": "gap"
+                    },
+                    "else": {
+                      "kind": "int",
+                      "value": "5"
+                    }
+                  }
+                }
+              ],
+              "default": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "boxFor",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        },
+        {
+          "name": "most",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "union",
+        "name": "Box"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "gt",
+          "left": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "order"
+            },
+            "name": "rank"
+          },
+          "right": {
+            "kind": "var",
+            "name": "most"
+          }
+        },
+        "then": {
+          "kind": "record",
+          "type": "Box",
+          "fields": [
+            {
+              "name": "kind",
+              "value": {
+                "kind": "str",
+                "value": "small"
+              }
+            }
+          ]
+        },
+        "else": {
+          "kind": "record",
+          "type": "Box",
+          "fields": [
+            {
+              "name": "kind",
+              "value": {
+                "kind": "str",
+                "value": "large"
+              }
+            },
+            {
+              "name": "weight",
+              "value": {
+                "kind": "var",
+                "name": "most"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "switchOnComputed",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        },
+        {
+          "name": "most",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "box",
+        "type": {
+          "kind": "union",
+          "name": "Box"
+        },
+        "value": {
+          "kind": "call",
+          "fn": "boxFor",
+          "args": [
+            {
+              "kind": "var",
+              "name": "order"
+            },
+            {
+              "kind": "var",
+              "name": "most"
+            }
+          ]
+        },
+        "body": {
+          "kind": "match",
+          "on": "box",
+          "union": "Box",
+          "arms": [
+            {
+              "tag": "small",
+              "body": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "order"
+                },
+                "name": "rank"
+              }
+            },
+            {
+              "tag": "large",
+              "body": {
+                "kind": "if",
+                "cond": {
+                  "kind": "cmp",
+                  "op": "gt",
+                  "left": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "box"
+                    },
+                    "name": "weight"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "3"
+                  }
+                },
+                "then": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "box"
+                  },
+                  "name": "weight"
+                },
+                "else": {
+                  "kind": "int",
+                  "value": "3"
+                }
+              }
+            }
+          ],
+          "default": null
+        }
+      }
+    },
+    {
+      "name": "nestedSwitch",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        },
+        {
+          "name": "most",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "route",
+        "type": {
+          "kind": "union",
+          "name": "Route"
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "order"
+          },
+          "name": "route"
+        },
+        "body": {
+          "kind": "match",
+          "on": "route",
+          "union": "Route",
+          "arms": [
+            {
+              "tag": "pickup",
+              "body": {
+                "kind": "int",
+                "value": "0"
+              }
+            },
+            {
+              "tag": "post",
+              "body": {
+                "kind": "let",
+                "name": "inner",
+                "type": {
+                  "kind": "union",
+                  "name": "Box"
+                },
+                "value": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "route"
+                  },
+                  "name": "box"
+                },
+                "body": {
+                  "kind": "match",
+                  "on": "inner",
+                  "union": "Box",
+                  "arms": [
+                    {
+                      "tag": "small",
+                      "body": {
+                        "kind": "if",
+                        "cond": {
+                          "kind": "cmp",
+                          "op": "eq",
+                          "left": {
+                            "kind": "field",
+                            "record": {
+                              "kind": "var",
+                              "name": "route"
+                            },
+                            "name": "miles"
+                          },
+                          "right": {
+                            "kind": "var",
+                            "name": "most"
+                          }
+                        },
+                        "then": {
+                          "kind": "int",
+                          "value": "1"
+                        },
+                        "else": {
+                          "kind": "int",
+                          "value": "2"
+                        }
+                      }
+                    }
+                  ],
+                  "default": {
+                    "kind": "match",
+                    "on": "inner",
+                    "union": "Box",
+                    "arms": [
+                      {
+                        "tag": "large",
+                        "body": {
+                          "kind": "if",
+                          "cond": {
+                            "kind": "cmp",
+                            "op": "gt",
+                            "left": {
+                              "kind": "field",
+                              "record": {
+                                "kind": "var",
+                                "name": "inner"
+                              },
+                              "name": "weight"
+                            },
+                            "right": {
+                              "kind": "var",
+                              "name": "most"
+                            }
+                          },
+                          "then": {
+                            "kind": "field",
+                            "record": {
+                              "kind": "var",
+                              "name": "inner"
+                            },
+                            "name": "weight"
+                          },
+                          "else": {
+                            "kind": "var",
+                            "name": "most"
+                          }
+                        }
+                      }
+                    ],
+                    "default": {
+                      "kind": "int",
+                      "value": "0"
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "default": null
+        }
+      }
+    },
+    {
+      "name": "spareRoute",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        },
+        {
+          "name": "most",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "spare",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "union",
+            "name": "Route"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "order"
+          },
+          "name": "spare"
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "spare"
+          },
+          "then": {
+            "kind": "int",
+            "value": "0"
+          },
+          "else": {
+            "kind": "match",
+            "on": "spare",
+            "union": "Route",
+            "arms": [
+              {
+                "tag": "pickup",
+                "body": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              },
+              {
+                "tag": "post",
+                "body": {
+                  "kind": "if",
+                  "cond": {
+                    "kind": "cmp",
+                    "op": "eq",
+                    "left": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "spare"
+                      },
+                      "name": "miles"
+                    },
+                    "right": {
+                      "kind": "var",
+                      "name": "most"
+                    }
+                  },
+                  "then": {
+                    "kind": "int",
+                    "value": "2"
+                  },
+                  "else": {
+                    "kind": "int",
+                    "value": "3"
+                  }
+                }
+              }
+            ],
+            "default": null
+          }
+        }
+      }
+    },
+    {
+      "name": "fieldPassedAndSwitched",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "route",
+        "type": {
+          "kind": "union",
+          "name": "Route"
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "order"
+          },
+          "name": "route"
+        },
+        "body": {
+          "kind": "match",
+          "on": "route",
+          "union": "Route",
+          "arms": [
+            {
+              "tag": "pickup",
+              "body": {
+                "kind": "int",
+                "value": "0"
+              }
+            },
+            {
+              "tag": "post",
+              "body": {
+                "kind": "if",
+                "cond": {
+                  "kind": "cmp",
+                  "op": "gt",
+                  "left": {
+                    "kind": "call",
+                    "fn": "weightOf",
+                    "args": [
+                      {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "route"
+                        },
+                        "name": "box"
+                      }
+                    ]
+                  },
+                  "right": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "route"
+                    },
+                    "name": "miles"
+                  }
+                },
+                "then": {
+                  "kind": "call",
+                  "fn": "weightOf",
+                  "args": [
+                    {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "route"
+                      },
+                      "name": "box"
+                    }
+                  ]
+                },
+                "else": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "route"
+                  },
+                  "name": "miles"
+                }
+              }
+            }
+          ],
+          "default": null
+        }
+      }
+    },
+    {
+      "name": "keepsUnion",
+      "params": [
+        {
+          "name": "box",
+          "type": {
+            "kind": "union",
+            "name": "Box"
+          }
+        },
+        {
+          "name": "count",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "Tagged"
+      },
+      "body": {
+        "kind": "record",
+        "type": "Tagged",
+        "fields": [
+          {
+            "name": "box",
+            "value": {
+              "kind": "var",
+              "name": "box"
+            }
+          },
+          {
+            "name": "count",
+            "value": {
+              "kind": "bin",
+              "op": "add",
+              "left": {
+                "kind": "var",
+                "name": "count"
+              },
+              "right": {
+                "kind": "call",
+                "fn": "weightOf",
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "box"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "returnsUnion",
+      "params": [
+        {
+          "name": "box",
+          "type": {
+            "kind": "union",
+            "name": "Box"
+          }
+        },
+        {
+          "name": "other",
+          "type": {
+            "kind": "union",
+            "name": "Box"
+          }
+        }
+      ],
+      "result": {
+        "kind": "union",
+        "name": "Box"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "gt",
+          "left": {
+            "kind": "call",
+            "fn": "weightOf",
+            "args": [
+              {
+                "kind": "var",
+                "name": "box"
+              }
+            ]
+          },
+          "right": {
+            "kind": "call",
+            "fn": "weightOf",
+            "args": [
+              {
+                "kind": "var",
+                "name": "other"
+              }
+            ]
+          }
+        },
+        "then": {
+          "kind": "var",
+          "name": "box"
+        },
+        "else": {
+          "kind": "var",
+          "name": "other"
+        }
+      }
+    },
+    {
+      "name": "sumOver",
+      "params": [
+        {
+          "name": "orders",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        },
+        {
+          "name": "box",
+          "type": {
+            "kind": "union",
+            "name": "Box"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "fold",
+        "array": {
+          "kind": "var",
+          "name": "orders"
+        },
+        "init": {
+          "kind": "int",
+          "value": "0"
+        },
+        "acc": "sum",
+        "item": "order",
+        "body": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "var",
+            "name": "sum"
+          },
+          "right": {
+            "kind": "bin",
+            "op": "mul",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "order"
+              },
+              "name": "rank"
+            },
+            "right": {
+              "kind": "call",
+              "fn": "weightOf",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "box"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "anyBoxed",
+      "params": [
+        {
+          "name": "orders",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        },
+        {
+          "name": "box",
+          "type": {
+            "kind": "union",
+            "name": "Box"
+          }
+        },
+        {
+          "name": "most",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "some",
+        "array": {
+          "kind": "var",
+          "name": "orders"
+        },
+        "item": "order",
+        "body": {
+          "kind": "cmp",
+          "op": "gt",
+          "left": {
+            "kind": "call",
+            "fn": "switchOnComputed",
+            "args": [
+              {
+                "kind": "var",
+                "name": "order"
+              },
+              {
+                "kind": "var",
+                "name": "most"
+              }
+            ]
+          },
+          "right": {
+            "kind": "call",
+            "fn": "weightOf",
+            "args": [
+              {
+                "kind": "var",
+                "name": "box"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "countWeights",
+      "params": [
+        {
+          "name": "orders",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        },
+        {
+          "name": "box",
+          "type": {
+            "kind": "union",
+            "name": "Box"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "uncons",
+        "param": "orders"
+      },
+      "body": {
+        "kind": "let",
+        "name": "next",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "uncons",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        },
+        "value": {
+          "kind": "uncons",
+          "array": {
+            "kind": "var",
+            "name": "orders"
+          }
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "next"
+          },
+          "then": {
+            "kind": "int",
+            "value": "0"
+          },
+          "else": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "call",
+              "fn": "weightOf",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "box"
+                }
+              ]
+            },
+            "right": {
+              "kind": "call",
+              "fn": "countWeights",
+              "args": [
+                {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "next"
+                  },
+                  "name": "tail"
+                },
+                {
+                  "kind": "var",
+                  "name": "box"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "firstTwo",
+      "params": [
+        {
+          "name": "orders",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "next",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "uncons",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        },
+        "value": {
+          "kind": "uncons",
+          "array": {
+            "kind": "var",
+            "name": "orders"
+          }
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "next"
+          },
+          "then": {
+            "kind": "int",
+            "value": "0"
+          },
+          "else": {
+            "kind": "let",
+            "name": "after",
+            "type": {
+              "kind": "nullable",
+              "inner": {
+                "kind": "uncons",
+                "element": {
+                  "kind": "record",
+                  "name": "Order"
+                }
+              }
+            },
+            "value": {
+              "kind": "uncons",
+              "array": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "next"
+                },
+                "name": "tail"
+              }
+            },
+            "body": {
+              "kind": "ifNull",
+              "value": {
+                "kind": "var",
+                "name": "after"
+              },
+              "then": {
+                "kind": "field",
+                "record": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "next"
+                  },
+                  "name": "head"
+                },
+                "name": "rank"
+              },
+              "else": {
+                "kind": "if",
+                "cond": {
+                  "kind": "cmp",
+                  "op": "gt",
+                  "left": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "next"
+                      },
+                      "name": "head"
+                    },
+                    "name": "rank"
+                  },
+                  "right": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "after"
+                      },
+                      "name": "head"
+                    },
+                    "name": "rank"
+                  }
+                },
+                "then": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "next"
+                    },
+                    "name": "head"
+                  },
+                  "name": "rank"
+                },
+                "else": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "after"
+                    },
+                    "name": "head"
+                  },
+                  "name": "rank"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "routeAt",
+      "params": [
+        {
+          "name": "orders",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        },
+        {
+          "name": "i",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "order",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "record",
+            "name": "Order"
+          }
+        },
+        "value": {
+          "kind": "elementAt",
+          "array": {
+            "kind": "var",
+            "name": "orders"
+          },
+          "index": {
+            "kind": "var",
+            "name": "i"
+          }
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "order"
+          },
+          "then": {
+            "kind": "int",
+            "value": "0"
+          },
+          "else": {
+            "kind": "let",
+            "name": "route",
+            "type": {
+              "kind": "union",
+              "name": "Route"
+            },
+            "value": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "order"
+              },
+              "name": "route"
+            },
+            "body": {
+              "kind": "match",
+              "on": "route",
+              "union": "Route",
+              "arms": [
+                {
+                  "tag": "post",
+                  "body": {
+                    "kind": "if",
+                    "cond": {
+                      "kind": "cmp",
+                      "op": "gt",
+                      "left": {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "route"
+                        },
+                        "name": "miles"
+                      },
+                      "right": {
+                        "kind": "int",
+                        "value": "0"
+                      }
+                    },
+                    "then": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "route"
+                      },
+                      "name": "miles"
+                    },
+                    "else": {
+                      "kind": "int",
+                      "value": "0"
+                    }
+                  }
+                }
+              ],
+              "default": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "order"
+                },
+                "name": "rank"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "sameLength",
+      "params": [
+        {
+          "name": "orders",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "record",
+          "name": "Order"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "kept",
+        "type": {
+          "kind": "array",
+          "element": {
+            "kind": "record",
+            "name": "Order"
+          }
+        },
+        "value": {
+          "kind": "array",
+          "items": []
+        },
+        "body": {
+          "kind": "let",
+          "name": "seen",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "int",
+            "value": "0"
+          },
+          "body": {
+            "kind": "let",
+            "name": "loop1__state",
+            "type": {
+              "kind": "record",
+              "name": "sameLength__loop1"
+            },
+            "value": {
+              "kind": "fold",
+              "array": {
+                "kind": "var",
+                "name": "orders"
+              },
+              "init": {
+                "kind": "record",
+                "type": "sameLength__loop1",
+                "fields": [
+                  {
+                    "name": "kept__loop1",
+                    "value": {
+                      "kind": "var",
+                      "name": "kept"
+                    }
+                  },
+                  {
+                    "name": "seen__loop1",
+                    "value": {
+                      "kind": "var",
+                      "name": "seen"
+                    }
+                  }
+                ]
+              },
+              "acc": "loop1__state",
+              "item": "order",
+              "body": {
+                "kind": "let",
+                "name": "kept",
+                "type": {
+                  "kind": "array",
+                  "element": {
+                    "kind": "record",
+                    "name": "Order"
+                  }
+                },
+                "value": {
+                  "kind": "if",
+                  "cond": {
+                    "kind": "cmp",
+                    "op": "gt",
+                    "left": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "order"
+                      },
+                      "name": "rank"
+                    },
+                    "right": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "loop1__state"
+                      },
+                      "name": "seen__loop1"
+                    }
+                  },
+                  "then": {
+                    "kind": "concat",
+                    "left": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "loop1__state"
+                      },
+                      "name": "kept__loop1"
+                    },
+                    "right": {
+                      "kind": "array",
+                      "items": [
+                        {
+                          "kind": "var",
+                          "name": "order"
+                        }
+                      ]
+                    }
+                  },
+                  "else": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "loop1__state"
+                    },
+                    "name": "kept__loop1"
+                  }
+                },
+                "body": {
+                  "kind": "record",
+                  "type": "sameLength__loop1",
+                  "fields": [
+                    {
+                      "name": "kept__loop1",
+                      "value": {
+                        "kind": "var",
+                        "name": "kept"
+                      }
+                    },
+                    {
+                      "name": "seen__loop1",
+                      "value": {
+                        "kind": "bin",
+                        "op": "add",
+                        "left": {
+                          "kind": "field",
+                          "record": {
+                            "kind": "var",
+                            "name": "loop1__state"
+                          },
+                          "name": "seen__loop1"
+                        },
+                        "right": {
+                          "kind": "int",
+                          "value": "1"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "body": {
+              "kind": "let",
+              "name": "kept",
+              "type": {
+                "kind": "array",
+                "element": {
+                  "kind": "record",
+                  "name": "Order"
+                }
+              },
+              "value": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "loop1__state"
+                },
+                "name": "kept__loop1"
+              },
+              "body": {
+                "kind": "let",
+                "name": "seen",
+                "type": {
+                  "kind": "int"
+                },
+                "value": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "loop1__state"
+                  },
+                  "name": "seen__loop1"
+                },
+                "body": {
+                  "kind": "var",
+                  "name": "kept"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "onlyRanks",
+      "params": [
+        {
+          "name": "orders",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "ranks",
+        "type": {
+          "kind": "array",
+          "element": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "array",
+          "items": []
+        },
+        "body": {
+          "kind": "let",
+          "name": "ranks",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          },
+          "value": {
+            "kind": "fold",
+            "array": {
+              "kind": "var",
+              "name": "orders"
+            },
+            "init": {
+              "kind": "var",
+              "name": "ranks"
+            },
+            "acc": "ranks",
+            "item": "order",
+            "body": {
+              "kind": "concat",
+              "left": {
+                "kind": "var",
+                "name": "ranks"
+              },
+              "right": {
+                "kind": "array",
+                "items": [
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "order"
+                    },
+                    "name": "rank"
+                  }
+                ]
+              }
+            }
+          },
+          "body": {
+            "kind": "var",
+            "name": "ranks"
+          }
+        }
+      }
+    },
+    {
+      "name": "countRanks",
+      "params": [
+        {
+          "name": "orders",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "ranks",
+        "type": {
+          "kind": "array",
+          "element": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "array",
+          "items": []
+        },
+        "body": {
+          "kind": "let",
+          "name": "ranks",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          },
+          "value": {
+            "kind": "fold",
+            "array": {
+              "kind": "var",
+              "name": "orders"
+            },
+            "init": {
+              "kind": "var",
+              "name": "ranks"
+            },
+            "acc": "ranks",
+            "item": "order",
+            "body": {
+              "kind": "concat",
+              "left": {
+                "kind": "var",
+                "name": "ranks"
+              },
+              "right": {
+                "kind": "array",
+                "items": [
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "order"
+                    },
+                    "name": "rank"
+                  }
+                ]
+              }
+            }
+          },
+          "body": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "length",
+              "array": {
+                "kind": "var",
+                "name": "ranks"
+              }
+            },
+            "right": {
+              "kind": "int",
+              "value": "1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "allWeights",
+      "params": [
+        {
+          "name": "orders",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "weights",
+        "type": {
+          "kind": "array",
+          "element": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "array",
+          "items": []
+        },
+        "body": {
+          "kind": "let",
+          "name": "weights",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          },
+          "value": {
+            "kind": "fold",
+            "array": {
+              "kind": "var",
+              "name": "orders"
+            },
+            "init": {
+              "kind": "var",
+              "name": "weights"
+            },
+            "acc": "weights",
+            "item": "order",
+            "body": {
+              "kind": "concat",
+              "left": {
+                "kind": "var",
+                "name": "weights"
+              },
+              "right": {
+                "kind": "array",
+                "items": [
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "order"
+                    },
+                    "name": "rank"
+                  },
+                  {
+                    "kind": "call",
+                    "fn": "routeAt",
+                    "args": [
+                      {
+                        "kind": "array",
+                        "items": [
+                          {
+                            "kind": "var",
+                            "name": "order"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "int",
+                        "value": "0"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "body": {
+            "kind": "var",
+            "name": "weights"
+          }
+        }
+      }
+    },
+    {
+      "name": "bestAndCount",
+      "params": [
+        {
+          "name": "orders",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "best",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "null"
+        },
+        "body": {
+          "kind": "let",
+          "name": "count",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "int",
+            "value": "0"
+          },
+          "body": {
+            "kind": "let",
+            "name": "loop1__state",
+            "type": {
+              "kind": "record",
+              "name": "bestAndCount__loop1"
+            },
+            "value": {
+              "kind": "fold",
+              "array": {
+                "kind": "var",
+                "name": "orders"
+              },
+              "init": {
+                "kind": "record",
+                "type": "bestAndCount__loop1",
+                "fields": [
+                  {
+                    "name": "best__loop1",
+                    "value": {
+                      "kind": "var",
+                      "name": "best"
+                    }
+                  },
+                  {
+                    "name": "count__loop1",
+                    "value": {
+                      "kind": "var",
+                      "name": "count"
+                    }
+                  }
+                ]
+              },
+              "acc": "loop1__state",
+              "item": "order",
+              "body": {
+                "kind": "let",
+                "name": "best",
+                "type": {
+                  "kind": "nullable",
+                  "inner": {
+                    "kind": "int"
+                  }
+                },
+                "value": {
+                  "kind": "let",
+                  "name": "best",
+                  "type": {
+                    "kind": "nullable",
+                    "inner": {
+                      "kind": "int"
+                    }
+                  },
+                  "value": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "loop1__state"
+                    },
+                    "name": "best__loop1"
+                  },
+                  "body": {
+                    "kind": "ifNull",
+                    "value": {
+                      "kind": "var",
+                      "name": "best"
+                    },
+                    "then": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "order"
+                      },
+                      "name": "rank"
+                    },
+                    "else": {
+                      "kind": "if",
+                      "cond": {
+                        "kind": "cmp",
+                        "op": "gt",
+                        "left": {
+                          "kind": "field",
+                          "record": {
+                            "kind": "var",
+                            "name": "order"
+                          },
+                          "name": "rank"
+                        },
+                        "right": {
+                          "kind": "var",
+                          "name": "best"
+                        }
+                      },
+                      "then": {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "order"
+                        },
+                        "name": "rank"
+                      },
+                      "else": {
+                        "kind": "var",
+                        "name": "best"
+                      }
+                    }
+                  }
+                },
+                "body": {
+                  "kind": "record",
+                  "type": "bestAndCount__loop1",
+                  "fields": [
+                    {
+                      "name": "best__loop1",
+                      "value": {
+                        "kind": "var",
+                        "name": "best"
+                      }
+                    },
+                    {
+                      "name": "count__loop1",
+                      "value": {
+                        "kind": "bin",
+                        "op": "add",
+                        "left": {
+                          "kind": "field",
+                          "record": {
+                            "kind": "var",
+                            "name": "loop1__state"
+                          },
+                          "name": "count__loop1"
+                        },
+                        "right": {
+                          "kind": "int",
+                          "value": "1"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "body": {
+              "kind": "let",
+              "name": "best",
+              "type": {
+                "kind": "nullable",
+                "inner": {
+                  "kind": "int"
+                }
+              },
+              "value": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "loop1__state"
+                },
+                "name": "best__loop1"
+              },
+              "body": {
+                "kind": "let",
+                "name": "count",
+                "type": {
+                  "kind": "int"
+                },
+                "value": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "loop1__state"
+                  },
+                  "name": "count__loop1"
+                },
+                "body": {
+                  "kind": "var",
+                  "name": "best"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "emptyThenEmpty",
+      "params": [
+        {
+          "name": "orders",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "ranks",
+        "type": {
+          "kind": "array",
+          "element": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "array",
+          "items": []
+        },
+        "body": {
+          "kind": "let",
+          "name": "ranks",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          },
+          "value": {
+            "kind": "fold",
+            "array": {
+              "kind": "var",
+              "name": "orders"
+            },
+            "init": {
+              "kind": "var",
+              "name": "ranks"
+            },
+            "acc": "ranks",
+            "item": "order",
+            "body": {
+              "kind": "concat",
+              "left": {
+                "kind": "var",
+                "name": "ranks"
+              },
+              "right": {
+                "kind": "array",
+                "items": [
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "order"
+                    },
+                    "name": "rank"
+                  }
+                ]
+              }
+            }
+          },
+          "body": {
+            "kind": "let",
+            "name": "kept",
+            "type": {
+              "kind": "array",
+              "element": {
+                "kind": "record",
+                "name": "Order"
+              }
+            },
+            "value": {
+              "kind": "array",
+              "items": []
+            },
+            "body": {
+              "kind": "let",
+              "name": "kept",
+              "type": {
+                "kind": "array",
+                "element": {
+                  "kind": "record",
+                  "name": "Order"
+                }
+              },
+              "value": {
+                "kind": "fold",
+                "array": {
+                  "kind": "var",
+                  "name": "orders"
+                },
+                "init": {
+                  "kind": "var",
+                  "name": "kept"
+                },
+                "acc": "kept",
+                "item": "order",
+                "body": {
+                  "kind": "concat",
+                  "left": {
+                    "kind": "var",
+                    "name": "kept"
+                  },
+                  "right": {
+                    "kind": "array",
+                    "items": [
+                      {
+                        "kind": "var",
+                        "name": "order"
+                      }
+                    ]
+                  }
+                }
+              },
+              "body": {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "length",
+                  "array": {
+                    "kind": "var",
+                    "name": "ranks"
+                  }
+                },
+                "right": {
+                  "kind": "length",
+                  "array": {
+                    "kind": "var",
+                    "name": "kept"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

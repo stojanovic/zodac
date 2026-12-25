@@ -21,15 +21,30 @@ export async function lakeBuild(lean: string, targets: readonly string[]): Promi
 
 export const lastLines = (log: string): string => log.trimEnd().split('\n').slice(-40).join('\n')
 
-/** Zodac's own programs need their package, as in `@zodac/translate`: Lake prefers a program of the project with the same name. */
-export function runLake(cwd: string, args: readonly string[]): Promise<LakeRun> {
+/** The modules Lake blames for a failed build. */
+export const blamed = (log: string): readonly string[] => [...log.matchAll(/^- (\S+)$/gm)].map(([, module = '']) => module)
+
+export type LeanError = { readonly line: number; readonly message: string }
+
+/** The errors a build log has for one Lean file, with the first line of each message. */
+export const errorsIn = (log: string, file: string): readonly LeanError[] =>
+  [...log.matchAll(/^error: (.+?\.lean):(\d+):\d+: (.*)$/gm)].flatMap(([, path, line, message = '']) =>
+    path === file ? [{ line: Number(line), message }] : [],
+  )
+
+type RunOptions = { readonly cwd: string; readonly env?: NodeJS.ProcessEnv }
+
+export function runProgram(file: string, args: readonly string[], options: RunOptions): Promise<LakeRun> {
   return new Promise((done, fail) => {
-    const child = spawn('lake', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(file, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
-    child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()))
-    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()))
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk))
     child.on('error', fail)
     child.on('close', (code) => done({ code, stdout, stderr }))
   })
 }
+
+/** Zodac's own programs need their package, as in `@zodac/translate`: Lake prefers a program of the project with the same name. */
+export const runLake = (cwd: string, args: readonly string[]): Promise<LakeRun> => runProgram('lake', args, { cwd })

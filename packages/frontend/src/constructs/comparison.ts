@@ -3,6 +3,7 @@ import { ts } from '../checker.ts'
 import { reject, type Site } from '../context.ts'
 import { BOOL, isInt, type Typed } from '../typed.ts'
 import { isNullLiteral, stripParens } from './literal.ts'
+import { comparesTag } from './union.ts'
 
 const STRICT: ReadonlyMap<ts.SyntaxKind, CmpOp> = new Map([
   [ts.SyntaxKind.LessThanToken, 'lt'],
@@ -19,6 +20,7 @@ export function compileComparison({ ctx, scope, narrowings }: Site, node: ts.Bin
   const op = STRICT.get(node.operatorToken.kind)
   // Rejected at the node before its operands, so that the node's report comes first at their shared position.
   if (op === undefined) reject(ctx, 'S107', node)
+  else if ((op === 'eq' || op === 'ne') && comparesTag({ ctx, scope, narrowings }, node)) return reject(ctx, 'S135', node)
   const leftNull = isNullLiteral(stripParens(node.left))
   const rightNull = isNullLiteral(stripParens(node.right))
   const left = leftNull ? undefined : ctx.compile.expr({ ctx, scope, narrowings }, node.left)

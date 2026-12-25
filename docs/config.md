@@ -57,7 +57,9 @@ With `--check` it writes nothing at all. It names each committed file and lock e
 ## `zodac verify --config <path> [--base <commit>] [--json]`
 
 1. Compiles the TypeScript and makes the same comparison as `compile --check`. On a difference it stops with exit 1 before it proves anything, because the proofs would be about another program.
-2. Builds the equivalence module of every module and runs `check-statements` on what built. A module that does not build is unproven, and does not stop the others.
+2. Builds the equivalence module of every module and runs `check-statements` on what built. One failure does not stop the rest:
+   - **A proof fails.** Only that function is unproven for its own proof, and every other function of the module keeps its own result. A function that reaches the failed one through calls is unproven with the reason `depends on unproven f`, or `depends on unproven Other.Module.f` across modules. To get the other results, `verify` compiles a copy of the equivalence file in a temporary directory, with a placeholder for the failed proofs, and `check-statements` judges it. The copy is compiled without the Lean options of the project's lakefile, so a proof that needs one of them can be reported as rejected; a proof Lake rejected is never reported as proven. The copy is then deleted, and nothing in the project changes.
+   - **Generated definitions do not build.** The functions of that module are not checked, with the reason `<Module> did not build`. Neither are the functions of a module that imports it, nor the properties of a file that covers either. `verify` still checks everything else, prints Lean's first error last, and exits 2 whatever `mustProve` says.
 3. Writes `<Module/Path>.report.json` per module in the Lean project.
 4. Builds every property file, checks the proofs of the listed properties, and compares the approvals with the base: the commit given with `--base`, or the protected branch ([properties.md](properties.md)). A property file that does not build does not stop the others.
 5. Prints a summary, or with `--json` the whole report as one JSON object.
@@ -68,7 +70,7 @@ A config with neither `properties` nor `approvals` skips step 4, unless `--base`
 | --- | --- |
 | 0 | Every `mustProve` module is proven, and every listed property is proven and approved. Unproven functions of other modules are warnings. |
 | 1 | A theorem file was rejected, a committed file or `zodac.lock` differs, or a `mustProve` module has an unproven function. A listed property is unproven, awaits approval or has a counterexample on the current source. An approval is invalid, or an approval or a property of the base is missing. |
-| 2 | The config is invalid, Zodac refuses the install ([installing.md](installing.md#what-zodac-checks)), the base cannot be read, or the tooling failed: `lake` is missing, or a checker's output does not match what it was asked. |
+| 2 | The config is invalid, Zodac refuses the install ([installing.md](installing.md#what-zodac-checks)), the base cannot be read, a generated module does not build, or the tooling failed: `lake` is missing, or a checker's output does not match what it was asked. When 1 applies too, 2 wins. |
 
 ### The report
 
@@ -114,7 +116,7 @@ A module report is also what `<Module/Path>.report.json` holds:
 ```
 
 - **`source`** of a function is its `ast` hash in `zodac.lock`. The module's `source` is a hash over those of its functions.
-- **`translation`** is `proven` only when `check-statements` proved the function. Anything else is `unproven`, with the reasons.
+- **`translation`** is `proven` only when `check-statements` proved the function. It is `not-checked` when the module, or one it imports, did not build. Anything else is `unproven`. Both come with the reasons.
 - **`nodeComparison`** is the result `zodac drt --config` saved:
 
 | Status | Meaning |
@@ -156,13 +158,13 @@ A failed, stale or missing comparison does not change the exit code of `verify`.
 Each entry of a property file's `properties` keeps three facts apart, `tested`, `proof` and `approval`:
 
 - **`tested`** is the result `zodac test --config` saved: `passed`, `failed` with the `counterexample`, or `not-tested` with the `reason`, each with `cases` (the inputs tried), `met` (those that met the assumptions) and the `seed`. `unreached` of a passed test lists the parts of the statement no input reached. It is `not-run` without a saved result for this property, and `stale` when the property file, its `inputs` file, a project file either imports (also from a workspace package or a Lake package in a directory, but not from an installed one), a module it covers, the build files of the Lean project or zodac changed after the run.
-- **`proof`** is `proven`, or `unproven` with the `reasons`.
-- **`approval`** is `approved` with the `signer`, the `fingerprint` of the key, the `date`, the `lean` version it was approved under and the `process` (`full` or `before-process`), or `awaiting` with the `reasons`.
+- **`proof`** is `proven`, `unproven` with the `reasons`, or `not-checked` when a covered module did not build.
+- **`approval`** is `approved` with the `signer`, the `fingerprint` of the key, the `date`, the `lean` version it was approved under and the `process` (`full` or `before-process`), `awaiting` with the `reasons`, or `not-checked` when a covered module did not build.
 - **`status`** is `proven` when the proof is accepted, else `tested` when the current source passed its test, else `stated`.
 
 A failed test on the current source makes `verify` exit 1. A stale or missing test result does not change its exit code, and neither does any mutation result.
 
-The printed summary shows, per module, the proven count, the Node comparison and the mutation result, and lists a function only where it is unproven or its comparison did not pass. Per property file it prints one line of counts and the file's problems, then only the properties that fail, each with the reason and the next step. A table then gives, per construct, the number of functions using it, how many are proven and the share, marking a share below 90%.
+The printed summary shows, per module, the proven count, the Node comparison and the mutation result, and lists a function only where it is unproven or its comparison did not pass. For a module that was not checked, one line gives the reason in place of its unproven functions. Per property file it prints one line of counts and the file's problems, then only the properties that fail, each with the reason and the next step. A table then gives, per construct, the number of functions using it, how many are proven and the share, marking a share below 90%.
 
 ## `zodac drt --config <path> [--runs <n>] [--seed <n>]`
 

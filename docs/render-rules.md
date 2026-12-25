@@ -393,7 +393,7 @@ With no parameters the statements are `limit table "f" [] = .ok (encode f)` and 
 - `Semantics.encode_emptyMap (V := v)` for each value type `v` of an `emptyMap` in `f`, in order of first appearance. `eval` gives `.array []` with no type, and this names it.
 
 **Prefix**, by the function's shape:
-- **Case splits.** Each parameter whose type is a `union`, a `nullable` or a `result`, in parameter order: `cases p1 <;> cases p2 <;> `. A recursive union is not split: a recursion on it inducts instead, and anything else passes it whole to a callee whose theorem takes it as it is.
+- **Case splits.** Each parameter whose type is a `union`, a `nullable` or a `result`, in parameter order: `cases p1 <;> cases p2 <;> `. A recursive union is not split: a recursion on it inducts instead, and anything else passes it whole to a callee whose theorem takes it as it is. For the same reason, no parameter is split that the body passes whole, as a variable, to another function of the module or an import. The tactic then splits it itself where the goal reads one of its fields.
 - **`union` or `uncons` recursion** on `p`: `induction p <;> ` before the splits, or `induction p generalizing q1 q2 <;> ` naming each other parameter some self call passes something other than itself. The induction hypothesis rewrites the self call.
 - **`countdown` recursion:** every parameter, in order, with the definition's own induction principle, and the definition unfolded once per case, since `simp` would loop on a well-founded definition. The theorem carries a comment:
   ```
@@ -482,7 +482,7 @@ The first bullet's lemmas are the plain list without the definition and without 
 
 ## Known proof limits
 
-**A callback that branches on a value it computes, outside the whole result**, proves only with `steps` hints (above). None are written when one of the cases under "No hint is written" holds, or when the branch is a union `match`, which the step's goal does not split even with its step known. Such a function's equivalence theorem does not prove: the function is not reported proven, and DRT still tests it. Workaround: write a computed nullable as `const v = …; if (v === null)`, or move the callback body into a function of its own and call it from the callback.
+**A `map` whose callback branches on a value it computes, used inside a larger expression**, as in `length(ids.map((i) => { const item = find(items, i); if (item === null) return 0n; return item.price }))`. The `map` proves when it is the whole result, and a fold proves in any place. Workaround: move the callback body into a function of its own and call it from the callback, or return the `map` from a function of its own.
 
 **A filtered array as the argument of a generic function.** `g(xs.filter(f), h)` with a generic `g` fails in the caller's proof: a rewrite does not find its pattern. Workaround: call `g` from a function with concrete types and pass the filtered array to that.
 

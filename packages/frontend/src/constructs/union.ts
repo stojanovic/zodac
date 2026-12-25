@@ -74,6 +74,32 @@ export function tagTest(site: Site, cond: ts.Expression): Test | undefined {
   return { then: site, else: arm, build: (then, otherwise) => build(otherwise, then) }
 }
 
+/** Whether a comparison that is no `tagTest` still compares a union's tag, with `x.tag` or the tag of a value read through fields. */
+export function comparesTag(site: Site, node: ts.BinaryExpression): boolean {
+  return [node.left, node.right].some((side, i) => {
+    const access = stripParens(side)
+    const literal = stripParens(i === 0 ? node.right : node.left)
+    if (tagLiteral(literal) === undefined || !ts.isPropertyAccessExpression(access) || access.questionDotToken !== undefined) return false
+    const type = fieldType(site, access.expression)
+    const decl = type?.kind === 'union' ? site.ctx.types.get(type.name) : undefined
+    return decl?.kind === 'union' && decl.tag === access.name.text
+  })
+}
+
+/** The type of a variable or of a chain of fields on one, without compiling it, so nothing is reported. */
+function fieldType(site: Site, node: ts.Expression): AstType | undefined {
+  const value = stripParens(node)
+  if (ts.isIdentifier(value)) return site.scope.get(value.text)
+  if (!ts.isPropertyAccessExpression(value) || value.questionDotToken !== undefined) return undefined
+  const type = fieldType(site, value.expression)
+  if (type?.kind !== 'record' && type?.kind !== 'union') return undefined
+  const decl = site.ctx.types.get(type.name)
+  if (decl?.kind !== 'record' && decl?.kind !== 'union') return undefined
+  const fields = decl.kind === 'record' ? decl.fields : decl.variants.flatMap((variant) => variant.fields)
+  const field = fields.find((declared) => declared.name === value.name.text)
+  return field && instantiate(field.type, decl.typeParams, type.args)
+}
+
 // A field read on a union variable: in an arm the narrowed variant's field; elsewhere only a field every variant has with one type.
 // A generic union's field types are seen through the variable's type arguments.
 export function compileVariantField({ ctx }: Site, node: ts.PropertyAccessExpression, receiver: Receiver<UnionType>): Typed | undefined {

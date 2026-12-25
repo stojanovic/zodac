@@ -36,7 +36,7 @@ export function withoutDiscount(order: Order): Order {
 - A condition is a boolean: write `x > 0n`, not `x`.
 - `null` is the only absent value. Test it with `=== null` or use `??`. Put a nullable field in a `const` before you test it, as `discount` above.
 - A record literal names every field, or spreads one value of the same type first.
-- `===` compares `bigint`, `boolean`, tags and `null`. For records and arrays, use `equals` from `@zodac/stdlib`.
+- `===` compares `bigint`, `boolean` and `null`, and a union's tag as described below. For records and arrays, use `equals` from `@zodac/stdlib`.
 
 ## Unions and switch
 
@@ -54,6 +54,25 @@ export function paid(payment: Payment): bigint {
     case 'split':
       return paid(payment.first) + paid(payment.second)
   }
+}
+```
+
+Compare a tag with `===` only as the whole condition of an `if` or a ternary, and only on a variable: `if (payment.kind === 'card')`. To use the answer inside a larger expression, write a function that takes the union and switches on it, and call that:
+
+```ts
+export type Method = { readonly kind: 'card' } | { readonly kind: 'cash' }
+
+export function isCard(method: Method): boolean {
+  switch (method.kind) {
+    case 'card':
+      return true
+    case 'cash':
+      return false
+  }
+}
+
+export function needsCheck(method: Method, amount: bigint): boolean {
+  return isCard(method) && amount > 100n
 }
 ```
 
@@ -391,6 +410,12 @@ export function f(m: Mark): bigint {
   return 1n
 }
 
+// S135: call a function that takes the union and switches on it
+export type State = { readonly kind: 'draft' } | { readonly kind: 'sent' }
+export function f(state: State, ready: boolean): boolean {
+  return state.kind === 'draft' && ready
+}
+
 // S126: remove the second case
 export type Mark = { readonly kind: 'dot' } | { readonly kind: 'line' }
 export function f(m: Mark): bigint {
@@ -432,12 +457,12 @@ export function f<T extends bigint>(x: T): T {
 
 ## When a file compiles and a function does not prove
 
-A function that compiles can still be reported as unproven, because Lean could not finish the proof that the translation is right. The comparison with Node still covers it. One such function also stops the proofs of others in its file, so correct it first. These are known causes:
+A function that compiles can still be reported as unproven, because Lean could not finish the proof that the translation is right. The comparison with Node still covers it. Functions that call it are reported as "depends on unproven" with its name, so correct it first. These are known causes:
 
 | What does not prove | Write instead |
 | --- | --- |
 | A filtered array passed to a generic function: `sumBy(xs.filter(f), g)` | Pass it to a function with concrete types that calls the generic one, as `sum` above. |
-| A callback that branches on something it computed | Move the callback's body into a function of its own and call that. |
+| A `map` whose callback branches on something it computed, inside a larger expression: `length(ids.map(...))` | Move the callback's body into a function of its own and call that. |
 
 "Known proof limits" in [render-rules.md](render-rules.md#known-proof-limits) lists the others.
 

@@ -1180,12 +1180,18 @@ private def proven (m : Ast.Module) (f : Ast.Function) : List String :=
   let scope := scopeOf m f
   let (args, applied) := callOf f.name f.params
   let names := f.params.map (·.name)
-  -- A recursive union is inducted on, or passed whole to a callee whose theorem takes it as it is.
+  -- A recursive union is inducted on, or passed whole. A callee's theorem takes a parameter passed whole as it is, and a
+  -- split would put a constructor in its place.
   let splitting (p : Ast.Param) : Bool :=
     let recursiveUnion := match p.type with
       | .union u => scope.recursive u
       | _ => false
-    caseSplit p.type && !recursiveUnion && f.recursion.all (·.param != p.name)
+    let passedWhole := (subterms f.body).any fun
+      | .call g args => g != f.name && args.any fun
+        | .var x => x == p.name
+        | _ => false
+      | _ => false
+    caseSplit p.type && !recursiveUnion && !passedWhole && f.recursion.all (·.param != p.name)
   let splits := String.join ((f.params.filter splitting).map (s!"cases {·.name} <;> "))
   let selfCalls : List (List Ast.Expr) := (subterms f.body).filterMap fun
     | .call g args => if g == f.name then some args else none

@@ -1232,11 +1232,37 @@ test.each([
 
 test.each([
   { name: '(s).r in a narrowed arm takes the plain record-field path', value: "s.kind === 'circle' ? (s).r : 0n", diagnostics: ['S112:5:32'] },
-  { name: '(s).kind is not a tag test', value: "(s).kind === 'circle' ? 1n : 0n", diagnostics: ['S112:5:10', 'S115:5:23'] },
+  { name: '(s).kind is not a tag test', value: "(s).kind === 'circle' ? 1n : 0n", diagnostics: ['S135:5:10'] },
   { name: 's?.kind is not a tag test', value: "s?.kind === 'circle' ? 1n : 0n", diagnostics: ['S105:5:10', 'S115:5:22'] },
 ])('$name', ({ value, diagnostics }) => {
   const source = lines(shape.trimEnd(), 'export function f(s: Figure): bigint {', `  return ${value}`, '}')
   expect(foundAt(compileSource(source))).toStrictEqual(diagnostics)
+})
+
+test.each([
+  { value: "s.kind === 'circle'", column: 10 },
+  { value: "s.kind !== 'circle'", column: 10 },
+  { value: "'circle' === s.kind", column: 10 },
+  { value: "s.kind === 'circle' && b", column: 10 },
+  { value: "b || !(s.kind === 'circle')", column: 17 },
+  { value: "held.figure.kind === 'circle' && b", column: 10 },
+  { value: "(held.figure.kind === 'circle' ? 1n : 2n) > 1n", column: 11 },
+  { value: "wrap.kind === 'full' ? wrap.inner.kind === 'circle' : b", column: 33 },
+  { value: "box.item.kind === 'circle' && b", column: 10 },
+])('the tag comparison in $value is S135, and nothing else', ({ value, column }) => {
+  const types = [
+    'export type Held = { readonly figure: Figure }',
+    "export type Wrap = { readonly kind: 'full'; readonly inner: Figure } | { readonly kind: 'empty' }",
+    'export type Box<T> = { readonly item: T }',
+  ].join('; ')
+  const params = 's: Figure, held: Held, wrap: Wrap, box: Box<Figure>, b: boolean'
+  const source = lines(shape.trimEnd(), types, `export function f(${params}): boolean {`, `  return ${value}`, '}')
+  expect(foundAt(compileSource(source))).toStrictEqual([`S135:6:${column}`])
+})
+
+test('a loose tag comparison is S107', () => {
+  const source = lines(shape.trimEnd(), 'export function f(s: Figure, b: boolean): boolean {', "  return s.kind == 'circle' && b", '}')
+  expect(found(compileSource(source))[0]).toBe('S107:5')
 })
 
 test('r?.ok is not an ok test', () => {

@@ -26,7 +26,8 @@ const HELP = `usage:
       compare the approvals with --base, or with the config's protected branch (docs/properties.md). Writes
       <Module/Path>.report.json per module and prints a summary, or the whole report as JSON. It exits 1 when a file
       differs, a mustProve module has an unproven function, or a property is unproven, has a counterexample or awaits
-      approval, and 2 when the base cannot be read. It warns about unproven functions of the other modules.
+      approval, and 2 when the base cannot be read or a generated module does not build. It warns about unproven
+      functions of the other modules.
   zodac drt --config <zodac.config.json> [--runs <n>] [--seed <n>]
       Compare every module with Node and save the counts, which verify then reports.
   zodac test --config <zodac.config.json> [--runs <n>] [--seed <n>]
@@ -95,7 +96,8 @@ async function run(command: Command): Promise<number> {
 }
 
 // Exit 1 means a theorem file was rejected or a translation is unproven. Anything else that goes
-// wrong (a usage error, lake missing, an unreadable file) exits 2, so CI can tell the two apart.
+// wrong (a usage error, lake missing, an unreadable file, generated Lean that does not build) exits 2, so CI can tell
+// the two apart.
 try {
   process.exitCode = await run(parseArgs(process.argv.slice(2)))
 } catch (error) {

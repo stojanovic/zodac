@@ -40,7 +40,7 @@ Run these in order. Each one succeeds with exit code 0.
    ```
 
 3. Run `zodac compile --config zodac.config.json`. A construct that Zodac rejects is reported with a code, such as S101, and a rewrite. Follow the rewrite. Never silence the report.
-4. Run `zodac verify --config zodac.config.json`. If a function is unproven, simplify it. Do not set `mustProve` to `false` to make the error go away.
+4. Run `zodac verify --config zodac.config.json`. If a function is unproven, simplify it. If the reason is `depends on unproven f`, correct `f` instead. Do not set `mustProve` to `false` to make the error go away. `was not checked` means the generated Lean does not build. That is a fault in Zodac: report it with the error printed last.
 5. Run `zodac drt --config zodac.config.json`. If Node and Lean disagree, report the input it prints.
 
 Commit the theorem file together with the generated Lean, the AST JSON and `zodac.lock`. Never edit generated files: change the TypeScript and compile again.

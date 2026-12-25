@@ -733,6 +733,19 @@ theorem valueEq_int (a b : Int) : valueEq .scalar (encode a) (encode b) = some (
   · rfl
   · simp only [encode_some, binop_eq_null, Option.isNone_some]
 
+@[translation_simp] theorem binop_ne_null_option [Encode α] [EncodeNotNull α] (o : Option α) :
+    binop .ne (encode o) .null = .ok (encode (!o.isNone)) := by
+  cases o with
+  | none => rfl
+  | some a =>
+    have := EncodeNotNull.ne_null a
+    simp only [encode_some, Option.isNone_some]
+    cases h : encode a <;> simp_all [binop, same] <;> rfl
+
+/-- The definition's `x = none` and the evaluated `x.isNone`, when the comparison is the result and nothing splits it. -/
+@[translation_simp] theorem decide_eq_none (o : Option α) [Decidable (o = none)] : decide (o = none) = o.isNone := by
+  cases o <;> simp
+
 /-- An operator applied to a value chosen by a condition: the condition is decided before the operator. -/
 @[translation_simp] theorem binop_ite_left (op : BinOp) (c : Prop) [Decidable c] (a b v : Value) :
     binop op (if c then a else b) v = if c then binop op a v else binop op b v := by

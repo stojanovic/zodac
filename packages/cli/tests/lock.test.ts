@@ -5,7 +5,18 @@ import type { AstModule } from '@zodac/frontend'
 import { expect, test } from 'vitest'
 import { loadConfig } from '../src/config.ts'
 import { compileModules } from '../src/generate.ts'
-import { astHashes, compareFingerprint, generateFingerprint, hashOf, type Lock, lockProblems, parseLock, propertyFingerprint, renderLock } from '../src/lock.ts'
+import {
+  astHashes,
+  compareFingerprint,
+  functionCalls,
+  generateFingerprint,
+  hashOf,
+  type Lock,
+  lockProblems,
+  parseLock,
+  propertyFingerprint,
+  renderLock,
+} from '../src/lock.ts'
 import { readRelease, type Release } from '../src/release.ts'
 import { LIBRARY_ROOTS, libraryLines, PACKAGES, packageLines } from '../src/sources.ts'
 
@@ -44,6 +55,21 @@ test('a function used as a value is a callee: the imported one that takes it, an
   )
   expect(changed).toEqual(expect.arrayContaining(['Wallet.spendAmount', 'Wallet.sumAmounts', 'Cycles.closeCycles']))
   expect(changed).not.toContain('Wallet.maxSpends')
+})
+
+test('functionCalls gives the functions a body calls or passes, each under its own module, without the function itself', () => {
+  const calls = functionCalls(new Map(modules.map(({ entry: { module }, ast }) => [module, ast])))
+  expect(calls('Golden.CreditWallet.Wallet.sumAmounts').toSorted()).toEqual(['Golden.CreditWallet.Money.sumBy', 'Golden.CreditWallet.Wallet.spendAmount'])
+  expect(calls('Golden.CreditWallet.Wallet.maxSpends')).toEqual([])
+  // unspentCarry calls itself.
+  expect(calls('Golden.CreditWallet.Wallet.unspentCarry')).toEqual(['Golden.CreditWallet.Wallet.countsAgainstCarry'])
+  // Imported by the module, not declared in it.
+  expect(() => calls('Golden.CreditWallet.Wallet.sumBy')).toThrow('no function Golden.CreditWallet.Wallet.sumBy')
+  expect(() => calls('Golden.Missing.f')).toThrow('no function Golden.Missing.f')
+  // verify --module knows only the AST of its own module.
+  const wallet = modules.filter(({ entry }) => entry.module === 'Golden.CreditWallet.Wallet')
+  const alone = functionCalls(new Map(wallet.map(({ entry: { module }, ast }) => [module, ast])))
+  expect(alone('Golden.CreditWallet.Wallet.sumAmounts')).toEqual(['Golden.CreditWallet.Wallet.spendAmount'])
 })
 
 test("a brand's condition is part of every function that reaches the brand, also through another type", () => {

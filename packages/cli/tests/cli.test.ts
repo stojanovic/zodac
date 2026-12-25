@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
 import { UsageError, parseArgs } from '../src/args.ts'
+import type { ModuleReport } from '../src/report.ts'
 import { toReport } from '../src/verify.ts'
 
 const root = resolve(import.meta.dirname, '../../..')
@@ -13,15 +14,25 @@ function run(args: readonly string[], env: NodeJS.ProcessEnv = process.env) {
   return spawnSync('node', [main, ...args], { cwd: root, encoding: 'utf8', env })
 }
 
-// A stand-in for `lake` on the PATH: `build` exits FAKE_BUILD_CODE, `exe translate --json` prints a text per
-// function that depends only on its AST, and anything else prints FAKE_CHECK_STDOUT and exits FAKE_CHECK_CODE,
-// so a test can feed verify any checker output.
+// A stand-in for `lake` on the PATH: `build` fails for the targets of FAKE_FAIL, a list of `<target>=<cause>` where the
+// cause is the module Lake blames, `exe translate --json` prints a text per function that depends only on its AST, and
+// anything else prints FAKE_CHECK_STDOUT and exits FAKE_CHECK_CODE, so a test can feed verify any checker output.
+// FAKE_CALLS names a file that gets a line per call.
 const FAKE_LAKE = `#!/usr/bin/env node
-const { readFileSync } = require('node:fs')
-const { FAKE_BUILD_CODE = '0', FAKE_CHECK_CODE = '0', FAKE_CHECK_STDOUT = '' } = process.env
-const [command, exe, flag, ...targets] = process.argv.slice(2)
-if (command === 'build') process.exitCode = Number(FAKE_BUILD_CODE)
-else if (exe === '@zodac/translate' && flag === '--json') {
+const { appendFileSync, readFileSync } = require('node:fs')
+const { FAKE_CALLS, FAKE_FAIL = '', FAKE_CHECK_CODE = '0', FAKE_CHECK_STDOUT = '' } = process.env
+const [command, ...args] = process.argv.slice(2)
+const [exe, flag, ...targets] = args
+if (FAKE_CALLS !== undefined) appendFileSync(FAKE_CALLS, [command, ...args].join(' ') + '\\n')
+if (command === 'build') {
+  const causes = new Map(FAKE_FAIL.split(' ').map((pair) => pair.split('=')))
+  const failed = [...new Set(args.filter((target) => causes.has(target)).map((target) => causes.get(target)))]
+  for (const cause of failed) console.log('error: ' + cause.replaceAll('.', '/') + '.lean:3:7: broken on purpose\\n  on purpose')
+  if (failed.length > 0) {
+    console.log(['Some required targets logged failures:', ...failed.map((cause) => '- ' + cause)].join('\\n'))
+    process.exitCode = 1
+  }
+} else if (exe === '@zodac/translate' && flag === '--json') {
   for (let i = 0; i < targets.length; i += 2) {
     const functions = JSON.parse(readFileSync(targets[i], 'utf8')).functions.map((fn) => ({
       name: fn.name,
@@ -293,6 +304,7 @@ test('report maps a rejected check-statements verdict to unproven', () => {
   const report = toReport('M', [
     { name: 'f', status: 'proven', reasons: [] },
     { name: 'g', status: 'rejected', reasons: ['statement mismatch'] },
+    { name: 'h', status: 'not-checked', reasons: ['M did not build'] },
   ])
   expect(report).toEqual({
     module: 'M',
@@ -306,6 +318,12 @@ test('report maps a rejected check-statements verdict to unproven', () => {
       {
         name: 'g',
         translation: { status: 'unproven', reasons: ['statement mismatch'] },
+        nodeComparison: { status: 'not-run' },
+        properties: { status: 'not-tracked' },
+      },
+      {
+        name: 'h',
+        translation: { status: 'not-checked', reasons: ['M did not build'] },
         nodeComparison: { status: 'not-run' },
         properties: { status: 'not-tracked' },
       },
@@ -331,41 +349,71 @@ test('verify exits 2 for an AST with no functions instead of passing with nothin
 })
 
 // Exit 0 only for a checker run that proves every AST function and agrees with itself; exit 1 for an
-// unproven function; exit 2 for every failure of the tooling.
+// unproven function; exit 2 for definitions that do not build and for every failure of the tooling.
+const purchaseProven = verdictLine([proven('decideRequest'), proven('decideMonth')])
+const purchaseUnbuilt = 'Golden.Purchase.Equiv=Golden.Purchase Golden.Purchase=Golden.Purchase'
+
 test.each([
-  { label: 'everything proven', build: '0', code: '0', stdout: verdictLine([proven('decideRequest'), proven('decideMonth')]), exit: 0 },
-  { label: 'the equivalence module does not build', build: '1', code: '0', stdout: '', exit: 1 },
+  { label: 'everything proven', fail: '', code: '0', stdout: purchaseProven, exit: 0 },
+  // The checker would call every function proven, so only the failed build stands in the way.
+  {
+    label: 'an equivalence module that does not build',
+    fail: 'Golden.Purchase.Equiv=Golden.Purchase.Equiv',
+    code: '0',
+    stdout: purchaseProven,
+    exit: 1,
+  },
+  { label: 'definitions that do not build', fail: purchaseUnbuilt, code: '0', stdout: purchaseProven, exit: 2 },
   {
     label: 'one function rejected',
-    build: '0',
+    fail: '',
     code: '1',
     stdout: verdictLine([proven('decideRequest'), { name: 'decideMonth', status: 'rejected', reasons: ['x'] }]),
     exit: 1,
   },
-  { label: 'verdicts for other functions', build: '0', code: '0', stdout: verdictLine([proven('decideRequest')]), exit: 2 },
+  { label: 'verdicts for other functions', fail: '', code: '0', stdout: verdictLine([proven('decideRequest')]), exit: 2 },
   {
     label: 'exit 0 with a rejected verdict',
-    build: '0',
+    fail: '',
     code: '0',
     stdout: verdictLine([proven('decideRequest'), { name: 'decideMonth', status: 'rejected', reasons: ['x'] }]),
     exit: 2,
   },
-  { label: 'exit 1 with every verdict proven', build: '0', code: '1', stdout: verdictLine([proven('decideRequest'), proven('decideMonth')]), exit: 2 },
+  { label: 'exit 1 with every verdict proven', fail: '', code: '1', stdout: purchaseProven, exit: 2 },
   {
     label: 'a verdict without reasons',
-    build: '0',
+    fail: '',
     code: '1',
     stdout: verdictLine([proven('decideRequest'), { name: 'decideMonth', status: 'rejected' }]),
     exit: 2,
   },
-  { label: 'no verdict output', build: '0', code: '1', stdout: 'error: build failed', exit: 2 },
-  { label: 'the checker crashing', build: '0', code: '2', stdout: '', exit: 2 },
-])('verify with $label exits $exit', ({ build, code, stdout, exit }) => {
+  { label: 'no verdict output', fail: '', code: '1', stdout: 'error: build failed', exit: 2 },
+  { label: 'the checker crashing', fail: '', code: '2', stdout: '', exit: 2 },
+])('verify with $label exits $exit', ({ fail, code, stdout, exit }) => {
   const { project, path } = fakeProject()
-  const env = { ...process.env, PATH: path, FAKE_BUILD_CODE: build, FAKE_CHECK_CODE: code, FAKE_CHECK_STDOUT: stdout }
+  const env = { ...process.env, PATH: path, FAKE_FAIL: fail, FAKE_CHECK_CODE: code, FAKE_CHECK_STDOUT: stdout }
   const result = run(['verify', '--module', 'Golden.Purchase', '--lean-project', project], env)
   expect(result.status, result.stderr).toBe(exit)
   expect(result.stderr).not.toContain('    at ')
+})
+
+/** What stderr ends with when the definitions of `path` do not build. */
+const firstError = (path: string) => `The first error Lean reported:\nerror: ${path}.lean:3:7: broken on purpose\n  on purpose\n`
+
+test('verify --module says per function what is not checked, with the first error last', () => {
+  const { project, path } = fakeProject()
+  const env = { ...process.env, PATH: path, FAKE_FAIL: purchaseUnbuilt, FAKE_CHECK_STDOUT: purchaseProven }
+  const args = ['verify', '--module', 'Golden.Purchase', '--lean-project', project]
+  const text = run(args, env)
+  const line = (name: string) =>
+    `${name}: translation from AST not checked (Golden.Purchase did not build) | Node comparison: not run | properties: not tracked\n`
+  expect(text.stdout).toBe(line('decideRequest') + line('decideMonth'))
+  expect(text.stderr.endsWith(firstError('Golden/Purchase')), text.stderr).toBe(true)
+  const json = run([...args, '--json'], env)
+  expect(json.status).toBe(2)
+  const { functions } = JSON.parse(json.stdout) as ReturnType<typeof toReport>
+  expect(functions.map((f) => f.translation)).toEqual(Array(2).fill({ status: 'not-checked', reasons: ['Golden.Purchase did not build'] }))
+  expect(json.stderr.endsWith(firstError('Golden/Purchase')), json.stderr).toBe(true)
 })
 
 test('parseArgs reads compile, verify, drt and watch with --config', () => {
@@ -596,10 +644,108 @@ test('verify --config exits 2 when a checker failure leaves the verdicts unknown
   expect(result.stderr).toContain('check-statements failed (exit 2)')
 })
 
+const b: Source = { file: 'b.theorem.ts', module: 'B', mustProve: false, text: 'export function inc(a: bigint): bigint {\n  return a + 1n\n}\n' }
+const a: Source = {
+  file: 'a.theorem.ts',
+  module: 'A',
+  mustProve: false,
+  text: "import { inc } from './b.theorem.ts'\nexport function twice(a: bigint): bigint {\n  return inc(inc(a))\n}\n",
+}
+const typesOnly: Source = {
+  file: 'types.theorem.ts',
+  module: 'Types',
+  mustProve: false,
+  text: 'export type Pair = { readonly left: bigint; readonly right: bigint }\n',
+}
+
+function reportFile(project: string, module: string): ModuleReport {
+  return JSON.parse(readFileSync(join(project, `${module}.report.json`), 'utf8')) as ModuleReport
+}
+
+test('verify --config exits 2 for definitions that do not build, though the module need not prove', { timeout: 60_000 }, () => {
+  const { project, env, config } = configProject([small(false)])
+  const broken = { ...env, FAKE_FAIL: 'Small.Equiv=Small Small=Small', FAKE_CHECK_STDOUT: smallProven }
+  const result = run(['verify', '--config', config], broken)
+  expect(result.status, result.stderr).toBe(2)
+  expect(result.stdout).toMatch(/^ {2}translation proven +0\/2$/m)
+  expect(result.stdout.match(/^ {4}.*$/gm)).toEqual(['    not checked: Small did not build'])
+  expect(result.stdout).not.toMatch(/^update /m)
+  expect(result.stderr.match(/^error: Small .*$/gm)).toEqual(['error: Small was not checked (Small did not build)'])
+  expect(result.stderr).not.toContain('is unproven')
+  expect(result.stderr.endsWith(firstError('Small')), result.stderr).toBe(true)
+  const { proven: count, functions } = reportFile(project, 'Small')
+  expect(count).toBe(0)
+  expect(functions.map((f) => f.translation)).toEqual(Array(2).fill({ status: 'not-checked', reasons: ['Small did not build'] }))
+
+  const json = run(['verify', '--config', config, '--json'], broken)
+  expect(json.status).toBe(2)
+  expect(JSON.parse(json.stdout)).toMatchObject({ version: 1, modules: [reportFile(project, 'Small')] })
+  expect(json.stderr.endsWith(firstError('Small')), json.stderr).toBe(true)
+})
+
+test('verify --config still proves and reports a module beside one that does not build', { timeout: 60_000 }, () => {
+  const { project, env, config } = configProject([b, small(true)])
+  const result = run(['verify', '--config', config], { ...env, FAKE_FAIL: 'B.Equiv=B B=B', FAKE_CHECK_STDOUT: smallProven })
+  expect(result.status, result.stderr).toBe(2)
+  expect(result.stderr).toContain('error: B was not checked (B did not build)\n')
+  expect(result.stdout).toMatch(/^Small {2}\(.*\)\n {2}translation proven +2\/2 \(must prove\)$/m)
+  expect(result.stdout).toMatch(/^update +1 +1 +100%$/m)
+  expect(reportFile(project, 'Small').proven).toBe(2)
+  expect(reportFile(project, 'B').functions[0]?.translation.status).toBe('not-checked')
+})
+
+test('verify --config names the broken module as the reason a module importing it is not checked', { timeout: 60_000 }, () => {
+  const { project, env, config } = configProject([b, a])
+  const result = run(['verify', '--config', config], { ...env, FAKE_FAIL: 'B.Equiv=B A.Equiv=B B=B A=B' })
+  expect(result.status, result.stderr).toBe(2)
+  expect(result.stderr).toContain('error: B was not checked (B did not build)\nerror: A was not checked (B did not build)\n')
+  expect(reportFile(project, 'A').functions[0]?.translation).toEqual({ status: 'not-checked', reasons: ['B did not build'] })
+})
+
+test('verify --config exits 2 when a module of types only does not build', { timeout: 60_000 }, () => {
+  const { project, env, config } = configProject([typesOnly, small(true)])
+  const result = run(['verify', '--config', config], { ...env, FAKE_FAIL: 'Types=Types', FAKE_CHECK_STDOUT: smallProven })
+  expect(result.status, result.stderr).toBe(2)
+  expect(result.stderr).toContain('error: Types was not checked (Types did not build)\n')
+  expect(result.stderr.endsWith(firstError('Types')), result.stderr).toBe(true)
+  expect(reportFile(project, 'Small').proven).toBe(2)
+
+  const alone = configProject([typesOnly])
+  const only = run(['verify', '--config', alone.config], { ...alone.env, FAKE_FAIL: 'Types=Types' })
+  expect(only.status, only.stderr).toBe(2)
+})
+
+test('verify --config exits 1 for a failed proof, and 2 when another module does not build either', { timeout: 60_000 }, () => {
+  const { env, config } = configProject([small(true), b])
+  const proof = 'Small.Equiv=Small.Equiv'
+  const verdicts = { ...env, FAKE_CHECK_STDOUT: verdictLine([proven('inc')], 'B') }
+  const failed = run(['verify', '--config', config], { ...verdicts, FAKE_FAIL: proof })
+  expect(failed.status, failed.stderr).toBe(1)
+  expect(failed.stderr).toContain('error: Small.unchanged is unproven (Lean rejected the proof: broken on purpose (Small/Equiv.lean:3))')
+  expect(failed.stderr).not.toContain('The first error Lean reported')
+
+  const both = run(['verify', '--config', config], { ...verdicts, FAKE_FAIL: `${proof} B.Equiv=B B=B` })
+  expect(both.status, both.stderr).toBe(2)
+  expect(both.stderr).toContain('error: Small.unchanged is unproven')
+  expect(both.stderr).toContain('error: B was not checked (B did not build)')
+  expect(both.stderr.endsWith(firstError('B')), both.stderr).toBe(true)
+})
+
+test('verify --config takes one build and one checker process when everything builds', { timeout: 60_000 }, () => {
+  const { project, env, config } = configProject([typesOnly, b, small(true)])
+  const calls = join(project, 'calls')
+  const stdout = `${verdictLine([proven('inc')], 'B')}\n${smallProven}`
+  const result = run(['verify', '--config', config], { ...env, FAKE_CALLS: calls, FAKE_CHECK_STDOUT: stdout })
+  expect(result.status, result.stderr).toBe(0)
+  expect(result.stderr).toBe('')
+  const lines = readFileSync(calls, 'utf8').trimEnd().split('\n')
+  expect(lines.filter((line) => !line.startsWith('exe @zodac/translate '))).toEqual([
+    'build B.Equiv Small.Equiv Types',
+    'exe @zodac/check-statements B.ast.json B Small.ast.json Small',
+  ])
+})
+
 test('verify --config exits 2 when a module imports one the config lists after it', { timeout: 60_000 }, () => {
-  const b = { file: 'b.theorem.ts', module: 'B', mustProve: false, text: 'export function inc(a: bigint): bigint {\n  return a + 1n\n}\n' }
-  const text = "import { inc } from './b.theorem.ts'\nexport function twice(a: bigint): bigint {\n  return inc(inc(a))\n}\n"
-  const a = { file: 'a.theorem.ts', module: 'A', mustProve: false, text }
   const { project, env } = configProject([b, a])
   const result = run(['verify', '--config', writeConfig(project, [a, b])], env)
   expect(result.status).toBe(2)

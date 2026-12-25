@@ -18,7 +18,7 @@ import {
 } from '@zodac/governance'
 import { type Config, parseConfig } from './config.ts'
 import { type GeneratedModule, readIfExists } from './generate.ts'
-import { lakeBuild, lastLines, modulePath } from './lake.ts'
+import { blamed, errorsIn, lakeBuild, lastLines, modulePath } from './lake.ts'
 import type { ApprovalsReport, JudgedFile } from './report.ts'
 import { type PropertyFacts, readRegistry } from './results.ts'
 
@@ -32,6 +32,8 @@ type GateInput = {
   readonly print?: boolean
   /** Also look for the theorems no registry lists, which costs one Lean process per file. */
   readonly helpers?: boolean
+  /** Why each generated module that does not build was not checked. A file that covers one is not judged. */
+  readonly unbuilt?: ReadonlyMap<string, string>
 }
 
 export type Gate = {
@@ -51,14 +53,22 @@ export type Gate = {
 export async function propertyGate(config: Config, input: GateInput): Promise<Gate> {
   const { files, modules } = input
   const base = baseFacts(config, input)
-  const unbuilt = await buildFiles(config.lean, files)
-  const built = files.filter((file) => !unbuilt.has(file.entry.module))
+  const notChecked = ({ entry }: PropertyFacts) => entry.covers.flatMap((module) => input.unbuilt?.get(module) ?? [])[0]
+  const judgeable = files.filter((file) => notChecked(file) === undefined)
+  const unbuilt = await buildFiles(config.lean, judgeable)
+  const built = judgeable.filter((file) => !unbuilt.has(file.entry.module))
   const found = await checkBuilt(config.lean, built, { modules, print: input.print ?? false })
   const checked = [...(found?.theorems ?? []), ...[...unbuilt.values()].flat()]
   const judge = (registry: Registry) => approvalStates({ registry, checked, base: base.stateOf(registry.module), signersFile: base.signersFile })
   const judged = new Map<string, JudgedFile>()
-  for (const { entry, registry } of files) {
-    const { module } = entry
+  for (const file of files) {
+    const { registry } = file
+    const { module } = file.entry
+    const reason = notChecked(file)
+    if (reason !== undefined) {
+      judged.set(module, { proofs: new Map(), approvals: new Map(), helpers: null, problems: [], notChecked: reason })
+      continue
+    }
     const { states, problems } = judge(registry)
     judged.set(module, {
       proofs: new Map(checked.filter((t) => t.module === module).map((t) => [t.name, t.reasons])),
@@ -207,14 +217,13 @@ export async function buildReasons(lean: string, facts: PropertyFacts, log: stri
   const text = ((await readIfExists(join(lean, file))) ?? '').split('\n')
   const broken = new Map<string, string>()
   const errors: string[] = []
-  for (const [, path, line, message] of log.matchAll(/^error: (.+?\.lean):(\d+):\d+: (.*)$/gm)) {
-    if (path !== file) continue
+  for (const { line, message } of errorsIn(log, file)) {
     const error = `${message} (${file}:${line})`
     errors.push(error)
-    const name = theoremAt(text, Number(line), theorems)
+    const name = theoremAt(text, line, theorems)
     if (name !== undefined && !broken.has(name)) broken.set(name, error)
   }
-  const elsewhere = [...log.matchAll(/^- (\S+)$/gm)].map((m) => m[1]).filter((m) => m !== entry.module)
+  const elsewhere = blamed(log).filter((m) => m !== entry.module)
   const cause =
     broken.size > 0
       ? `${[...broken.keys()].join(', ')} failed`

@@ -54,7 +54,7 @@ verify: lake build <every M.Equiv>
 
 ## Implementation Plan
 
-### Step s1: Judge a module with a failed proof from a copy
+### Step s1: Judge a module with a failed proof from a copy ✅ COMPLETED (2026-12-25)
 
 The result must never be stronger than the checker's, so this step only turns "nothing is known" into the checker's own answer.
 
@@ -122,7 +122,7 @@ context:
   patterns: "program() in packages/properties/src/runner.ts starts one of Zodac's own programs with LEAN_PATH. runLake in lake.ts is the shape of an asynchronous spawn. writeProject in properties.test.ts makes a project with leanProject."
 ```
 
-### Step s2: Report "not checked", exit 2, and one result per function
+### Step s2: Report "not checked", exit 2, and one result per function ✅ COMPLETED (2026-12-25)
 
 ```yaml step
 id: s2
@@ -191,7 +191,7 @@ context:
   patterns: "proofReport and approvalReport in report.ts already have a not-checked status. fakeProject and configProject in cli.test.ts are the stand-ins to extend."
 ```
 
-### Step s3: Say the same in the docs
+### Step s3: Say the same in the docs ✅ COMPLETED (2026-12-25)
 
 It has no scoped test. It describes what s2 builds, with the exact words given here, so it does not wait for it.
 
@@ -334,3 +334,70 @@ Not touched: `lean/StatementCheck`, every file under `lean/Golden`, the registri
 6. Once the plan is complete and the developer agrees, move it to `roadmap/archive/`, and delete its script and its patch.
 
 ## Progress
+
+---
+**Progress Update - Step s1** (2026-12-25)
+
+✅ Completed
+- The placeholder copy, the call graph and the shared checker code. Files: `packages/cli/src/statements.ts`, `packages/cli/src/placeholder.ts`, `packages/cli/src/verify.ts`, `packages/cli/src/lock.ts`, `packages/cli/tests/placeholder.test.ts`, `packages/cli/tests/lock.test.ts`
+- Verify: 34 passed. Check: all PASS
+
+📝 Important notes:
+- `checkedVerdicts` in `statements.ts` holds the exit code rules that `verify.ts` and `placeholder.ts` share.
+- When a function reaches several failed proofs, their names come in module order, then declaration order.
+
+🔍 Considerations for next steps:
+- The copy is compiled without the Lean options of the project's lakefile. See the review below.
+---
+
+---
+**Progress Update - Step s2** (2026-12-25)
+
+✅ Completed
+- "Not checked", exit 2 and one result per function. Files: `packages/cli/src/verify.ts`, `packages/cli/src/report.ts`, `packages/cli/src/properties.ts`, `packages/cli/src/main.ts`, `packages/cli/tests/cli.test.ts`, `packages/cli/tests/properties.test.ts`, `packages/cli/tests/verify.test.ts`
+- Verify: 140 passed. Check: all PASS
+
+📝 Important notes:
+- The property line of the summary counts awaiting approvals by status, and adds `N not checked` only when there are any.
+
+🔍 Considerations for next steps:
+- A property file that imports an unbuilt module without covering it is still built, and its approvals are called awaiting. The exit code is 2 anyway.
+---
+
+---
+**Progress Update - Step s3** (2026-12-25)
+
+✅ Completed
+- The docs and the README. Files: `docs/config.md`, `docs/properties.md`, `docs/writing-theorem-files.md`, `packages/cli/ZODAC.md`, `README.md`
+- Check: all PASS. The step has no test of its own.
+
+📝 Important notes:
+- None.
+
+🔍 Considerations for next steps:
+- None reported.
+---
+
+---
+**Progress Update - The run and its review** (2026-12-25)
+
+✅ Completed
+- The gate was red on `pnpm build` alone. It refuses to pack Lean files that differ from the last commit, and the plan leaves that commit to the developer. Every other check passed, and acceptance found no blocking gap. There was no repair round, and the main session wrote this section because the scribe runs only on green.
+- Simplify: one process runner and one log parser in `lake.ts`, and one test project for both files that run real Lean.
+- Fixed after the review, each with a test:
+  - A module that Lake rejected only because of the project's Lean options was reported proven. The copy now starts from the errors Lake logged, and is given up when Lean stopped at its error limit.
+  - Naming the function to blame failed with exit 2 when an imported module had no AST at hand.
+  - "Was not checked" and Lean's first error were lost when the property gate failed after them.
+  - A tag read through a union variant's field or a generic record's field gave S112 and S115 instead of S135.
+- The pattern fixtures were rewritten around another invented example, because one function followed a rule of the trial's project. As before, 15 of the 56 functions prove without the fix and all 56 with it.
+
+📝 Important notes:
+- `recheck` takes Lake's log with each module, and `verdicts` takes the modules without functions with their ASTs. Both differ from the step texts.
+
+🔍 Considerations for next steps:
+- A module that Lake never compiled, because the proofs of a module it imports failed, is judged from the copy alone.
+- A types-only module that does not build shows as `0/0` in the report. Only stderr and the exit code say that it was not checked, because the plan allows no new report key.
+- When the checker itself fails after a module did not build, `verify` exits 2 with the checker's error and without the "was not checked" lines.
+- S135's reason does not fit a tag comparison on a variable that is already narrowed. Its advice still works.
+- `pnpm build` cannot pass in a gate that runs before the commit when a plan changes Lean files.
+---

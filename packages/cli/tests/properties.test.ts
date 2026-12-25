@@ -5,9 +5,10 @@ import { type Approval, checkProperties, fullName, parseRegistry, propertyDigest
 import { beforeAll, expect, test } from 'vitest'
 import { loadConfig } from '../src/config.ts'
 import { propertyFingerprint } from '../src/lock.ts'
-import { buildReasons } from '../src/properties.ts'
-import { propertyFails, propertyFileReport, type Report } from '../src/report.ts'
-import { type PropertyFacts, saveTests } from '../src/results.ts'
+import { buildReasons, propertyGate } from '../src/properties.ts'
+import { propertyFails, propertyFileReport, type Report, summary } from '../src/report.ts'
+import { loadPropertyFacts, type PropertyFacts, saveTests } from '../src/results.ts'
+import { committedModules, propertyReports } from '../src/verify.ts'
 import { leanProject, temporaryDir } from './lean-project.ts'
 
 const root = resolve(import.meta.dirname, '../../..')
@@ -313,6 +314,72 @@ test('a property file that does not build leaves its properties unproven and the
   expect(waiting('doubled_even')).toEqual(others)
   expect(report.properties.map((f) => f.helpers)).toEqual([null, []])
   expect(get('more_even')).toMatchObject({ status: 'proven', approval: { status: 'approved' } })
+})
+
+test('a property file that covers a module that did not build is not judged, and its approvals are not called awaiting', { timeout: 600_000 }, async () => {
+  const project = copy()
+  const configFile = project.path('zodac.config.json')
+  const loaded = await loadConfig(configFile)
+  const current = await committedModules(loaded)
+  if (current === undefined) throw new Error('the generated files are out of date')
+  const files = await loadPropertyFacts(loaded, current.hashes)
+  const input = { configFile, base: undefined, modules: current.modules, helpers: true }
+  const reason = 'Fix.Small did not build'
+
+  const gate = await propertyGate(loaded, { ...input, files, unbuilt: new Map([['Fix.Small', reason]]) })
+  const unjudged = { proofs: new Map(), approvals: new Map(), helpers: null, problems: [], notChecked: reason }
+  expect([...gate.judged]).toEqual([
+    ['Fix.Properties', unjudged],
+    ['Fix.More', unjudged],
+  ])
+  expect(gate.checked).toEqual([])
+  expect(gate.approvals).toMatchObject({ commit: git(project.dir, 'rev-parse', 'main'), approverList: 'base', problems: [] })
+
+  const reports = await propertyReports(loaded, files, { tool: 't', judged: gate.judged })
+  expect(reports.flatMap((file) => file.properties)).toHaveLength(7)
+  for (const property of reports.flatMap((file) => file.properties)) {
+    expect(property).toMatchObject({ status: 'stated', proof: { status: 'not-checked', reasons: [reason] }, approval: { status: 'not-checked' } })
+    expect(propertyFails(property)).toBe(true)
+  }
+  const text = summary({ version: 1, lean: '', zodac: '', modules: [], properties: reports, approvals: gate.approvals }, 'c.json')
+  expect(text).toContain('| 0 approved, 0 awaiting, 6 not checked | helpers not listed: unknown\n')
+  expect(text).toContain(`  Fix.more_even: not checked: ${reason}. Next: correct what does not build, then run zodac verify --config c.json\n`)
+  expect(text).not.toContain('awaits approval')
+
+  // Only the file that covers the broken module is left out, with the reason of the first such module it covers.
+  const more = files.map((file) =>
+    file.entry.module === 'Fix.More' ? { ...file, entry: { ...file.entry, covers: ['Fix.Small', 'Fix.Second', 'Fix.First'] } } : file,
+  )
+  const unbuilt = new Map([
+    ['Fix.First', 'first'],
+    ['Fix.Second', 'second'],
+  ])
+  const partly = await propertyGate(loaded, { ...input, files: more, unbuilt })
+  expect(partly.judged.get('Fix.More')).toEqual({ ...unjudged, notChecked: 'second' })
+  const judged = partly.judged.get('Fix.Properties')
+  expect(judged).toMatchObject({ helpers: ['Fix.unlisted'], problems: [] })
+  expect(judged?.notChecked).toBeUndefined()
+  expect([...(judged?.proofs.values() ?? [])]).toEqual(Array(6).fill([]))
+  expect([...(judged?.approvals.values() ?? [])].map((a) => a.state)).toEqual(Array(6).fill('approved'))
+})
+
+test('verify exits 2 and judges no property when the module they cover does not build', { timeout: 600_000 }, () => {
+  const project = copy()
+  // Verify stops at an edited generated file, so an option Lean rejects breaks the build instead.
+  project.edit('lean/lakefile.toml', ['globs = ["Fix.+"]', 'globs = ["Fix.+"]\nmoreLeanArgs = ["-DnoSuchOption=true"]'])
+  const { report, get, waiting } = verifyJson(project, 2)
+  const proof = { status: 'not-checked', reasons: ['Fix.Small did not build'] }
+  expect(report.modules[0]?.functions.map((f) => f.translation)).toEqual(Array(3).fill(proof))
+  expect(report.properties.map((f) => f.properties.length)).toEqual([6, 1])
+  for (const name of ['doubled_even', 'more_even']) {
+    expect(get(name).proof).toEqual(proof)
+    expect(waiting(name)).toBe('not-checked')
+  }
+
+  const { status, stderr } = project.run('verify', '--base', '0'.repeat(40))
+  expect(status, stderr).toBe(2)
+  expect(stderr).toContain('error: Fix.Small was not checked (Fix.Small did not build)\n')
+  expect(stderr).toMatch(/\nzodac verify: cannot read the base [^]+\nThe first error Lean reported:\nerror: Fix\/Small\.lean:[^]+$/)
 })
 
 test('an approver list the base lacks is used and noted, and with none anywhere the summary says so once', { timeout: 600_000 }, () => {

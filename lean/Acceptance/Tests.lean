@@ -3,11 +3,13 @@ import Ast.Json
 import StatementCheck.Check
 import Acceptance.Refactored.Equiv
 import Acceptance.Shapes.Equiv
+import Acceptance.Patterns.Equiv
+import Acceptance.PatternVariants.Equiv
 
 /-! Fails the build unless the refactored golden example renders to its committed files, its
 equivalence theorems all check, and its property proofs are Golden's with only the module name
-changed; and unless the shapes module, which holds the shapes the fixed tactic once failed on,
-renders to its committed files and all its theorems check. Paths are relative to `lean/`. -/
+changed; and unless the modules of shapes and patterns the fixed tactic once failed on render to their
+committed files and all their theorems check. Paths are relative to `lean/`. -/
 
 namespace Acceptance.Tests
 
@@ -58,6 +60,38 @@ private def shapes : IO Ast.Module := Ast.Module.load "Acceptance/Shapes.ast.jso
     ({ name, status := "proven", reasons := [] } : Verdict)
   unless actual == expected do
     throwError "shapes: expected {repr expected}, got {repr actual}"
+
+private def patterns : IO Ast.Module := Ast.Module.load "Acceptance/Patterns.ast.json"
+
+#eval show IO Unit from do
+  let m ← patterns
+  let defs ← IO.FS.readFile "Acceptance/Patterns.lean"
+  let equiv ← IO.FS.readFile "Acceptance/Patterns/Equiv.lean"
+  throwAll (mismatch "Acceptance/Patterns.lean" defs (renderDefs m "Acceptance.Patterns") ++
+    mismatch "Acceptance/Patterns/Equiv.lean" equiv (renderEquiv m "Acceptance.Patterns"))
+
+#eval show MetaM Unit from do
+  let m ← patterns
+  let actual ← checkModule m `Acceptance.Patterns `Acceptance.Patterns
+  let expected := m.functions.map fun f => ({ name := f.name, status := "proven", reasons := [] } : Verdict)
+  unless actual.length == 29 && actual == expected do
+    throwError "patterns: expected 29 proven functions, got {repr (actual.filter (·.status != "proven"))}"
+
+private def patternVariants : IO Ast.Module := Ast.Module.load "Acceptance/PatternVariants.ast.json"
+
+#eval show IO Unit from do
+  let m ← patternVariants
+  let defs ← IO.FS.readFile "Acceptance/PatternVariants.lean"
+  let equiv ← IO.FS.readFile "Acceptance/PatternVariants/Equiv.lean"
+  throwAll (mismatch "Acceptance/PatternVariants.lean" defs (renderDefs m "Acceptance.PatternVariants") ++
+    mismatch "Acceptance/PatternVariants/Equiv.lean" equiv (renderEquiv m "Acceptance.PatternVariants"))
+
+#eval show MetaM Unit from do
+  let m ← patternVariants
+  let actual ← checkModule m `Acceptance.PatternVariants `Acceptance.PatternVariants
+  let expected := m.functions.map fun f => ({ name := f.name, status := "proven", reasons := [] } : Verdict)
+  unless actual.length == 27 && actual == expected do
+    throwError "patternVariants: expected 27 proven functions, got {repr (actual.filter (·.status != "proven"))}"
 
 private def renamed (line : String) : String :=
   match line with

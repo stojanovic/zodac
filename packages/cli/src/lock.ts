@@ -102,6 +102,30 @@ function resolver(asts: ReadonlyMap<string, AstModule>) {
 }
 
 /**
+ * The functions that the body of `<Module>.<function>` calls or uses as a value, in the same form, without itself.
+ * One imported from a module without an AST here is left out.
+ */
+export type Calls = (key: string) => readonly string[]
+
+export function functionCalls(asts: ReadonlyMap<string, AstModule>): Calls {
+  return (key) => {
+    const dot = key.lastIndexOf('.')
+    const module = key.slice(0, dot)
+    const ast = asts.get(module)
+    const name = key.slice(dot + 1)
+    const decl = ast?.functions.find((f) => f.name === name)
+    if (ast === undefined || decl === undefined) throw new Error(`no function ${key}`)
+    const names: Names = { types: new Set(), functions: new Set() }
+    exprNames(decl.body, names)
+    const homes = [module, ...(ast.imports ?? []).map((i) => i.module)]
+    return [...names.functions].flatMap((callee) => {
+      const home = homes.find((h) => asts.get(h)?.functions.some((f) => f.name === callee))
+      return home === undefined || (home === module && callee === name) ? [] : [`${home}.${callee}`]
+    })
+  }
+}
+
+/**
  * Each function's hash, under `<Module>.<function>`: its own AST, every type it reaches with the brand conditions, and
  * the hash of every function it calls or uses as a value, imported ones included. A change to any of them changes it.
  */

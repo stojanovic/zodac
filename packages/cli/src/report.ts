@@ -7,6 +7,13 @@ import { covering, coveringSource, type DrtResult, type PropertyFacts, type Save
 
 export type Verdict = { readonly name: string; readonly status: string; readonly reasons: readonly string[] }
 
+type ProofStatus = 'proven' | 'unproven' | 'not-checked'
+
+/** A function without a verdict, or with one of another status, counts as unproven, never as proven. */
+export function translationStatus(verdict: Verdict | undefined): ProofStatus {
+  return verdict?.status === 'proven' || verdict?.status === 'not-checked' ? verdict.status : 'unproven'
+}
+
 type Compared = { readonly cases: number; readonly seed: number; readonly nodes: readonly string[] }
 
 export type NodeComparison =
@@ -19,7 +26,8 @@ export type NodeComparison =
 export type FunctionReport = {
   readonly name: string
   readonly source: string
-  readonly translation: { readonly status: 'proven' | 'unproven'; readonly reasons: readonly string[] }
+  /** `not-checked` when the definitions do not build, which says nothing of the proof. */
+  readonly translation: { readonly status: ProofStatus; readonly reasons: readonly string[] }
   readonly nodeComparison: NodeComparison
   readonly constructs: readonly Construct[]
 }
@@ -56,7 +64,7 @@ export type PropertyReport = {
   readonly sentence: string
   readonly status: 'stated' | 'tested' | 'proven'
   readonly tested: (PropertyResult & { readonly seed: number }) | { readonly status: 'not-run' } | { readonly status: 'stale'; readonly reason: string }
-  readonly proof: { readonly status: 'proven' | 'unproven' | 'not-checked'; readonly reasons: readonly string[] }
+  readonly proof: { readonly status: ProofStatus; readonly reasons: readonly string[] }
   readonly approval:
     | {
         readonly status: 'approved'
@@ -97,6 +105,8 @@ export type JudgedFile = Pick<PropertyFileReport, 'helpers' | 'problems'> & {
   /** Why a proof is not accepted. Empty when it is. */
   readonly proofs: ReadonlyMap<string, readonly string[]>
   readonly approvals: ReadonlyMap<string, ApprovalState>
+  /** Why nobody looked at the file: a module it covers does not build. */
+  readonly notChecked?: string
 }
 
 export type Report = {
@@ -153,7 +163,6 @@ function sourceOf(hashes: ReadonlyMap<string, string>, module: string, name: str
   return hash
 }
 
-/** A function without a verdict counts as unproven, never as proven. */
 export function moduleReport(facts: ModuleFacts): ModuleReport {
   const { entry, ast, verdicts, hashes, drt, drtTool } = facts
   const byName = new Map(verdicts.map((v) => [v.name, v]))
@@ -163,7 +172,7 @@ export function moduleReport(facts: ModuleFacts): ModuleReport {
     return {
       name: fn.name,
       source,
-      translation: { status: v?.status === 'proven' ? 'proven' : 'unproven', reasons: v?.reasons ?? ['check-statements gave no verdict'] },
+      translation: { status: translationStatus(v), reasons: v?.reasons ?? ['check-statements gave no verdict'] },
       nodeComparison: nodeComparison(ast, fn, { result: drt, source, tool: drtTool }),
       constructs: constructs(ast, fn),
     }
@@ -235,7 +244,8 @@ export function propertyFileReport(
   const properties = facts.registry.properties.map(({ theorem, sentence }, i): PropertyReport => {
     const name = facts.theorems[i] ?? theorem
     const result = tested(theorem)
-    const proof = proofReport(judged?.proofs.get(name))
+    const proof: PropertyReport['proof'] =
+      judged?.notChecked === undefined ? proofReport(judged?.proofs.get(name)) : { status: 'not-checked', reasons: [judged.notChecked] }
     return {
       name,
       sentence,
@@ -296,11 +306,12 @@ function propertyCounts({ file, modules, source, properties, helpers }: Property
   const tests = TESTED.map((s) => ({ s, n: count((p) => p.tested.status === s) })).filter(({ n }) => n > 0)
   const least = Math.min(...properties.flatMap(({ tested }) => (tested.status === 'passed' ? [tested.met] : [])))
   const passed = (s: string) => (s === 'passed' ? ` on ${least} inputs or more` : '')
-  const approved = count((p) => p.approval.status === 'approved')
+  const approval = (s: PropertyReport['approval']['status']) => count((p) => p.approval.status === s)
+  const notChecked = approval('not-checked')
   return [
     `${file}  (covers ${modules.join(', ')}, source ${source.slice(0, 12)}): ${properties.length} listed, ${status.join(', ')}`,
     `tests: ${tests.length === 0 ? 'none' : tests.map(({ s, n }) => `${n} ${s.replace('-', ' ')}${passed(s)}`).join(', ')}`,
-    `${approved} approved, ${properties.length - approved} awaiting`,
+    `${approval('approved')} approved, ${approval('awaiting')} awaiting${notChecked === 0 ? '' : `, ${notChecked} not checked`}`,
     `helpers not listed: ${helpers?.length ?? 'unknown'}`,
   ].join(' | ')
 }
@@ -317,7 +328,8 @@ function attention(p: PropertyReport, { config, hasList }: { readonly config: st
   const lines: string[] = []
   if (p.tested.status === 'failed') lines.push(`test ${testText(p.tested)}. Next: correct the code or the statement, then run zodac test --config ${config}`)
   if (p.proof.status !== 'proven') {
-    lines.push(`${p.proof.status.replace('-', ' ')}: ${p.proof.reasons.join('; ')}. Next: correct the proof, then run zodac verify --config ${config}`)
+    const correct = p.proof.status === 'not-checked' ? 'what does not build' : 'the proof'
+    lines.push(`${p.proof.status.replace('-', ' ')}: ${p.proof.reasons.join('; ')}. Next: correct ${correct}, then run zodac verify --config ${config}`)
   }
   if (hasList && p.approval.status === 'awaiting') {
     // Without a statement Lean accepts there is nothing to sign, and the gate repeats the proof's reasons.
@@ -345,8 +357,11 @@ export function summary(report: Report, config: string): string {
     const compared = direct.some((f) => f.nodeComparison.status !== 'not-run')
     lines.push(`  Node comparison ${compared ? `passed ${passed.length}/${direct.length}, ${cases} cases${versions}` : 'not run'}`)
     lines.push(...mutationLines(m.mutation))
+    // One module fails to build for one reason, so that takes one line.
+    const notChecked = m.functions.find((f) => f.translation.status === 'not-checked')
+    if (notChecked !== undefined) lines.push(`    not checked: ${notChecked.translation.reasons.join('; ')}`)
     for (const f of m.functions) {
-      if (f.translation.status !== 'proven') lines.push(`    ${f.name}: translation unproven: ${f.translation.reasons.join('; ')}`)
+      if (f.translation.status === 'unproven') lines.push(`    ${f.name}: translation unproven: ${f.translation.reasons.join('; ')}`)
       if (compared && f.nodeComparison.status !== 'passed') lines.push(`    ${f.name}: Node comparison ${comparisonText(f.nodeComparison)}`)
     }
   }
@@ -361,7 +376,8 @@ export function summary(report: Report, config: string): string {
 
 function constructTable(modules: readonly ModuleReport[]): string {
   const width = Math.max(...CONSTRUCTS.map((c) => c.length)) + 2
-  const all = modules.flatMap((m) => m.functions)
+  // A proof nobody could look at says nothing about how well a construct is proven.
+  const all = modules.flatMap((m) => m.functions).filter((f) => f.translation.status !== 'not-checked')
   const lines = ['', `${'construct'.padEnd(width)}functions  proven  share`]
   for (const c of CONSTRUCTS) {
     const using = all.filter((f) => f.constructs.includes(c))

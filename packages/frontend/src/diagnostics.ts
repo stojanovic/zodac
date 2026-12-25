@@ -123,6 +123,11 @@ export const DIAGNOSTICS = {
     reason: "A module's Lean call table extends its last import's table, so every other imported file must be one the last import also imports.",
     rewrite: 'Import the files in a chain: make the last imported file import the others, or move what this file uses into one of them.',
   },
+  S135: {
+    construct: "a union's tag compared inside an expression: k.kind === 'a' && b, return k.kind === 'a', rule.scope.kind === 'a'",
+    reason: "A union's tag is compared only as the whole condition of an if or a ternary, on a variable that holds the union.",
+    rewrite: 'Write a function that takes the union as its parameter, switches on the tag and returns true or false, and call it here.',
+  },
   S130: {
     construct: 'two theorem files with the same name apart from their suffix in one directory',
     reason: '.theorem.ts, .zodac.ts and .lean.ts mark the same kind of file, and both files would become the same Lean module.',

@@ -11,7 +11,7 @@ Zodac compiles business logic written in a strict subset of TypeScript into Lean
 You write pure business logic in files named `*.theorem.ts`, in a subset of TypeScript that `tsc --strict` accepts and that lint rules enforce. For every function, Zodac produces:
 
 1. **A readable Lean definition**, plus a theorem, checked by Lean's kernel, that the definition agrees with a formal semantics of the subset.
-2. **A comparison with Node**: differential random testing runs the original TypeScript and the Lean definition on generated inputs and compares the results.
+2. **A comparison with Node**: differential random testing runs the original TypeScript in Node and the same function in Zodac's Lean interpreter, which follows the formal semantics, on generated inputs, and compares the results. It does not run the readable definition: only the proof covers that.
 3. **A place for business properties**: Lean theorems stated against the generated definitions, written by coding agents and approved in plain words by a person.
 
 Each function reports these three results separately, never as one merged verdict. Lean runs at build time only; nothing in production depends on it.

@@ -859,4 +859,13 @@ private def stepsModule : Ast.Module :=
   missing (renderEquiv b "R.B") [
     "theorem table__extends__A : R.A.table.Extends table := Table.extends_append _ _"]
 
+-- A parameter another function takes whole is not split, though the body may also switch on it. One passed only to the
+-- function itself still is.
+#eval throwAll <|
+  let flagOf : Ast.Function := { name := "flagOf", params := [⟨"g", .union "Flag"⟩], result := .int, body := .int 1 }
+  let m := moduleOf [flag] [flagOf,
+    { name := "passed", params := [⟨"g", .union "Flag"⟩, ⟨"o", nullableInt⟩], result := .int
+      body := .bin .add (.call "flagOf" [v "g"]) (.coalesce (v "o") (.int 0)) }]
+  missing (renderEquiv m "T") ["  cases o <;> translation_call passed__ast [passed__ast, passed, flagOf__limit]"]
+
 end Translate.Tests
