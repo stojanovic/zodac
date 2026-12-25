@@ -234,7 +234,7 @@ export function isTransfer(amount: bigint, fee: bigint): boolean {
 
 ## Names
 
-Letters and digits, joined by single underscores. Lean keywords, everything `@zodac/stdlib` exports and a few names of Zodac's own are taken, so `end`, `have`, `from`, `set` and `size` are rejected (S116), and so are `limit`, `lookup`, `run`, `Value`, `Shape` and `Table`. [diagnostics.md](diagnostics.md#reserved-words-s116) has the list.
+Letters and digits, joined by single underscores. Lean keywords, everything `@zodac/stdlib` exports and a few names of Zodac's own are taken, so `end`, `have`, `from`, `until`, `steps`, `set` and `size` are rejected (S116), and so are `limit`, `lookup`, `run`, `Value`, `Shape` and `Table`. [diagnostics.md](diagnostics.md#reserved-words-s116) has the list.
 
 ## What is rejected
 

@@ -44,7 +44,8 @@ Every rejection carries a stable code, the construct found, why the subset exclu
 
 A name is rejected if it is in one of these lists, or shadows a function, a type, or a name already in scope:
 
-- Lean keywords and names: `abbrev at axiom by calc class def deriving do else end example export extend from fun have if import in inductive instance let match mk mutual namespace noncomputable open partial private protected section show structure syntax then theorem universe variable where with Type Prop Sort unless local using mut macro elab exists forall sorry admit opaque attribute notation prefix infix infixl infixr postfix suffices nomatch include omit initialize lemma termination_by decreasing_by for return rec unsafe nofun try catch finally break continue extends List Int Bool String Nat true false encode casesOn recOn noConfusion noConfusionType ctorIdx ctorElim ctorElimType ofNat none some Option Except rfl Semantics`
+- Every word Lean reads as a keyword: the list in `packages/frontend/src/lean-tokens.json`, checked against Lean's own token table. It holds ordinary words too, such as `at`, `from`, `end`, `until`, `repeat`, `steps`, `calls`, `matches` and `public`.
+- Other Lean names: `admit extend lemma mk rec List Int Bool String Nat true false encode casesOn recOn noConfusion noConfusionType ctorIdx ctorElim ctorElimType ofNat none some Option Except rfl Semantics`
 - Every `@zodac/stdlib` export, whether the file imports it or not: `Brand Checked Result ok err NonZero nonZero divide remainder DivisionByZero length elementAt slice range sortBy equals Entry OrderedMap emptyMap get set remove size entries uncons min max Uncons`
 - Every public name `open Semantics` makes visible: the list in `packages/frontend/src/semantics-names.json`, generated from the built Lean environment.
 

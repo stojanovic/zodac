@@ -206,6 +206,7 @@ test('RESERVED_NAMES holds the Lean and semantics names, not ordinary ones', () 
     expect(STDLIB_NAMES.has(name), name).toBe(true)
     expect(RESERVED_NAMES.has(name), name).toBe(true)
   }
+  for (const name of ['until', 'while', 'repeat', 'steps', 'calls', 'matches', 'public']) expect(RESERVED_NAMES.has(name), name).toBe(true)
   expect(RESERVED_NAMES.has('amount')).toBe(false)
   expect(RESERVED_NAMES.has('decide')).toBe(false)
   expect(RESERVED_NAMES.has('month_totals')).toBe(false)

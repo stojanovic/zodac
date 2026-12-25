@@ -1,8 +1,8 @@
 import Lean
 import Semantics
 
-/-! Fails the build unless the identifiers the `Semantics` modules declare equal the frontend's reserved list:
-a user declaration with one of these names would clash with it under `open Semantics`. -/
+/-! Fails the build unless the frontend's reserved lists equal the identifiers the `Semantics` modules declare, which a
+user declaration would clash with under `open Semantics`, and Lean's tokens, which no declaration can have as a name. -/
 
 namespace Semantics.NamesTests
 
@@ -33,8 +33,12 @@ private def declaredNames (env : Environment) : Std.HashMap String Name := Id.ru
         names := names.insertIfNew name n
   return names
 
-private def reservedNames : IO (Array String) := do
-  let path := "../packages/frontend/src/semantics-names.json"
+/-- A name the frontend accepts: letters and digits joined by single underscores. -/
+private def isSubsetName (s : String) : Bool :=
+  isIdentifier s && s.toList.all (·.toNat < 128) && (s.splitOn "_").all (!·.isEmpty)
+
+private def namesIn (file : String) : IO (Array String) := do
+  let path := s!"../packages/frontend/src/{file}"
   let text ← try IO.FS.readFile path catch e => throw (IO.userError s!"{path}: {e}")
   match Json.parse text >>= fromJson? with
   | .ok names => pure names
@@ -44,12 +48,19 @@ private def reservedNames : IO (Array String) := do
   let sources := declaredNames (← getEnv)
   if sources.isEmpty then throwError "no constant is declared in a Semantics module: the module filter is wrong"
   let declared := sources.keys.toArray.qsort (· < ·)
-  let reserved ← reservedNames
+  let reserved ← namesIn "semantics-names.json"
   let unreserved := declared.filter (!reserved.contains ·) |>.map fun s => s!"{s} ({sources.getD s .anonymous})"
   let undeclared := reserved.filter (!declared.contains ·)
   unless unreserved.isEmpty && undeclared.isEmpty do
     throwError "semantics-names.json differs from the Semantics modules: missing from the JSON {unreserved}, missing from Lean {undeclared}"
   unless declared == reserved do
     throwError "semantics-names.json is not sorted and free of duplicates: expected {declared}"
+
+-- A token cannot be an identifier anywhere, so a declaration with its name does not parse.
+#eval show MetaM Unit from do
+  let tokens := (Parser.getTokenTable (← getEnv)).values.filter isSubsetName |>.qsort (· < ·)
+  unless tokens.contains "theorem" do throwError "the token table has no `theorem`: it was read wrong"
+  unless tokens == (← namesIn "lean-tokens.json") do
+    throwError "lean-tokens.json differs from Lean's token table: expected {tokens}"
 
 end Semantics.NamesTests

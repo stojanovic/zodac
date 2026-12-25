@@ -143,6 +143,7 @@ test.each([
   { name: 'a record field named for', source: lines('export type R = {', '  readonly for: bigint', '}'), at: 'S116:2' },
   { name: 'a record field named return', source: lines('export type R = {', '  readonly return: bigint', '}'), at: 'S116:2' },
   { name: 'a record field named extends', source: lines('export type R = {', '  readonly extends: bigint', '}'), at: 'S116:2' },
+  { name: 'a record field named until, a Lean token', source: lines('export type R = {', '  readonly until: bigint', '}'), at: 'S116:2' },
   { name: 'a union tag casesOn', source: lines("export type U = { readonly kind: 'casesOn' } | { readonly kind: 'b' }"), at: 'S116:1' },
   { name: 'a function named none', source: lines('export function none(a: bigint): bigint {', '  return a', '}'), at: 'S116:1' },
   { name: 'a type named Option', source: lines('export type Option = {', '  readonly a: bigint', '}'), at: 'S116:1' },

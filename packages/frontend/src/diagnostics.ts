@@ -1,3 +1,4 @@
+import tokensJson from './lean-tokens.json' with { type: 'json' }
 import semanticsJson from './semantics-names.json' with { type: 'json' }
 
 export const DIAGNOSTICS = {
@@ -162,18 +163,16 @@ export function diagnostic(code: DiagnosticCode, at: { readonly file: string; re
   return { code, file: at.file, line: at.line, column: at.column, construct, reason, rewrite }
 }
 
-// Lean keywords and commands that are also valid TypeScript names: the translator never escapes a name.
-export const LEAN_KEYWORDS: ReadonlySet<string> = new Set(
-  (
-    'abbrev at axiom by calc class def deriving do else end example export extend from fun ' +
-    'have if import in inductive instance let match mk mutual namespace noncomputable open partial ' +
-    'private protected section show structure syntax then theorem universe variable where with Type Prop Sort ' +
-    'unless local using mut macro elab exists forall sorry admit opaque attribute notation prefix infix ' +
-    'infixl infixr postfix suffices nomatch include omit initialize lemma termination_by decreasing_by ' +
-    // Lean keywords TypeScript accepts as a name, and its own keywords too as a field name or a tag.
-    'for return rec unsafe nofun try catch finally break continue extends'
-  ).split(' '),
-)
+function namesIn(file: string, names: unknown): readonly string[] {
+  if (!Array.isArray(names) || names.length === 0 || !names.every((name) => typeof name === 'string')) {
+    throw new Error(`${file} must be a non-empty array of names`)
+  }
+  return names
+}
+
+// Lean reads a token as a keyword wherever it stands, and the translator never escapes a name. A Lean test keeps the
+// list equal to Lean's token table. The other five are no tokens, but Lean or its libraries give them a meaning.
+export const LEAN_KEYWORDS: ReadonlySet<string> = new Set([...namesIn('lean-tokens.json', tokensJson), ...'admit extend lemma mk rec'.split(' ')])
 
 // Reserved whether imported or not: library types TypeScript matches by structure, so a user alias with one of these names would pass for the library's.
 export const STDLIB_NAMES: ReadonlySet<string> = new Set(
@@ -183,19 +182,11 @@ export const STDLIB_NAMES: ReadonlySet<string> = new Set(
   ).split(' '),
 )
 
-// Every name `open Semantics` makes visible in the generated Lean, generated from the built environment.
-function semanticsNames(): readonly string[] {
-  const names: unknown = semanticsJson
-  if (!Array.isArray(names) || names.length === 0 || !names.every((name) => typeof name === 'string')) {
-    throw new Error('semantics-names.json must be a non-empty array of names')
-  }
-  return names
-}
-
 export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   ...LEAN_KEYWORDS,
   ...STDLIB_NAMES,
-  ...semanticsNames(),
+  // Every name `open Semantics` makes visible in the generated Lean, generated from the built environment.
+  ...namesIn('semantics-names.json', semanticsJson),
   ...(
     'List Int Bool String Nat true false encode ' +
     // Lean declares these for every inductive, so a constructor or field of that name clashes with them.
