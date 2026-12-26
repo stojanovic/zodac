@@ -386,7 +386,9 @@ theorem f__correct {T : Type} [Encode T] (p1 : t1) (pn : tn) :
   limit_ok.mp (f__limit p1 pn)
 ```
 
-In `f__limit` a parameter of a checked brand or `NonZero` appears as `encode p.val`, the form `simp` gives a caller's goal; `f__correct` states `encode p`, which is the same by definition.
+In `f__limit` a parameter of a checked brand or `NonZero` appears as `encode p.val` and a boolean one as `.bool p`, the forms `simp` gives a caller's goal; `f__correct` states `encode p`, which is the same by definition.
+
+`translation_call` adds, for each callee theorem and induction hypothesis with a `T | null` parameter, its instances at a plain `T` and at `null`, since a caller's `T` is encoded as itself. A theorem with more than three such parameters gets none.
 
 With no parameters the statements are `limit table "f" [] = .ok (encode f)` and `Returns table "f" [] (encode f)`, the proof `limit_ok.mp f__limit`, and the theorems have no binders. A lifted lambda states `f__limit` only: it runs only through its parent.
 
@@ -407,6 +409,8 @@ With no parameters the statements are `limit table "f" [] = .ok (encode f)` and 
     fun_induction f i n <;> (try simp +zetaDelta only at *) <;>
       translation_call f__ast [f__ast, <lemmas>]
   ```
+
+**Null checks.** When `f` is not recursive and calls a function with a function-typed parameter or a parameter of a bare type variable, each null check outside a callback becomes a case split, with one `translation_call` on each side: `cases h__x : <value> with | none => … | some x => …` for `const x = <value>`, or `cases x with …` for a parameter. The `some` side can then name `x` in a hint, and the callee's theorem sees the `T` inside. On the `none` side a hint that reads `x` gives it its value first: `(let x := <value>; fun …)`. A value that reads an earlier `const` or holds a combinator is not split.
 
 **Higher-order calls.** When `f` calls a function `g` with a function-typed parameter, `translation_call` takes one hint per such call (in pre-order, without repeats) on a line of its own:
 
@@ -490,6 +494,10 @@ The first bullet's lemmas are the plain list without the definition and without 
 **A function that chooses which function to return**, as in `if (up) return (x) => x + 1n; return (x) => x`. A body that is one arrow proves. Workaround: return one arrow and choose inside it.
 
 **A function-typed parameter passed on inside a callback**, as in `xs.reduce((sum, x) => sum + twice(f, x), 0n)` where `f` is a parameter and `twice` takes a function. Workaround: map with `f` first, or write what `twice` does in the callback.
+
+**A null check on a generic `T | null`**, as in `pick<T>(first: T | null, next: T)`. `T` may itself be a `T | null`, and then the Lean definition tells an absent value from a present `null` where JavaScript does not. Workaround: write the function for the type it is used with.
+
+**A plain `T` or `null` passed to a `T | null` parameter of a function that also takes a function.** Workaround: check for null before the call and take a `T`.
 
 **Imports.** The module's table extends its last import's, so a module whose imports do not all reach each other through the last one (two imports that do not import each other) could not build its `table__extends__` lemmas; the frontend rejects such imports (S134) until the table can join them. An imported function that returns a function value has no `__imported` lemma, so a call to one does not prove.
 

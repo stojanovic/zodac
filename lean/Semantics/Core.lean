@@ -488,6 +488,8 @@ instance : Encode DivisionByZero := ⟨fun | .divisionByZero => .record [("kind"
 @[translation_simp] theorem choose_false (t e : Unit → Result) : choose (.bool false) t e = e () := rfl
 @[translation_simp] theorem getField_record (fs : List (String × Value)) (n : String) :
     getField (.record fs) n = lookup fs n := rfl
+@[translation_simp] theorem getField_ite (p : Prop) [Decidable p] (a b : Value) (n : String) :
+    getField (if p then a else b) n = if p then getField a n else getField b n := by split <;> rfl
 @[translation_simp] theorem ite_encode {α : Type} [Encode α] (p : Prop) [Decidable p] (a b : α) :
     (if p then encode a else encode b) = encode (if p then a else b) := by
   split <;> rfl

@@ -14,9 +14,19 @@ export type Signature = {
 // What a test proved about a variable: the variant a union holds, or which half of a result.
 export type Narrowing = { readonly variant: string | boolean } | { readonly ok: boolean }
 
-type Narrowings = ReadonlyMap<string, Narrowing>
+// A variable whose `| null` a test has removed from its type in the scope, which a later test of a part of that type replaces.
+type Present = { readonly present: true }
 
-export type Site = { readonly ctx: Context; readonly scope: Scope; readonly narrowings: Narrowings; readonly expected?: Type }
+type Narrowings = ReadonlyMap<string, Narrowing | Present>
+
+// `copies`: how often the code at this site is written, when nested null checks repeat it.
+export type Site = {
+  readonly ctx: Context
+  readonly scope: Scope
+  readonly narrowings: Narrowings
+  readonly expected?: Type
+  readonly copies?: number
+}
 
 export type Receiver<T extends AstType = AstType> = { readonly name: string; readonly type: T; readonly narrowing: Narrowing | undefined }
 
@@ -50,6 +60,8 @@ export type Hoisted = { readonly name: string; readonly value: Typed }
 // frame, which no binder or narrowing separates from where its value was compiled.
 export type Frame = { readonly scope: Scope; readonly narrowings: Narrowings; readonly bindings: Hoisted[] }
 
+type Lifted = { readonly closure: Typed | undefined; readonly captured: ReadonlyMap<string, AstType | undefined> }
+
 // `owners` lists the functions being compiled, innermost last. `lifted` collects the lambdas lifted from the current source
 // function, each after the lambdas lifted from it. `closures` and `callbacks` remember a node compiled twice, so it is lifted
 // or numbered once.
@@ -57,7 +69,7 @@ export type Lifting = {
   readonly owners: Owner[]
   readonly lifted: TypedFunction[]
   readonly frames: Frame[]
-  readonly closures: Map<ts.Node, Typed | undefined>
+  readonly closures: Map<ts.Node, readonly Lifted[]>
   readonly callbacks: Map<ts.Node, number>
 }
 
@@ -76,7 +88,18 @@ export function receiverOf(site: Site, node: ts.PropertyAccessExpression): Recei
   if (node.questionDotToken !== undefined || !ts.isIdentifier(node.expression)) return undefined
   const name = node.expression.text
   const type = site.scope.get(name)
-  return type === undefined ? undefined : { name, type, narrowing: site.narrowings.get(name) }
+  const narrowing = site.narrowings.get(name)
+  return type === undefined ? undefined : { name, type, narrowing: narrowing === undefined || 'present' in narrowing ? undefined : narrowing }
+}
+
+// What a lifted function keeps of the narrowings: its captured names have the types they have here, but no variant.
+export function presentOnly({ narrowings }: Site): Narrowings {
+  return new Map([...narrowings].filter(([, narrowing]) => 'present' in narrowing))
+}
+
+export function bindPresent(site: Site, name: string, type: AstType): Site {
+  const bound = bind(site, name, type)
+  return { ...bound, narrowings: new Map(bound.narrowings).set(name, { present: true }) }
 }
 
 // A name is bound again only after its S116; the new value was never tested, so it starts without a narrowing.
@@ -89,7 +112,10 @@ export function bind(site: Site, name: string, type: AstType | undefined): Site 
 export function reject(ctx: Context, code: DiagnosticCode, node: ts.Node): undefined {
   const sourceFile = ctx.checked.sourceFile
   const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
-  ctx.diagnostics.push(diagnostic(code, { file: ctx.file, line: line + 1, column: character + 1 }, node.getText(sourceFile)))
+  const found = diagnostic(code, { file: ctx.file, line: line + 1, column: character + 1 }, node.getText(sourceFile))
+  // Code that is compiled once for each check that leads to it is wrong once.
+  const known = ctx.diagnostics.some((other) => other.code === code && other.line === found.line && other.column === found.column)
+  if (!known) ctx.diagnostics.push(found)
   return undefined
 }
 

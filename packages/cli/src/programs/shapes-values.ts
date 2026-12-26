@@ -385,6 +385,100 @@ export const VALUE_SHAPES: readonly ShapeWriter[] = [
     const items = [read(param, fields[0]), read(param, fields[1]), 'null', world.int([other], 1)]
     return { params: [param, other], result: { kind: 'array', of: nullable(INT) }, body: [`return [${world.random.shuffled(items).join(', ')}]`] }
   }),
+
+  shape('null-check-then-call', (world) => {
+    const helper = world.use('arithmetic')
+    const taken = helper.params[0]?.type ?? INT
+    const { param, fields } = holding(world, nullable(taken), INT)
+    const held = constant(world, param, fields[0])
+    const call = callOf(world, helper, [{ name: held.name, type: taken }, param])
+    const found = local(world, INT)
+    const used = (value: string) => operation(world, value, world.int([param], 1))
+    return {
+      params: [param],
+      result: INT,
+      body: [
+        held.line,
+        `if (${held.name} === null) return ${world.int([param], 1)}`,
+        ...(world.random.chance(50) ? [`const ${found.name} = ${call}`, `return ${used(found.name)}`] : [`return ${used(call)}`]),
+      ],
+    }
+  }),
+
+  shape('nullable-parameter', (world) => {
+    const [held, other] = [local(world, nullable(INT)), local(world, INT)]
+    const known = { name: held.name, type: INT }
+    return {
+      params: [held, other],
+      result: INT,
+      body: [`if (${held.name} === null) return ${world.int([other], 1)}`, `return ${operation(world, held.name, world.int([known, other], 1))}`],
+    }
+  }),
+
+  shape('plain-to-nullable', (world) => {
+    const helper = world.use('nullable-parameter')
+    const { param, fields } = holding(world, INT)
+    const passed = world.random.pick(['null', read(param, fields[0]), world.int([param], 1)])
+    const call = `${helper.name}(${passed}, ${world.int([param], 1)})`
+    return { params: [param], result: INT, body: [`return ${operation(world, call, world.int([param], 1))}`] }
+  }),
+
+  shape('boolean-parameter', (world) => {
+    const [amount, flag] = [local(world, INT), local(world, BOOL)]
+    const branches = world.random.shuffled([amount.name, operation(world, amount.name, world.int([amount], 1))])
+    return { params: [amount, flag], result: INT, body: [`return ${flag.name} ? ${branches.join(' : ')}`] }
+  }),
+
+  shape('boolean-passed', (world) => {
+    const helper = world.use('boolean-parameter')
+    const { param, fields } = holding(world, INT, BOOL)
+    const amount = read(param, fields[0])
+    const flag = world.random.pick(['true', 'false', read(param, fields[1]), comparison(world, amount, world.int([param], 1))])
+    const call = `${helper.name}(${amount}, ${flag})`
+    return { params: [param], result: INT, body: [`return ${operation(world, call, world.int([param], 1))}`] }
+  }),
+
+  shape('null-check-of-boolean', (world) => {
+    const helper = world.use('boolean-parameter')
+    const { param, fields } = holding(world, nullable(BOOL), INT)
+    const held = constant(world, param, fields[0])
+    const most = local(world, INT)
+    const call = `${helper.name}(${read(param, fields[1])}, ${held.name})`
+    return {
+      params: [param, most],
+      result: BOOL,
+      body: [
+        held.line,
+        `if (${held.name} === null) return ${world.random.pick(['true', 'false'])}`,
+        `return ${held.name} ${world.random.pick(['&&', '||'])} ${comparison(world, call, atMostOne(world, most))}`,
+      ],
+    }
+  }),
+
+  shape('two-null-checks', (world) => {
+    const { param, fields } = holding(world, nullable(INT), nullable(INT), INT)
+    const [first, second] = [constant(world, param, fields[0]), constant(world, param, fields[1])]
+    const known = [param, { name: first.name, type: INT }, { name: second.name, type: INT }]
+    const both = operation(world, first.name, second.name)
+    const more = world.random.chance(40) ? comparison(world, first.name, world.int([param], 1)) : undefined
+    const other = world.int([param], 1)
+    const absent = [`${first.name} === null`, `${second.name} === null`, ...(more === undefined ? [] : [more])].join(' || ')
+    const present = [`${first.name} !== null`, `${second.name} !== null`, ...(more === undefined ? [] : [more])].join(' && ')
+    const value = world.random.chance(50) ? both : `${comparison(world, first.name, second.name)} ? ${both} : ${world.int(known, 1)}`
+    const last = world.random.pick([
+      [`if (${absent}) return ${other}`, `return ${value}`],
+      [`if (${present}) return ${value}`, `return ${other}`],
+    ])
+    return { params: [param], result: INT, body: [first.line, second.line, ...last] }
+  }),
+
+  shape('null-check-in-condition', (world) => {
+    const { param, fields } = holding(world, nullable(INT), INT)
+    const held = constant(world, param, fields[0])
+    const compared = comparison(world, held.name, world.int([param], 1))
+    const tested = world.random.pick([`${held.name} === null || ${compared}`, `${held.name} !== null && ${compared}`])
+    return { params: [param], result: BOOL, body: [held.line, `return ${tested}`] }
+  }),
 ]
 
 function shape(name: string, written: (world: World) => Written): ShapeWriter {

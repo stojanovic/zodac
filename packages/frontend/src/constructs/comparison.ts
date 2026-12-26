@@ -3,6 +3,7 @@ import { ts } from '../checker.ts'
 import { reject, type Site } from '../context.ts'
 import { BOOL, isInt, type Typed } from '../typed.ts'
 import { isNullLiteral, stripParens } from './literal.ts'
+import { isKnownPresent } from './nullable.ts'
 import { comparesTag } from './union.ts'
 
 const STRICT: ReadonlyMap<ts.SyntaxKind, CmpOp> = new Map([
@@ -31,6 +32,7 @@ export function compileComparison({ ctx, scope, narrowings }: Site, node: ts.Bin
     const value = left ?? right
     if (leftNull && rightNull) return reject(ctx, 'S107', node)
     if (value === undefined) return undefined
+    if (equality && value.kind === 'var' && isKnownPresent({ ctx, scope, narrowings }, value.name)) return { kind: 'bool', type: BOOL, value: op === 'ne' }
     if (!equality || value.type.kind !== 'nullable') return reject(ctx, 'S107', node)
     const absent: Typed = { kind: 'null', type: value.type }
     return { kind: 'cmp', type: BOOL, op, left: left ?? absent, right: right ?? absent }

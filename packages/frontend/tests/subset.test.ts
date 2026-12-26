@@ -379,6 +379,145 @@ test('a declared function without parameters compiles, and so does a call of it'
   expect(bodyOf(source, 'daysToMs')).toMatchObject({ kind: 'bin', op: 'mul', right: { kind: 'call', fn: 'dayMs', args: [] } })
 })
 
+test.each([
+  {
+    rejected: 'a field name',
+    at: 'S116:2:31',
+    source: [
+      "export type Reason = { readonly kind: 'hold' } | { readonly kind: 'term'; readonly days: bigint }",
+      'export type Wait = { readonly until: bigint; readonly reason: Reason }',
+      'export function f(n: bigint): Wait {',
+      "  return { until: n, reason: { kind: 'hold' } }",
+      '}',
+    ],
+  },
+  {
+    rejected: 'a tag',
+    at: 'S116:1:37',
+    source: [
+      "export type Rule = { readonly kind: 'none' } | { readonly kind: 'paid'; readonly fee: bigint }",
+      'export function f(rule: Rule): bigint {',
+      '  switch (rule.kind) {',
+      "    case 'none':",
+      '      return 0n',
+      "    case 'paid':",
+      '      return rule.fee',
+      '  }',
+      '}',
+      'export function g(rule: Rule): bigint {',
+      "  if (rule.kind === 'none') return 0n",
+      '  return 1n',
+      '}',
+    ],
+  },
+  {
+    rejected: 'a parameter name',
+    at: 'S116:2:19',
+    source: [
+      'export type Wait = { readonly days: bigint }',
+      'export function f(until: Wait | null): bigint {',
+      '  return until === null ? 0n : 1n',
+      '}',
+      'export function g(n: bigint): bigint {',
+      '  return f(null) + f({ days: n })',
+      '}',
+    ],
+  },
+])('only $rejected is reported, not the correct code that uses it', ({ source, at }) => {
+  expect(foundAt(compileSource(lines(...source)))).toStrictEqual([at])
+})
+
+const twoNullable = 'export function f(a: bigint | null, b: bigint | null): bigint {'
+const nullCase = (name: string, then: unknown, otherwise: unknown) => ({ kind: 'ifNull', value: { kind: 'var', name }, then, else: otherwise })
+const [varA, varB] = [
+  { kind: 'var', name: 'a' },
+  { kind: 'var', name: 'b' },
+]
+const sumOfBoth = { kind: 'bin', op: 'add', left: varA, right: varB }
+const zero = { kind: 'int', value: '0' }
+
+test.each([
+  { name: 'an || guard', body: ['  if (a === null || b === null) return 0n', '  return a + b'] },
+  { name: 'an && branch', body: ['  if (a !== null && b !== null) return a + b', '  return 0n'] },
+  { name: 'a negated ||', body: ['  if (!(a === null || b === null)) return a + b', '  return 0n'] },
+  { name: 'a ?:', body: ['  return a === null || b === null ? 0n : a + b'] },
+])('$name of two null checks narrows both names, as one check inside the other', ({ body }) => {
+  expect(bodyOf(lines(twoNullable, ...body, '}'), 'f')).toMatchObject(nullCase('a', zero, nullCase('b', zero, sumOfBoth)))
+})
+
+test.each([
+  { name: '&&', value: 'a !== null && a > 3n', whenNull: false },
+  { name: '||', value: 'a === null || a > 3n', whenNull: true },
+])('an operand after $name reads the name the one before it checked', ({ value, whenNull }) => {
+  const source = lines('export function f(a: bigint | null): boolean {', `  return ${value}`, '}')
+  const compared = { kind: 'cmp', op: 'gt', left: varA, right: { kind: 'int', value: '3' } }
+  const answer = { kind: 'bool', value: true }
+  const other = { kind: 'bool', value: false }
+  expect(bodyOf(source, 'f')).toMatchObject(nullCase('a', { kind: 'bool', value: whenNull }, { kind: 'if', cond: compared, then: answer, else: other }))
+})
+
+test('null checks nobody reads the result of stay one condition', () => {
+  const source = lines(twoNullable, '  if (a === null || b === null) return 0n', '  return 1n', '}')
+  expect(bodyOf(source, 'f')).toMatchObject({ kind: 'if', cond: { kind: 'or' } })
+})
+
+test('the code both checks lead to is compiled for each, and may read and test the names again', () => {
+  const read = lines(twoNullable, '  if (a === null || b === null) return a ?? 0n', '  return a + b', '}')
+  expect(bodyOf(read, 'f')).toMatchObject(nullCase('a', { kind: 'coalesce' }, nullCase('b', varA, sumOfBoth)))
+  const tested = lines(twoNullable, '  if (a !== null && b !== null) return a + b', '  if (a !== null) return a', '  return 0n', '}')
+  expect(bodyOf(tested, 'f')).toMatchObject(nullCase('a', nullCase('a', zero, varA), nullCase('b', varA, sumOfBoth)))
+})
+
+test('a callback in code both checks lead to is lifted once for each type of what it captures', () => {
+  const source = lines(
+    'export function apply(f: (n: bigint) => bigint): bigint {',
+    '  return f(1n)',
+    '}',
+    twoNullable,
+    '  if (a === null || b === null) return apply((n) => n + (a ?? 0n))',
+    '  return a + b',
+    '}',
+  )
+  const result = compileSource(source)
+  if (!result.ok) throw new Error('rejected')
+  const lifted = result.module.functions.filter((fn) => fn.name.startsWith('f__lambda'))
+  expect(lifted.map((fn) => fn.params[0]?.type.kind)).toStrictEqual(['nullable', 'int'])
+})
+
+test('a mistake in code both checks lead to is reported once', () => {
+  const source = lines(twoNullable, '  if (a === null || b === null) return a == 1n ? 0n : 1n', '  return a + b', '}')
+  expect(foundAt(compileSource(source))).toStrictEqual(['S107:2:40'])
+})
+
+test('a tag compared after a null check in one condition stays S135', () => {
+  const source = lines(
+    "export type Kind = { readonly kind: 'flat' } | { readonly kind: 'manual' }",
+    'export function f(a: bigint | null, k: Kind): bigint {',
+    "  if (a !== null && k.kind === 'flat') return a",
+    '  return 0n',
+    '}',
+  )
+  expect(foundAt(compileSource(source))).toStrictEqual(['S135:3:21'])
+})
+
+test('checks that would repeat the same code on more than 32 paths are S138', () => {
+  const guards = (count: number) =>
+    lines(twoNullable, ...Array.from({ length: count }, (_, i) => `  if (a !== null && b !== null && a > ${i}n) return a + b`), '  return 0n', '}')
+  expect(foundAt(compileSource(guards(3)))).toStrictEqual([])
+  expect(foundAt(compileSource(guards(4)))).toStrictEqual(['S138:5:7'])
+})
+
+test('a reduce that starts from a narrower value binds it at the accumulator type', () => {
+  const start = { kind: 'let', name: 'init__fold', type: { kind: 'nullable', inner: { kind: 'int' } }, value: { kind: 'var', name: 'start' } }
+  const source = lines(
+    'export function f(xs: readonly bigint[], start: bigint): bigint | null {',
+    '  return xs.reduce<bigint | null>((best, x) => (best === null ? x : best), start)',
+    '}',
+  )
+  expect(bodyOf(source, 'f')).toMatchObject({ kind: 'fold', init: start })
+  expect(bodyOf(source.replace(', start)', ', null)'), 'f')).toMatchObject({ kind: 'fold', init: { kind: 'null' } })
+})
+
 test('an array of nullable values takes plain ones too, and only those', () => {
   const array = (items: string) => lines('export function f(a: bigint, b: boolean): readonly (bigint | null)[] {', `  return [${items}]`, '}')
   expect(foundAt(compileSource(array('1n, null, a')))).toStrictEqual([])

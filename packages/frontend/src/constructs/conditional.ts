@@ -1,11 +1,18 @@
 import type { ts } from '../checker.ts'
-import type { Site } from '../context.ts'
+import { reject, type Site } from '../context.ts'
 import { BOOL, join, type Typed } from '../typed.ts'
+import { copiesOf, joinedCondition, narrowsInside, type Sides } from './null-checks.ts'
 import { nullTest } from './nullable.ts'
 import { okTest } from './result.ts'
 import { tagTest } from './union.ts'
 
-export type Branches = { readonly then: (site: Site) => Typed | undefined; readonly else: (site: Site) => Typed | undefined }
+type Branch = (site: Site) => Typed | undefined
+
+// `sides` is the source of the two branches, read to see whether they need what the condition says about a name.
+export type Branches = { readonly then: Branch; readonly else: Branch; readonly sides: Sides }
+
+// Nested checks repeat what several of them lead to, and a sequence of such conditions multiplies it.
+const MAX_COPIES = 32
 
 // The sites a test's branches see, which may narrow a variable, and how the two compiled branches combine.
 // `build` is undefined when the test itself was rejected; the branches are still compiled for their own diagnostics.
@@ -19,15 +26,40 @@ export function compileConditional(site: Site, node: ts.ConditionalExpression): 
   return compileTest(site, node.condition, {
     then: (branch) => site.ctx.compile.expr(branch, node.whenTrue),
     else: (branch) => site.ctx.compile.expr(branch, node.whenFalse),
+    sides: { then: [node.whenTrue], else: [node.whenFalse] },
   })
 }
 
 export function compileTest(site: Site, cond: ts.Expression, branches: Branches): Typed | undefined {
+  if (narrowsInside(site, cond, branches.sides)) return compileNarrowing(site, cond, branches)
   const test = nullTest(site, cond) ?? tagTest(site, cond) ?? okTest(site, cond) ?? plainTest(site, cond)
   const then = branches.then(test.then)
   const otherwise = branches.else(test.else)
   if (then === undefined || otherwise === undefined || test.build === undefined) return undefined
   return test.build(then, otherwise)
+}
+
+// `a === null || b === null ? T : E` as one test per operand, `a === null ? T : b === null ? T : E`, so each operand and branch
+// sees what the tests before it found.
+function compileNarrowing(site: Site, cond: ts.Expression, branches: Branches): Typed | undefined {
+  const copies = copiesOf(cond)
+  const before = site.copies ?? 1
+  if (before * Math.max(copies.then, copies.else) > MAX_COPIES) return reject(site.ctx, 'S138', cond)
+  return testOperands(site, cond, {
+    then: (branch) => branches.then({ ...branch, copies: before * copies.then }),
+    else: (branch) => branches.else({ ...branch, copies: before * copies.else }),
+  })
+}
+
+function testOperands(site: Site, cond: ts.Expression, branches: Omit<Branches, 'sides'>): Typed | undefined {
+  const joined = joinedCondition(cond)
+  if (joined?.kind === 'not') return testOperands(site, joined.operand, { then: branches.else, else: branches.then })
+  if (joined?.kind === 'and') return testOperands(site, joined.left, { ...branches, then: (after) => testOperands(after, joined.right, branches) })
+  if (joined?.kind === 'or') return testOperands(site, joined.left, { ...branches, else: (after) => testOperands(after, joined.right, branches) })
+  const test = nullTest(site, cond) ?? plainTest(site, cond)
+  const then = branches.then(test.then)
+  const otherwise = branches.else(test.else)
+  return then === undefined || otherwise === undefined ? undefined : test.build?.(then, otherwise)
 }
 
 function plainTest(site: Site, cond: ts.Expression): Test {

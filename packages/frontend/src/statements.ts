@@ -114,6 +114,7 @@ function compileIf(statement: ts.IfStatement, after: Tail): Typed | undefined {
   const compiled = compileTest(after.site, statement.expression, {
     then: (site) => compileTail(branch(statement.thenStatement, { ...after, site })),
     else: (site) => compileTail(elseStatement === undefined ? { ...after, site } : branch(elseStatement, { ...after, site })),
+    sides: { then: [statement.thenStatement], else: elseStatement === undefined ? after.statements : [elseStatement] },
   })
   const [extra] = elseStatement === undefined ? [] : after.statements
   if (extra !== undefined) reject(after.site.ctx, 'S120', extra)

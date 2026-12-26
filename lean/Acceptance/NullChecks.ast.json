@@ -1,0 +1,3690 @@
+{
+  "version": 5,
+  "source": "examples/golden/fixtures/null-checks.theorem.ts",
+  "types": [
+    {
+      "kind": "brand",
+      "name": "Cents",
+      "base": {
+        "kind": "int"
+      },
+      "check": {
+        "param": "n",
+        "predicate": {
+          "kind": "cmp",
+          "op": "ge",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        }
+      }
+    },
+    {
+      "kind": "record",
+      "name": "Fees",
+      "fields": [
+        {
+          "name": "fixed",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "extra",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "waived",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "Rule",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "days"
+              }
+            },
+            {
+              "name": "days",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "manual"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Order",
+      "fields": [
+        {
+          "name": "fees",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "record",
+              "name": "Fees"
+            }
+          }
+        },
+        {
+          "name": "bonus",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "rule",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "union",
+              "name": "Rule"
+            }
+          }
+        },
+        {
+          "name": "cents",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "brand",
+              "name": "Cents"
+            }
+          }
+        },
+        {
+          "name": "gift",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "name": "amounts",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "array",
+              "element": {
+                "kind": "int"
+              }
+            }
+          }
+        },
+        {
+          "name": "placed",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Wait",
+      "fields": [
+        {
+          "name": "waitsUntil",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "rule",
+          "type": {
+            "kind": "union",
+            "name": "Rule"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "lowestAndCount__loop1",
+      "fields": [
+        {
+          "name": "best__loop1",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "count__loop1",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "toCents",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "brand",
+          "name": "Cents"
+        }
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "ge",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "cast",
+          "brand": "Cents",
+          "value": {
+            "kind": "var",
+            "name": "n"
+          }
+        },
+        "else": {
+          "kind": "null"
+        }
+      }
+    },
+    {
+      "name": "fixedOf",
+      "params": [
+        {
+          "name": "fees",
+          "type": {
+            "kind": "record",
+            "name": "Fees"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "field",
+        "record": {
+          "kind": "var",
+          "name": "fees"
+        },
+        "name": "fixed"
+      }
+    },
+    {
+      "name": "extraOf",
+      "params": [
+        {
+          "name": "fees",
+          "type": {
+            "kind": "record",
+            "name": "Fees"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "field",
+        "record": {
+          "kind": "var",
+          "name": "fees"
+        },
+        "name": "extra"
+      }
+    },
+    {
+      "name": "daysOf",
+      "params": [
+        {
+          "name": "rule",
+          "type": {
+            "kind": "union",
+            "name": "Rule"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "match",
+        "on": "rule",
+        "union": "Rule",
+        "arms": [
+          {
+            "tag": "days",
+            "body": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "rule"
+              },
+              "name": "days"
+            }
+          },
+          {
+            "tag": "manual",
+            "body": {
+              "kind": "null"
+            }
+          }
+        ],
+        "default": null
+      }
+    },
+    {
+      "name": "worth",
+      "params": [
+        {
+          "name": "cents",
+          "type": {
+            "kind": "brand",
+            "name": "Cents"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "mul",
+        "left": {
+          "kind": "var",
+          "name": "cents"
+        },
+        "right": {
+          "kind": "int",
+          "value": "2"
+        }
+      }
+    },
+    {
+      "name": "worthOr",
+      "params": [
+        {
+          "name": "cents",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "brand",
+              "name": "Cents"
+            }
+          }
+        },
+        {
+          "name": "other",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "cents"
+        },
+        "then": {
+          "kind": "var",
+          "name": "other"
+        },
+        "else": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "var",
+            "name": "cents"
+          },
+          "right": {
+            "kind": "var",
+            "name": "other"
+          }
+        }
+      }
+    },
+    {
+      "name": "either",
+      "params": [
+        {
+          "name": "first",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "second",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "isFirst",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "var",
+          "name": "isFirst"
+        },
+        "then": {
+          "kind": "var",
+          "name": "first"
+        },
+        "else": {
+          "kind": "var",
+          "name": "second"
+        }
+      }
+    },
+    {
+      "name": "firstOf",
+      "typeParams": [
+        "T"
+      ],
+      "params": [
+        {
+          "name": "first",
+          "type": {
+            "kind": "typeVar",
+            "name": "T"
+          }
+        },
+        {
+          "name": "second",
+          "type": {
+            "kind": "typeVar",
+            "name": "T"
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "typeVar",
+        "name": "T"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "gt",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "var",
+          "name": "first"
+        },
+        "else": {
+          "kind": "var",
+          "name": "second"
+        }
+      }
+    },
+    {
+      "name": "sumOf",
+      "typeParams": [
+        "T"
+      ],
+      "params": [
+        {
+          "name": "items",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "typeVar",
+              "name": "T"
+            }
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "typeVar",
+                "name": "T"
+              }
+            ],
+            "result": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "fold",
+        "array": {
+          "kind": "var",
+          "name": "items"
+        },
+        "init": {
+          "kind": "int",
+          "value": "0"
+        },
+        "acc": "sum",
+        "item": "item",
+        "body": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "var",
+            "name": "sum"
+          },
+          "right": {
+            "kind": "apply",
+            "fn": {
+              "kind": "var",
+              "name": "amount"
+            },
+            "args": [
+              {
+                "kind": "var",
+                "name": "item"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "soonerOrFirst",
+      "params": [
+        {
+          "name": "first",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "record",
+              "name": "Wait"
+            }
+          }
+        },
+        {
+          "name": "next",
+          "type": {
+            "kind": "record",
+            "name": "Wait"
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "Wait"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "first"
+        },
+        "then": {
+          "kind": "var",
+          "name": "next"
+        },
+        "else": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "lt",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "next"
+              },
+              "name": "waitsUntil"
+            },
+            "right": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "first"
+              },
+              "name": "waitsUntil"
+            }
+          },
+          "then": {
+            "kind": "var",
+            "name": "next"
+          },
+          "else": {
+            "kind": "var",
+            "name": "first"
+          }
+        }
+      }
+    },
+    {
+      "name": "earliest",
+      "params": [
+        {
+          "name": "a",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "a"
+        },
+        "then": {
+          "kind": "var",
+          "name": "b"
+        },
+        "else": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "b"
+          },
+          "then": {
+            "kind": "var",
+            "name": "a"
+          },
+          "else": {
+            "kind": "bin",
+            "op": "min",
+            "left": {
+              "kind": "var",
+              "name": "a"
+            },
+            "right": {
+              "kind": "var",
+              "name": "b"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "resultUsed",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "fees",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "record",
+            "name": "Fees"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "order"
+          },
+          "name": "fees"
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "fees"
+          },
+          "then": {
+            "kind": "null"
+          },
+          "else": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "call",
+              "fn": "fixedOf",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "fees"
+                }
+              ]
+            },
+            "right": {
+              "kind": "int",
+              "value": "1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "resultInConst",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "fees",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "record",
+            "name": "Fees"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "order"
+          },
+          "name": "fees"
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "fees"
+          },
+          "then": {
+            "kind": "null"
+          },
+          "else": {
+            "kind": "let",
+            "name": "fixed",
+            "type": {
+              "kind": "int"
+            },
+            "value": {
+              "kind": "call",
+              "fn": "fixedOf",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "fees"
+                }
+              ]
+            },
+            "body": {
+              "kind": "bin",
+              "op": "add",
+              "left": {
+                "kind": "var",
+                "name": "fixed"
+              },
+              "right": {
+                "kind": "int",
+                "value": "1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "resultNullable",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "fees",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "record",
+            "name": "Fees"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "order"
+          },
+          "name": "fees"
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "fees"
+          },
+          "then": {
+            "kind": "int",
+            "value": "0"
+          },
+          "else": {
+            "kind": "let",
+            "name": "extra",
+            "type": {
+              "kind": "nullable",
+              "inner": {
+                "kind": "int"
+              }
+            },
+            "value": {
+              "kind": "call",
+              "fn": "extraOf",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "fees"
+                }
+              ]
+            },
+            "body": {
+              "kind": "ifNull",
+              "value": {
+                "kind": "var",
+                "name": "extra"
+              },
+              "then": {
+                "kind": "call",
+                "fn": "fixedOf",
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "fees"
+                  }
+                ]
+              },
+              "else": {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "var",
+                  "name": "extra"
+                },
+                "right": {
+                  "kind": "call",
+                  "fn": "either",
+                  "args": [
+                    {
+                      "kind": "var",
+                      "name": "extra"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "fees"
+                      },
+                      "name": "waived"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "ofParameter",
+      "params": [
+        {
+          "name": "fees",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "record",
+              "name": "Fees"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "fees"
+        },
+        "then": {
+          "kind": "int",
+          "value": "0"
+        },
+        "else": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "call",
+            "fn": "fixedOf",
+            "args": [
+              {
+                "kind": "var",
+                "name": "fees"
+              }
+            ]
+          },
+          "right": {
+            "kind": "int",
+            "value": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "ofNumber",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "bonus",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "order"
+          },
+          "name": "bonus"
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "bonus"
+          },
+          "then": {
+            "kind": "int",
+            "value": "0"
+          },
+          "else": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "call",
+              "fn": "either",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "bonus"
+                },
+                {
+                  "kind": "int",
+                  "value": "1"
+                },
+                {
+                  "kind": "and",
+                  "left": {
+                    "kind": "cmp",
+                    "op": "gt",
+                    "left": {
+                      "kind": "var",
+                      "name": "bonus"
+                    },
+                    "right": {
+                      "kind": "int",
+                      "value": "7"
+                    }
+                  },
+                  "right": {
+                    "kind": "cmp",
+                    "op": "lt",
+                    "left": {
+                      "kind": "var",
+                      "name": "bonus"
+                    },
+                    "right": {
+                      "kind": "int",
+                      "value": "10"
+                    }
+                  }
+                }
+              ]
+            },
+            "right": {
+              "kind": "int",
+              "value": "1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "ofChecked",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "cents",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "brand",
+            "name": "Cents"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "order"
+          },
+          "name": "cents"
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "cents"
+          },
+          "then": {
+            "kind": "call",
+            "fn": "worthOr",
+            "args": [
+              {
+                "kind": "null"
+              },
+              {
+                "kind": "int",
+                "value": "1"
+              }
+            ]
+          },
+          "else": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "call",
+              "fn": "worth",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "cents"
+                }
+              ]
+            },
+            "right": {
+              "kind": "call",
+              "fn": "worthOr",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "cents"
+                },
+                {
+                  "kind": "int",
+                  "value": "2"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "twoChecks",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "record",
+          "name": "Wait"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "fees",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "record",
+            "name": "Fees"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "order"
+          },
+          "name": "fees"
+        },
+        "body": {
+          "kind": "let",
+          "name": "rule",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "union",
+              "name": "Rule"
+            }
+          },
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "order"
+            },
+            "name": "rule"
+          },
+          "body": {
+            "kind": "ifNull",
+            "value": {
+              "kind": "var",
+              "name": "fees"
+            },
+            "then": {
+              "kind": "null"
+            },
+            "else": {
+              "kind": "ifNull",
+              "value": {
+                "kind": "var",
+                "name": "rule"
+              },
+              "then": {
+                "kind": "record",
+                "type": "Wait",
+                "fields": [
+                  {
+                    "name": "waitsUntil",
+                    "value": {
+                      "kind": "bin",
+                      "op": "add",
+                      "left": {
+                        "kind": "call",
+                        "fn": "fixedOf",
+                        "args": [
+                          {
+                            "kind": "var",
+                            "name": "fees"
+                          }
+                        ]
+                      },
+                      "right": {
+                        "kind": "int",
+                        "value": "1"
+                      }
+                    }
+                  },
+                  {
+                    "name": "rule",
+                    "value": {
+                      "kind": "record",
+                      "type": "Rule",
+                      "fields": [
+                        {
+                          "name": "kind",
+                          "value": {
+                            "kind": "str",
+                            "value": "manual"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "else": {
+                "kind": "let",
+                "name": "days",
+                "type": {
+                  "kind": "nullable",
+                  "inner": {
+                    "kind": "int"
+                  }
+                },
+                "value": {
+                  "kind": "call",
+                  "fn": "daysOf",
+                  "args": [
+                    {
+                      "kind": "var",
+                      "name": "rule"
+                    }
+                  ]
+                },
+                "body": {
+                  "kind": "ifNull",
+                  "value": {
+                    "kind": "var",
+                    "name": "days"
+                  },
+                  "then": {
+                    "kind": "null"
+                  },
+                  "else": {
+                    "kind": "record",
+                    "type": "Wait",
+                    "fields": [
+                      {
+                        "name": "waitsUntil",
+                        "value": {
+                          "kind": "bin",
+                          "op": "add",
+                          "left": {
+                            "kind": "field",
+                            "record": {
+                              "kind": "var",
+                              "name": "order"
+                            },
+                            "name": "placed"
+                          },
+                          "right": {
+                            "kind": "var",
+                            "name": "days"
+                          }
+                        }
+                      },
+                      {
+                        "name": "rule",
+                        "value": {
+                          "kind": "var",
+                          "name": "rule"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "inLoop",
+      "params": [
+        {
+          "name": "orders",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "record",
+          "name": "Wait"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "first",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "record",
+            "name": "Wait"
+          }
+        },
+        "value": {
+          "kind": "null"
+        },
+        "body": {
+          "kind": "let",
+          "name": "first",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "record",
+              "name": "Wait"
+            }
+          },
+          "value": {
+            "kind": "fold",
+            "array": {
+              "kind": "var",
+              "name": "orders"
+            },
+            "init": {
+              "kind": "var",
+              "name": "first"
+            },
+            "acc": "first",
+            "item": "order",
+            "body": {
+              "kind": "let",
+              "name": "wait",
+              "type": {
+                "kind": "nullable",
+                "inner": {
+                  "kind": "record",
+                  "name": "Wait"
+                }
+              },
+              "value": {
+                "kind": "call",
+                "fn": "twoChecks",
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "order"
+                  }
+                ]
+              },
+              "body": {
+                "kind": "ifNull",
+                "value": {
+                  "kind": "var",
+                  "name": "wait"
+                },
+                "then": {
+                  "kind": "var",
+                  "name": "first"
+                },
+                "else": {
+                  "kind": "if",
+                  "cond": {
+                    "kind": "cmp",
+                    "op": "gt",
+                    "left": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "wait"
+                      },
+                      "name": "waitsUntil"
+                    },
+                    "right": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "order"
+                      },
+                      "name": "placed"
+                    }
+                  },
+                  "then": {
+                    "kind": "call",
+                    "fn": "soonerOrFirst",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "first"
+                      },
+                      {
+                        "kind": "record",
+                        "type": "Wait",
+                        "fields": [
+                          {
+                            "name": "waitsUntil",
+                            "value": {
+                              "kind": "field",
+                              "record": {
+                                "kind": "var",
+                                "name": "wait"
+                              },
+                              "name": "waitsUntil"
+                            }
+                          },
+                          {
+                            "name": "rule",
+                            "value": {
+                              "kind": "field",
+                              "record": {
+                                "kind": "var",
+                                "name": "wait"
+                              },
+                              "name": "rule"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "else": {
+                    "kind": "var",
+                    "name": "first"
+                  }
+                }
+              }
+            }
+          },
+          "body": {
+            "kind": "var",
+            "name": "first"
+          }
+        }
+      }
+    },
+    {
+      "name": "inFilter",
+      "params": [
+        {
+          "name": "orders",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Order"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "length",
+        "array": {
+          "kind": "filter",
+          "array": {
+            "kind": "var",
+            "name": "orders"
+          },
+          "item": "order",
+          "body": {
+            "kind": "let",
+            "name": "gift",
+            "type": {
+              "kind": "nullable",
+              "inner": {
+                "kind": "bool"
+              }
+            },
+            "value": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "order"
+              },
+              "name": "gift"
+            },
+            "body": {
+              "kind": "ifNull",
+              "value": {
+                "kind": "var",
+                "name": "gift"
+              },
+              "then": {
+                "kind": "bool",
+                "value": false
+              },
+              "else": {
+                "kind": "and",
+                "left": {
+                  "kind": "var",
+                  "name": "gift"
+                },
+                "right": {
+                  "kind": "cmp",
+                  "op": "gt",
+                  "left": {
+                    "kind": "call",
+                    "fn": "either",
+                    "args": [
+                      {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "order"
+                        },
+                        "name": "placed"
+                      },
+                      {
+                        "kind": "int",
+                        "value": "1"
+                      },
+                      {
+                        "kind": "var",
+                        "name": "gift"
+                      }
+                    ]
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "3"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "toGeneric",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "fees",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "record",
+            "name": "Fees"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "order"
+          },
+          "name": "fees"
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "fees"
+          },
+          "then": {
+            "kind": "int",
+            "value": "0"
+          },
+          "else": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "call",
+                "fn": "firstOf",
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "fees"
+                  },
+                  {
+                    "kind": "var",
+                    "name": "fees"
+                  },
+                  {
+                    "kind": "int",
+                    "value": "2"
+                  }
+                ]
+              },
+              "name": "fixed"
+            },
+            "right": {
+              "kind": "int",
+              "value": "1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "toFunction__lambda1",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "lifted": {
+        "parent": "toFunction",
+        "captures": []
+      },
+      "body": {
+        "kind": "bin",
+        "op": "mul",
+        "left": {
+          "kind": "var",
+          "name": "amount"
+        },
+        "right": {
+          "kind": "int",
+          "value": "2"
+        }
+      }
+    },
+    {
+      "name": "toFunction",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "amounts",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "order"
+          },
+          "name": "amounts"
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "amounts"
+          },
+          "then": {
+            "kind": "int",
+            "value": "0"
+          },
+          "else": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "call",
+              "fn": "sumOf",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "amounts"
+                },
+                {
+                  "kind": "closure",
+                  "fn": "toFunction__lambda1",
+                  "captures": []
+                }
+              ]
+            },
+            "right": {
+              "kind": "int",
+              "value": "1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "closedOver__lambda1",
+      "params": [
+        {
+          "name": "bonus",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "wait",
+          "type": {
+            "kind": "record",
+            "name": "Wait"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "lifted": {
+        "parent": "closedOver",
+        "captures": [
+          "bonus"
+        ]
+      },
+      "body": {
+        "kind": "bin",
+        "op": "mul",
+        "left": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "wait"
+          },
+          "name": "waitsUntil"
+        },
+        "right": {
+          "kind": "var",
+          "name": "bonus"
+        }
+      }
+    },
+    {
+      "name": "closedOver",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        },
+        {
+          "name": "waits",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Wait"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "bonus",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "order"
+          },
+          "name": "bonus"
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "bonus"
+          },
+          "then": {
+            "kind": "int",
+            "value": "0"
+          },
+          "else": {
+            "kind": "call",
+            "fn": "sumOf",
+            "args": [
+              {
+                "kind": "var",
+                "name": "waits"
+              },
+              {
+                "kind": "closure",
+                "fn": "closedOver__lambda1",
+                "captures": [
+                  "bonus"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "plainPassed",
+      "params": [
+        {
+          "name": "next",
+          "type": {
+            "kind": "record",
+            "name": "Wait"
+          }
+        },
+        {
+          "name": "first",
+          "type": {
+            "kind": "record",
+            "name": "Wait"
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "Wait"
+      },
+      "body": {
+        "kind": "call",
+        "fn": "soonerOrFirst",
+        "args": [
+          {
+            "kind": "var",
+            "name": "first"
+          },
+          {
+            "kind": "var",
+            "name": "next"
+          }
+        ]
+      }
+    },
+    {
+      "name": "plainAndNullPassed",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "first",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "call",
+          "fn": "earliest",
+          "args": [
+            {
+              "kind": "var",
+              "name": "n"
+            },
+            {
+              "kind": "null"
+            }
+          ]
+        },
+        "body": {
+          "kind": "let",
+          "name": "second",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          },
+          "value": {
+            "kind": "call",
+            "fn": "earliest",
+            "args": [
+              {
+                "kind": "null"
+              },
+              {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "order"
+                },
+                "name": "bonus"
+              }
+            ]
+          },
+          "body": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "coalesce",
+              "value": {
+                "kind": "var",
+                "name": "first"
+              },
+              "fallback": {
+                "kind": "int",
+                "value": "0"
+              }
+            },
+            "right": {
+              "kind": "coalesce",
+              "value": {
+                "kind": "var",
+                "name": "second"
+              },
+              "fallback": {
+                "kind": "int",
+                "value": "1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "plainInReduce",
+      "params": [
+        {
+          "name": "waits",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Wait"
+            }
+          }
+        },
+        {
+          "name": "first",
+          "type": {
+            "kind": "record",
+            "name": "Wait"
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "Wait"
+      },
+      "body": {
+        "kind": "fold",
+        "array": {
+          "kind": "var",
+          "name": "waits"
+        },
+        "init": {
+          "kind": "var",
+          "name": "first"
+        },
+        "acc": "best",
+        "item": "wait",
+        "body": {
+          "kind": "call",
+          "fn": "soonerOrFirst",
+          "args": [
+            {
+              "kind": "var",
+              "name": "best"
+            },
+            {
+              "kind": "var",
+              "name": "wait"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "widerStart",
+      "params": [
+        {
+          "name": "waits",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Wait"
+            }
+          }
+        },
+        {
+          "name": "start",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "fold",
+        "array": {
+          "kind": "var",
+          "name": "waits"
+        },
+        "init": {
+          "kind": "let",
+          "name": "init__fold",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          },
+          "value": {
+            "kind": "var",
+            "name": "start"
+          },
+          "body": {
+            "kind": "var",
+            "name": "init__fold"
+          }
+        },
+        "acc": "best",
+        "item": "wait",
+        "body": {
+          "kind": "call",
+          "fn": "earliest",
+          "args": [
+            {
+              "kind": "var",
+              "name": "best"
+            },
+            {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "wait"
+              },
+              "name": "waitsUntil"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "plainInRecursion",
+      "params": [
+        {
+          "name": "ns",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "best",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "uncons",
+        "param": "ns"
+      },
+      "body": {
+        "kind": "let",
+        "name": "next",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "uncons",
+            "element": {
+              "kind": "int"
+            }
+          }
+        },
+        "value": {
+          "kind": "uncons",
+          "array": {
+            "kind": "var",
+            "name": "ns"
+          }
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "next"
+          },
+          "then": {
+            "kind": "coalesce",
+            "value": {
+              "kind": "var",
+              "name": "best"
+            },
+            "fallback": {
+              "kind": "int",
+              "value": "0"
+            }
+          },
+          "else": {
+            "kind": "if",
+            "cond": {
+              "kind": "cmp",
+              "op": "lt",
+              "left": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "next"
+                },
+                "name": "head"
+              },
+              "right": {
+                "kind": "int",
+                "value": "0"
+              }
+            },
+            "then": {
+              "kind": "call",
+              "fn": "plainInRecursion",
+              "args": [
+                {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "next"
+                  },
+                  "name": "tail"
+                },
+                {
+                  "kind": "null"
+                }
+              ]
+            },
+            "else": {
+              "kind": "call",
+              "fn": "plainInRecursion",
+              "args": [
+                {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "next"
+                  },
+                  "name": "tail"
+                },
+                {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "next"
+                  },
+                  "name": "head"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "booleansPassed",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "fees",
+          "type": {
+            "kind": "record",
+            "name": "Fees"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "sub",
+        "left": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "call",
+            "fn": "either",
+            "args": [
+              {
+                "kind": "var",
+                "name": "n"
+              },
+              {
+                "kind": "int",
+                "value": "1"
+              },
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          },
+          "right": {
+            "kind": "call",
+            "fn": "either",
+            "args": [
+              {
+                "kind": "var",
+                "name": "n"
+              },
+              {
+                "kind": "int",
+                "value": "2"
+              },
+              {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "fees"
+                },
+                "name": "waived"
+              }
+            ]
+          }
+        },
+        "right": {
+          "kind": "call",
+          "fn": "either",
+          "args": [
+            {
+              "kind": "var",
+              "name": "n"
+            },
+            {
+              "kind": "int",
+              "value": "3"
+            },
+            {
+              "kind": "cmp",
+              "op": "gt",
+              "left": {
+                "kind": "var",
+                "name": "n"
+              },
+              "right": {
+                "kind": "int",
+                "value": "3"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "booleanInCallback",
+      "params": [
+        {
+          "name": "ns",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "flags",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "bool"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "waived",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "bool"
+          }
+        },
+        "value": {
+          "kind": "elementAt",
+          "array": {
+            "kind": "var",
+            "name": "flags"
+          },
+          "index": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "waived"
+          },
+          "then": {
+            "kind": "int",
+            "value": "0"
+          },
+          "else": {
+            "kind": "fold",
+            "array": {
+              "kind": "var",
+              "name": "ns"
+            },
+            "init": {
+              "kind": "int",
+              "value": "0"
+            },
+            "acc": "sum",
+            "item": "n",
+            "body": {
+              "kind": "bin",
+              "op": "add",
+              "left": {
+                "kind": "var",
+                "name": "sum"
+              },
+              "right": {
+                "kind": "call",
+                "fn": "either",
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "n"
+                  },
+                  {
+                    "kind": "int",
+                    "value": "1"
+                  },
+                  {
+                    "kind": "var",
+                    "name": "waived"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "eitherNull",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "fees",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "record",
+            "name": "Fees"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "order"
+          },
+          "name": "fees"
+        },
+        "body": {
+          "kind": "let",
+          "name": "bonus",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          },
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "order"
+            },
+            "name": "bonus"
+          },
+          "body": {
+            "kind": "ifNull",
+            "value": {
+              "kind": "var",
+              "name": "fees"
+            },
+            "then": {
+              "kind": "null"
+            },
+            "else": {
+              "kind": "ifNull",
+              "value": {
+                "kind": "var",
+                "name": "bonus"
+              },
+              "then": {
+                "kind": "null"
+              },
+              "else": {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "call",
+                  "fn": "fixedOf",
+                  "args": [
+                    {
+                      "kind": "var",
+                      "name": "fees"
+                    }
+                  ]
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "bonus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "bothPresent",
+      "params": [
+        {
+          "name": "a",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "a"
+        },
+        "then": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "a"
+          },
+          "then": {
+            "kind": "coalesce",
+            "value": {
+              "kind": "var",
+              "name": "b"
+            },
+            "fallback": {
+              "kind": "int",
+              "value": "0"
+            }
+          },
+          "else": {
+            "kind": "var",
+            "name": "a"
+          }
+        },
+        "else": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "b"
+          },
+          "then": {
+            "kind": "var",
+            "name": "a"
+          },
+          "else": {
+            "kind": "if",
+            "cond": {
+              "kind": "cmp",
+              "op": "lt",
+              "left": {
+                "kind": "var",
+                "name": "a"
+              },
+              "right": {
+                "kind": "var",
+                "name": "b"
+              }
+            },
+            "then": {
+              "kind": "bin",
+              "op": "sub",
+              "left": {
+                "kind": "var",
+                "name": "b"
+              },
+              "right": {
+                "kind": "var",
+                "name": "a"
+              }
+            },
+            "else": {
+              "kind": "var",
+              "name": "a"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "sharedReads",
+      "params": [
+        {
+          "name": "a",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "a"
+        },
+        "then": {
+          "kind": "bin",
+          "op": "min",
+          "left": {
+            "kind": "coalesce",
+            "value": {
+              "kind": "var",
+              "name": "a"
+            },
+            "fallback": {
+              "kind": "int",
+              "value": "1"
+            }
+          },
+          "right": {
+            "kind": "coalesce",
+            "value": {
+              "kind": "var",
+              "name": "b"
+            },
+            "fallback": {
+              "kind": "int",
+              "value": "2"
+            }
+          }
+        },
+        "else": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "b"
+          },
+          "then": {
+            "kind": "bin",
+            "op": "min",
+            "left": {
+              "kind": "var",
+              "name": "a"
+            },
+            "right": {
+              "kind": "coalesce",
+              "value": {
+                "kind": "var",
+                "name": "b"
+              },
+              "fallback": {
+                "kind": "int",
+                "value": "2"
+              }
+            }
+          },
+          "else": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "var",
+              "name": "a"
+            },
+            "right": {
+              "kind": "var",
+              "name": "b"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "closedOverBoth__lambda1",
+      "params": [
+        {
+          "name": "bonus",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "lifted": {
+        "parent": "closedOverBoth",
+        "captures": [
+          "bonus"
+        ]
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "var",
+          "name": "n"
+        },
+        "right": {
+          "kind": "coalesce",
+          "value": {
+            "kind": "var",
+            "name": "bonus"
+          },
+          "fallback": {
+            "kind": "int",
+            "value": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "closedOverBoth__lambda2",
+      "params": [
+        {
+          "name": "bonus",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "lifted": {
+        "parent": "closedOverBoth",
+        "captures": [
+          "bonus"
+        ]
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "var",
+          "name": "n"
+        },
+        "right": {
+          "kind": "var",
+          "name": "bonus"
+        }
+      }
+    },
+    {
+      "name": "closedOverBoth__lambda3",
+      "params": [
+        {
+          "name": "bonus",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "fees",
+          "type": {
+            "kind": "record",
+            "name": "Fees"
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "lifted": {
+        "parent": "closedOverBoth",
+        "captures": [
+          "bonus",
+          "fees"
+        ]
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "bin",
+          "op": "mul",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "var",
+            "name": "bonus"
+          }
+        },
+        "right": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "fees"
+          },
+          "name": "fixed"
+        }
+      }
+    },
+    {
+      "name": "closedOverBoth",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        },
+        {
+          "name": "ns",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "bonus",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "order"
+          },
+          "name": "bonus"
+        },
+        "body": {
+          "kind": "let",
+          "name": "fees",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "record",
+              "name": "Fees"
+            }
+          },
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "order"
+            },
+            "name": "fees"
+          },
+          "body": {
+            "kind": "ifNull",
+            "value": {
+              "kind": "var",
+              "name": "bonus"
+            },
+            "then": {
+              "kind": "call",
+              "fn": "sumOf",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "ns"
+                },
+                {
+                  "kind": "closure",
+                  "fn": "closedOverBoth__lambda1",
+                  "captures": [
+                    "bonus"
+                  ]
+                }
+              ]
+            },
+            "else": {
+              "kind": "ifNull",
+              "value": {
+                "kind": "var",
+                "name": "fees"
+              },
+              "then": {
+                "kind": "call",
+                "fn": "sumOf",
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "ns"
+                  },
+                  {
+                    "kind": "closure",
+                    "fn": "closedOverBoth__lambda2",
+                    "captures": [
+                      "bonus"
+                    ]
+                  }
+                ]
+              },
+              "else": {
+                "kind": "call",
+                "fn": "sumOf",
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "ns"
+                  },
+                  {
+                    "kind": "closure",
+                    "fn": "closedOverBoth__lambda3",
+                    "captures": [
+                      "bonus",
+                      "fees"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "readsChecked",
+      "params": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "record",
+            "name": "Order"
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "let",
+        "name": "fees",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "record",
+            "name": "Fees"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "order"
+          },
+          "name": "fees"
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "fees"
+          },
+          "then": {
+            "kind": "bool",
+            "value": true
+          },
+          "else": {
+            "kind": "if",
+            "cond": {
+              "kind": "cmp",
+              "op": "gt",
+              "left": {
+                "kind": "call",
+                "fn": "fixedOf",
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "fees"
+                  }
+                ]
+              },
+              "right": {
+                "kind": "var",
+                "name": "n"
+              }
+            },
+            "then": {
+              "kind": "bool",
+              "value": true
+            },
+            "else": {
+              "kind": "bool",
+              "value": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "lowest",
+      "params": [
+        {
+          "name": "ns",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "best",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "null"
+        },
+        "body": {
+          "kind": "let",
+          "name": "best",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          },
+          "value": {
+            "kind": "fold",
+            "array": {
+              "kind": "var",
+              "name": "ns"
+            },
+            "init": {
+              "kind": "var",
+              "name": "best"
+            },
+            "acc": "best",
+            "item": "n",
+            "body": {
+              "kind": "ifNull",
+              "value": {
+                "kind": "var",
+                "name": "best"
+              },
+              "then": {
+                "kind": "var",
+                "name": "n"
+              },
+              "else": {
+                "kind": "if",
+                "cond": {
+                  "kind": "cmp",
+                  "op": "lt",
+                  "left": {
+                    "kind": "var",
+                    "name": "n"
+                  },
+                  "right": {
+                    "kind": "var",
+                    "name": "best"
+                  }
+                },
+                "then": {
+                  "kind": "var",
+                  "name": "n"
+                },
+                "else": {
+                  "kind": "var",
+                  "name": "best"
+                }
+              }
+            }
+          },
+          "body": {
+            "kind": "var",
+            "name": "best"
+          }
+        }
+      }
+    },
+    {
+      "name": "lowestAndCount",
+      "params": [
+        {
+          "name": "ns",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "best",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "null"
+        },
+        "body": {
+          "kind": "let",
+          "name": "count",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "int",
+            "value": "0"
+          },
+          "body": {
+            "kind": "let",
+            "name": "loop1__state",
+            "type": {
+              "kind": "record",
+              "name": "lowestAndCount__loop1"
+            },
+            "value": {
+              "kind": "fold",
+              "array": {
+                "kind": "var",
+                "name": "ns"
+              },
+              "init": {
+                "kind": "record",
+                "type": "lowestAndCount__loop1",
+                "fields": [
+                  {
+                    "name": "best__loop1",
+                    "value": {
+                      "kind": "var",
+                      "name": "best"
+                    }
+                  },
+                  {
+                    "name": "count__loop1",
+                    "value": {
+                      "kind": "var",
+                      "name": "count"
+                    }
+                  }
+                ]
+              },
+              "acc": "loop1__state",
+              "item": "n",
+              "body": {
+                "kind": "let",
+                "name": "loop1__join1",
+                "type": {
+                  "kind": "record",
+                  "name": "lowestAndCount__loop1"
+                },
+                "value": {
+                  "kind": "let",
+                  "name": "best",
+                  "type": {
+                    "kind": "nullable",
+                    "inner": {
+                      "kind": "int"
+                    }
+                  },
+                  "value": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "loop1__state"
+                    },
+                    "name": "best__loop1"
+                  },
+                  "body": {
+                    "kind": "ifNull",
+                    "value": {
+                      "kind": "var",
+                      "name": "best"
+                    },
+                    "then": {
+                      "kind": "record",
+                      "type": "lowestAndCount__loop1",
+                      "fields": [
+                        {
+                          "name": "best__loop1",
+                          "value": {
+                            "kind": "var",
+                            "name": "n"
+                          }
+                        },
+                        {
+                          "name": "count__loop1",
+                          "value": {
+                            "kind": "field",
+                            "record": {
+                              "kind": "var",
+                              "name": "loop1__state"
+                            },
+                            "name": "count__loop1"
+                          }
+                        }
+                      ]
+                    },
+                    "else": {
+                      "kind": "if",
+                      "cond": {
+                        "kind": "cmp",
+                        "op": "lt",
+                        "left": {
+                          "kind": "var",
+                          "name": "n"
+                        },
+                        "right": {
+                          "kind": "var",
+                          "name": "best"
+                        }
+                      },
+                      "then": {
+                        "kind": "record",
+                        "type": "lowestAndCount__loop1",
+                        "fields": [
+                          {
+                            "name": "best__loop1",
+                            "value": {
+                              "kind": "var",
+                              "name": "n"
+                            }
+                          },
+                          {
+                            "name": "count__loop1",
+                            "value": {
+                              "kind": "field",
+                              "record": {
+                                "kind": "var",
+                                "name": "loop1__state"
+                              },
+                              "name": "count__loop1"
+                            }
+                          }
+                        ]
+                      },
+                      "else": {
+                        "kind": "record",
+                        "type": "lowestAndCount__loop1",
+                        "fields": [
+                          {
+                            "name": "best__loop1",
+                            "value": {
+                              "kind": "field",
+                              "record": {
+                                "kind": "var",
+                                "name": "loop1__state"
+                              },
+                              "name": "best__loop1"
+                            }
+                          },
+                          {
+                            "name": "count__loop1",
+                            "value": {
+                              "kind": "field",
+                              "record": {
+                                "kind": "var",
+                                "name": "loop1__state"
+                              },
+                              "name": "count__loop1"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "body": {
+                  "kind": "let",
+                  "name": "best",
+                  "type": {
+                    "kind": "nullable",
+                    "inner": {
+                      "kind": "int"
+                    }
+                  },
+                  "value": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "loop1__join1"
+                    },
+                    "name": "best__loop1"
+                  },
+                  "body": {
+                    "kind": "let",
+                    "name": "count",
+                    "type": {
+                      "kind": "int"
+                    },
+                    "value": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "loop1__join1"
+                      },
+                      "name": "count__loop1"
+                    },
+                    "body": {
+                      "kind": "record",
+                      "type": "lowestAndCount__loop1",
+                      "fields": [
+                        {
+                          "name": "best__loop1",
+                          "value": {
+                            "kind": "var",
+                            "name": "best"
+                          }
+                        },
+                        {
+                          "name": "count__loop1",
+                          "value": {
+                            "kind": "bin",
+                            "op": "add",
+                            "left": {
+                              "kind": "var",
+                              "name": "count"
+                            },
+                            "right": {
+                              "kind": "int",
+                              "value": "1"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "body": {
+              "kind": "let",
+              "name": "best",
+              "type": {
+                "kind": "nullable",
+                "inner": {
+                  "kind": "int"
+                }
+              },
+              "value": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "loop1__state"
+                },
+                "name": "best__loop1"
+              },
+              "body": {
+                "kind": "let",
+                "name": "count",
+                "type": {
+                  "kind": "int"
+                },
+                "value": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "loop1__state"
+                  },
+                  "name": "count__loop1"
+                },
+                "body": {
+                  "kind": "bin",
+                  "op": "add",
+                  "left": {
+                    "kind": "coalesce",
+                    "value": {
+                      "kind": "var",
+                      "name": "best"
+                    },
+                    "fallback": {
+                      "kind": "int",
+                      "value": "0"
+                    }
+                  },
+                  "right": {
+                    "kind": "var",
+                    "name": "count"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "lowestFrom",
+      "params": [
+        {
+          "name": "ns",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "best",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "uncons",
+        "param": "ns"
+      },
+      "body": {
+        "kind": "let",
+        "name": "next",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "uncons",
+            "element": {
+              "kind": "int"
+            }
+          }
+        },
+        "value": {
+          "kind": "uncons",
+          "array": {
+            "kind": "var",
+            "name": "ns"
+          }
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "next"
+          },
+          "then": {
+            "kind": "coalesce",
+            "value": {
+              "kind": "var",
+              "name": "best"
+            },
+            "fallback": {
+              "kind": "int",
+              "value": "0"
+            }
+          },
+          "else": {
+            "kind": "ifNull",
+            "value": {
+              "kind": "var",
+              "name": "best"
+            },
+            "then": {
+              "kind": "call",
+              "fn": "lowestFrom",
+              "args": [
+                {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "next"
+                  },
+                  "name": "tail"
+                },
+                {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "next"
+                  },
+                  "name": "head"
+                }
+              ]
+            },
+            "else": {
+              "kind": "if",
+              "cond": {
+                "kind": "cmp",
+                "op": "lt",
+                "left": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "next"
+                  },
+                  "name": "head"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "best"
+                }
+              },
+              "then": {
+                "kind": "call",
+                "fn": "lowestFrom",
+                "args": [
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "next"
+                    },
+                    "name": "tail"
+                  },
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "next"
+                    },
+                    "name": "head"
+                  }
+                ]
+              },
+              "else": {
+                "kind": "call",
+                "fn": "lowestFrom",
+                "args": [
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "next"
+                    },
+                    "name": "tail"
+                  },
+                  {
+                    "kind": "var",
+                    "name": "best"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

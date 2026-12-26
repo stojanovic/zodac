@@ -5,6 +5,7 @@ import type { DiagnosticCode } from '../diagnostics.ts'
 import { compileDeclared } from '../statements.ts'
 import { isInt, letIn, type Typed } from '../typed.ts'
 import { compileTest } from './conditional.ts'
+import { readsAny } from './null-checks.ts'
 
 // The `let` variables a statement list has declared, in declaration order, with their declared types.
 export type Lets = ReadonlyMap<string, AstType | undefined>
@@ -229,19 +230,21 @@ function compileLocal(loop: Loop, statement: ts.VariableStatement, after: Body):
 
 // Each branch compiles only its own statements and ends in the accumulators' values after it. With nothing after the if, the if
 // is the final value; otherwise compileJoin writes the statements after it once.
-// A branch narrowing an accumulator read from the loop record would read the record's un-narrowed field, so that test is rejected;
+// A branch that reads an accumulator it narrows, held in the loop record, would read the record's un-narrowed field, so that test is rejected;
 // a ?: in an expression narrows a fresh binding instead (see rebind).
 function compileBranch(loop: Loop, statement: ts.IfStatement, after: Body): Typed | undefined {
   const elseStatement = statement.elseStatement
   const held = [...heldReads(after.current).keys()]
   let narrowsHeld = false
   const enter = (site: Site, own: readonly ts.Statement[]): Typed | undefined => {
-    narrowsHeld ||= held.some((name) => site.scope.get(name) !== after.site.scope.get(name) || site.narrowings.get(name) !== after.site.narrowings.get(name))
+    const narrowed = held.filter((name) => site.scope.get(name) !== after.site.scope.get(name) || site.narrowings.get(name) !== after.site.narrowings.get(name))
+    narrowsHeld ||= readsAny(own, new Set(narrowed))
     return compileBody(loop, { site, statements: own, current: after.current })
   }
   const compiled = compileTest(after.site, statement.expression, {
     then: (site) => enter(site, statementsOf(statement.thenStatement)),
     else: (site) => enter(site, elseStatement === undefined ? [] : statementsOf(elseStatement)),
+    sides: { then: [statement.thenStatement], else: elseStatement === undefined ? [] : [elseStatement] },
   })
   if (narrowsHeld) reject(after.site.ctx, 'S112', statement.expression)
   const value = narrowsHeld ? undefined : rewrite(after.current, compiled)

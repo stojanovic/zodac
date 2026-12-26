@@ -1,6 +1,6 @@
 import { ts } from '../checker.ts'
 import { bind, declareLocal, reject, type Site } from '../context.ts'
-import { sameType, type Type, type Typed } from '../typed.ts'
+import { letIn, sameType, type Type, type Typed } from '../typed.ts'
 import { compileType } from '../types.ts'
 
 // An inline arrow whose parameters are plain names, as many as the call table asks for, or any other expression passed as the
@@ -25,8 +25,9 @@ export function compileFold(site: Site, node: ts.CallExpression, { receiver: arr
   // As in TypeScript, the accumulator type is the written type argument, or else the type of the init on its own.
   const [typeArgument] = node.typeArguments ?? []
   const declared = typeArgument === undefined ? undefined : compileType(ctx, typeArgument)
-  const initial = ctx.compile.expr({ ...outer, expected: declared }, init)
-  const accType = typeArgument === undefined && initial !== undefined ? initial.type : declared
+  const start = ctx.compile.expr({ ...outer, expected: declared }, init)
+  const accType = typeArgument === undefined && start !== undefined ? start.type : declared
+  const initial = start === undefined || accType === undefined ? undefined : widened(start, accType)
   const element = array?.type.kind === 'array' ? array.type.element : undefined
   if ('value' in callback) {
     const params: Passed['params'] | undefined =
@@ -51,6 +52,11 @@ export function compileFold(site: Site, node: ts.CallExpression, { receiver: arr
   const body = ts.isBlock(callback.body) ? ctx.compile.block(bodySite, callback.body) : ctx.compile.expr(bodySite, callback.body)
   if (array === undefined || initial === undefined || accType === undefined || !accNamed || !itemNamed || body === undefined) return undefined
   return { kind: 'fold', type: accType, array, init: initial, acc: acc.text, item: item.text, body }
+}
+
+// The fold's type is read off its init, so an init of a narrower type is bound at the accumulator's: `reduce<T | null>(f, t)`.
+function widened(init: Typed, type: Type): Typed {
+  return sameType(init.type, type) ? init : letIn(type, { name: 'init__fold', value: init, body: { kind: 'var', type, name: 'init__fold' } })
 }
 
 // JavaScript evaluates a callback expression once, before iterating, so it is bound once to callback__<N> around the expression

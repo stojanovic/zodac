@@ -7,6 +7,7 @@ import Acceptance.Patterns.Equiv
 import Acceptance.PatternVariants.Equiv
 import Acceptance.Brands.Equiv
 import Acceptance.ClosedLimits.Equiv
+import Acceptance.NullChecks.Equiv
 
 /-! Fails the build unless the refactored golden example renders to its committed files, its
 equivalence theorems all check, and its property proofs are Golden's with only the module name
@@ -126,6 +127,22 @@ private def closedLimits : IO Ast.Module := Ast.Module.load "Acceptance/ClosedLi
   let expected := m.functions.map fun f => ({ name := f.name, status := "proven", reasons := [] } : Verdict)
   unless actual.length == m.functions.length && actual.length > 16 && actual == expected do
     throwError "closedLimits: every function must be proven, got {repr (actual.filter (·.status != "proven"))}"
+
+private def nullChecks : IO Ast.Module := Ast.Module.load "Acceptance/NullChecks.ast.json"
+
+#eval show IO Unit from do
+  let m ← nullChecks
+  let defs ← IO.FS.readFile "Acceptance/NullChecks.lean"
+  let equiv ← IO.FS.readFile "Acceptance/NullChecks/Equiv.lean"
+  throwAll (mismatch "Acceptance/NullChecks.lean" defs (renderDefs m "Acceptance.NullChecks") ++
+    mismatch "Acceptance/NullChecks/Equiv.lean" equiv (renderEquiv m "Acceptance.NullChecks"))
+
+#eval show MetaM Unit from do
+  let m ← nullChecks
+  let actual ← checkModule m `Acceptance.NullChecks `Acceptance.NullChecks
+  let expected := m.functions.map fun f => ({ name := f.name, status := "proven", reasons := [] } : Verdict)
+  unless actual.length == m.functions.length && actual.length > 30 && actual == expected do
+    throwError "nullChecks: every function must be proven, got {repr (actual.filter (·.status != "proven"))}"
 
 private def renamed (line : String) : String :=
   match line with

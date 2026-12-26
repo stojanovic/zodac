@@ -262,6 +262,7 @@ theorem scaledRanks__correct (orders : List Order) (scale : Int) :
 theorem bestAndCount__limit (orders : List Order) :
     limit table "bestAndCount" [encode orders] = .ok (encode (bestAndCount orders)) := by
   translation_call bestAndCount__ast [bestAndCount__ast, bestAndCount, ← bestAndCount__loop1.encode__mk]
+    steps [(fun (loop1__state : bestAndCount__loop1) (order : Order) => (((let best : Option Int := (let best : Option Int := loop1__state.best__loop1; (match best with | none => some order.rank | some best => (if order.rank > best then some order.rank else some best))); { best__loop1 := best, count__loop1 := loop1__state.count__loop1 + 1 }) : bestAndCount__loop1) : bestAndCount__loop1))]
 
 theorem bestAndCount__correct (orders : List Order) :
     Returns table "bestAndCount" [encode orders] (encode (bestAndCount orders)) :=

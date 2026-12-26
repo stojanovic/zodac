@@ -32,6 +32,7 @@ export type Order = {
 export type Refusal = { readonly kind: 'tooHigh'; readonly allowed: bigint } | { readonly kind: 'notActive' }
 export type Tier = { readonly kind: 'base'; readonly amount: bigint } | { readonly kind: 'plus'; readonly bonus: bigint; readonly inner: Tier }
 export type Points = Checked<bigint, 'Points'>
+export type Offer = { readonly line: Line | null; readonly rate: bigint | null; readonly least: bigint; readonly bulk: boolean | null }
 
 // arithmetic
 export function lineTotal(line: Line, rate: bigint): bigint {
@@ -442,4 +443,74 @@ export function emptyPair(key: bigint, line: Line): bigint {
   const found = get(lines, key)
   if (found === null) return 0n
   return (price ?? 0n) + found.price
+}
+
+// null-check-then-call
+export function offered(offer: Offer): bigint {
+  const line = offer.line
+  if (line === null) return offer.least
+  return lineTotal(line, offer.least) + 1n
+}
+
+// nullable-parameter
+export function raisedOr(rate: bigint | null, least: bigint): bigint {
+  if (rate === null) return least
+  return rate + least
+}
+
+// plain-to-nullable
+export function raisedLeast(offer: Offer): bigint {
+  return raisedOr(offer.least, 5n) * 2n
+}
+
+// boolean-parameter
+export function doubledIf(amount: bigint, doubled: boolean): bigint {
+  return doubled ? amount * 2n : amount
+}
+
+// boolean-passed
+export function priceIfMany(line: Line): bigint {
+  return doubledIf(line.price, line.quantity > 3n) + 1n
+}
+
+// reduce-widened
+export function lowestFrom(prices: readonly bigint[], start: bigint): bigint | null {
+  return prices.reduce<bigint | null>((lowest, price) => (lowest === null ? price : min(lowest, price)), start)
+}
+
+// null-check-in-callback
+export function ratedSum(offer: Offer, lines: readonly Line[]): bigint {
+  const rate = offer.rate
+  if (rate === null) return 0n
+  return sumOf(lines, (line) => line.price + rate)
+}
+
+// null-check-of-boolean
+export function isLarge(offer: Offer, most: bigint): boolean {
+  const bulk = offer.bulk
+  if (bulk === null) return false
+  return bulk && doubledIf(offer.least, bulk) > most
+}
+
+// two-null-checks
+export function creditAndRate(offer: Offer, order: Order): bigint {
+  const rate = offer.rate
+  const credit = order.credit
+  if (rate === null || credit === null) return 0n
+  return rate + credit
+}
+
+// null-check-in-condition
+export function isCheap(offer: Offer): boolean {
+  const rate = offer.rate
+  return rate !== null && rate < offer.least
+}
+
+// loop-keeps-best
+export function lowestPrice(lines: readonly Line[]): bigint {
+  let lowest: bigint | null = null
+  for (const line of lines) {
+    if (lowest === null || line.price < lowest) lowest = line.price
+  }
+  return lowest ?? 0n
 }

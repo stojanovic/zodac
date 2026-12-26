@@ -139,6 +139,11 @@ export const DIAGNOSTICS = {
     rewrite:
       'Pass the value itself: write g: bigint, use g instead of g(), and call the function where the value is passed. A declared function without parameters, such as maxAmount(): bigint, is allowed.',
   },
+  S138: {
+    construct: 'null checks joined by && or || that lead to the same code on more than 32 paths',
+    reason: 'Each check becomes a case of its own in Lean, and the code several cases lead to is written once for each of them.',
+    rewrite: 'Move the code after the checks into a function and call it, or write the checks as separate ifs that each return.',
+  },
   S130: {
     construct: 'two theorem files with the same name apart from their suffix in one directory',
     reason: '.theorem.ts, .zodac.ts and .lean.ts mark the same kind of file, and both files would become the same Lean module.',

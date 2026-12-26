@@ -428,6 +428,15 @@ export function f(amount: bigint, bonus: () => bigint): bigint {
   return amount + bonus()
 }
 
+// S138: move the code after the checks into a function of a, b and n
+export function f(a: bigint | null, b: bigint | null, n: bigint): bigint {
+  if (a !== null && b !== null && a > n) return a + b
+  if (a !== null && b !== null && b > n) return a - b
+  if (a !== null && b !== null && a < b) return b - a
+  if (a !== null && b !== null && b < a) return a * b
+  return 0n
+}
+
 // S126: remove the second case
 export type Mark = { readonly kind: 'dot' } | { readonly kind: 'line' }
 export function f(m: Mark): bigint {
@@ -475,6 +484,7 @@ A function that compiles can still be reported as unproven, because Lean could n
 | --- | --- |
 | A function that chooses which function to return: `if (up) return (x) => x + 1n`, then another `return` | Return one arrow and choose inside it. |
 | A function parameter passed on inside a callback: `xs.reduce((sum, x) => sum + twice(f, x), 0n)` | Use `f` in the callback itself, or map with `f` first. |
+| A null check on a generic value: `pick<T>(first: T \| null, next: T)` | Write the function for the type you use it with. |
 
 "Known proof limits" in [render-rules.md](render-rules.md#known-proof-limits) lists the others.
 

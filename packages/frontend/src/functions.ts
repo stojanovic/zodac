@@ -25,8 +25,10 @@ export function compileFunction(ctx: Context, node: ts.FunctionDeclaration): Typ
   const site = { ctx, scope, narrowings: EMPTY_NARROWINGS, expected: result }
   const shape = brandConstructor(ctx, node)
   // A `this` parameter takes no argument, so it has no place in the types the arguments are checked against.
-  const passed = params.filter((_, i) => !isThis(node.parameters[i]))
-  ctx.functions.set(name, { typeParams: typeParams ?? [], params: passed.map((param) => param?.type), result: signed ? result : undefined })
+  const passed = node.parameters.filter((param) => !isThis(param))
+  // Read from the scope, which keeps the type of a parameter whose name was rejected: a call is not wrong for that.
+  const passedTypes = passed.map((param) => scope.get(param.name.getText()))
+  ctx.functions.set(name, { typeParams: typeParams ?? [], params: passedTypes, result: signed ? result : undefined })
   const owner: Owner = { name, typeParams: typeParams ?? [], lambdas: 0, callbacks: 0 }
   const liftedBefore = ctx.lifting.lifted.length
   ctx.lifting.owners.push(owner)

@@ -6,8 +6,8 @@ import semanticsNames from '../src/semantics-names.json' with { type: 'json' }
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..')
 
-test('the table has exactly the codes S100 to S137 except the retired S117, each with reason and rewrite', () => {
-  const expected = Array.from({ length: 38 }, (_, i) => `S${100 + i}`).filter((code) => code !== 'S117')
+test('the table has exactly the codes S100 to S138 except the retired S117, each with reason and rewrite', () => {
+  const expected = Array.from({ length: 39 }, (_, i) => `S${100 + i}`).filter((code) => code !== 'S117')
   expect(Object.keys(DIAGNOSTICS).sort()).toEqual(expected)
   for (const entry of Object.values(DIAGNOSTICS)) {
     expect(entry.reason.length).toBeGreaterThan(0)
@@ -96,8 +96,13 @@ test('failure carries its exact reason', () => {
 })
 
 test('the codes for import cycles, suffix clashes, recursion, captured lets, bounded generics and tag comparisons carry their exact texts', () => {
-  const { S129, S130, S131, S132, S133, S134, S135, S136, S137 } = DIAGNOSTICS
-  expect({ S129, S130, S131, S132, S133, S134, S135, S136, S137 }).toStrictEqual({
+  const { S129, S130, S131, S132, S133, S134, S135, S136, S137, S138 } = DIAGNOSTICS
+  expect({ S129, S130, S131, S132, S133, S134, S135, S136, S137, S138 }).toStrictEqual({
+    S138: {
+      construct: 'null checks joined by && or || that lead to the same code on more than 32 paths',
+      reason: 'Each check becomes a case of its own in Lean, and the code several cases lead to is written once for each of them.',
+      rewrite: 'Move the code after the checks into a function and call it, or write the checks as separate ifs that each return.',
+    },
     S137: {
       construct: 'a function type without parameters: g: () => bigint',
       reason: 'Lean has no function without a parameter, only the value it would return.',

@@ -46,6 +46,15 @@ const STRUCTURE: Readonly<Record<string, RegExp>> = {
   'booleans-compared': /: boolean \{\n {2}return (\w+\.\w+ [!=]== \(.+\)|\(.+\) [!=]== \w+\.\w+)$/m,
   'nullable-list': /: readonly \(bigint \| null\)\[\] \{\n {2}return \[(?=.*\bnull\b).*\w+\.\w+.*\]/,
   'function-and-split': /\((\w+): bigint \| null, (\w+): \(\w+: bigint\) => bigint\): bigint \{\n {2}if \(\1 === null\) return .+\n {2}return .*\b\2\(.*\b\1\b/,
+  'null-check-then-call': /const (\w+) = \w+\.\w+\n {2}if \(\1 === null\) return .+\n {2}(const (\w+) = \w+\(\1, .+\)\n {2}return .*\b\3\b|return .*\w+\(\1, )/,
+  'nullable-parameter': /\((\w+): bigint \| null, \w+: bigint\): bigint \{\n {2}if \(\1 === null\) return .+\n {2}return .*\b\1\b/,
+  'plain-to-nullable': /\((\w+): \w+\): bigint \{\n {2}return .*\w+\(.+, .+\)/,
+  'boolean-parameter': /\((\w+): bigint, (\w+): boolean\): bigint \{\n {2}return \2 \? .*\b\1\b.* : .*\b\1\b/,
+  'null-check-of-boolean': /const (\w+) = \w+\.\w+\n {2}if \(\1 === null\) return (true|false)\n {2}return \1 (&&|\|\|) \w+\(\w+\.\w+, \1\) [<>]=? /,
+  'two-null-checks':
+    /const (\w+) = \w+\.\w+\n {2}const (\w+) = \w+\.\w+\n {2}if \(\1 (=== null \|\| \2 === null|!== null && \2 !== null).*\) return .+\n {2}return .+/,
+  'null-check-in-condition': /const (\w+) = \w+\.\w+\n {2}return \1 (=== null \|\||!== null &&) \1 [<>]=? /,
+  'boolean-passed': /return .*\w+\(\w+\.\w+, (true|false|\w+\.\w+|.+ [<>]=? .+)\)/,
 }
 const NAMES = Object.keys(STRUCTURE)
 
@@ -80,8 +89,8 @@ function expectAccepted(group: string, programs: readonly Program[]): void {
   expect(diagnostics).toEqual([])
 }
 
-test('VALUE_SHAPES has exactly the 33 names, each once, and the reference file has an example of each', () => {
-  expect(NAMES).toHaveLength(33)
+test('VALUE_SHAPES has exactly the 41 names, each once, and the reference file has an example of each', () => {
+  expect(NAMES).toHaveLength(41)
   expect(VALUE_SHAPES.map(({ shape }) => shape).toSorted()).toEqual(NAMES.toSorted())
   expect(NAMES.filter((shape) => !examples.has(shape))).toEqual([])
 })

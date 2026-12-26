@@ -104,6 +104,7 @@
   "foldlM_encode",
   "from_upward",
   "getField",
+  "getField_ite",
   "getField_record",
   "instDecidableEqBinOp",
   "instDecidableEqDivisionByZero",

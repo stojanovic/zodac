@@ -1,6 +1,6 @@
 import type { AstParam, AstType } from '../ast.ts'
 import { ts } from '../checker.ts'
-import { declareLocal, EMPTY_NARROWINGS, type Owner, reject, type Site } from '../context.ts'
+import { declareLocal, type Owner, presentOnly, reject, type Site } from '../context.ts'
 import { sameType, type Typed, typeVars } from '../typed.ts'
 import { compileType } from '../types.ts'
 
@@ -23,13 +23,21 @@ export function compileName({ ctx, scope }: Site, node: ts.Identifier): Typed | 
 }
 
 // A lambda that is not an inline combinator callback is lifted to a function of its captures and its own parameters.
-// A node compiled twice, as the rest of a loop body is once per branch, is lifted once.
+// A node compiled twice, as the rest of a loop body is once per branch, is lifted once, unless a name it captures
+// is a `T | null` in one copy and a `T` in the other.
 export function compileLambda(site: Site, node: Lambda): Typed | undefined {
   const { closures } = site.ctx.lifting
-  if (closures.has(node)) return closures.get(node)
+  const lifted = closures.get(node) ?? []
+  const known = lifted.find(({ captured }) => [...captured].every(([name, type]) => sameCapture(type, site.scope.get(name))))
+  if (known !== undefined) return known.closure
   const closure = liftLambda(site, node)
-  closures.set(node, closure)
+  const captures = closure?.kind === 'closure' ? closure.captures : []
+  closures.set(node, [...lifted, { closure, captured: new Map(captures.map((name) => [name, site.scope.get(name)])) }])
   return closure
+}
+
+function sameCapture(a: AstType | undefined, b: AstType | undefined): boolean {
+  return a === undefined || b === undefined ? a === b : sameType(a, b)
 }
 
 function liftLambda(site: Site, node: Lambda): Typed | undefined {
@@ -48,7 +56,7 @@ function liftLambda(site: Site, node: Lambda): Typed | undefined {
   const name = `${owner.name}__lambda${++owner.lambdas}`
   const scope = new Map(site.scope)
   for (const param of own) if (param !== undefined) scope.set(param.name, param.type)
-  const bodySite = { ctx, scope, narrowings: EMPTY_NARROWINGS, expected: declared }
+  const bodySite = { ctx, scope, narrowings: presentOnly(site), expected: declared }
   ctx.lifting.owners.push({ name, typeParams: owner.typeParams, lambdas: 0, callbacks: 0 })
   const body = ts.isBlock(node.body) ? ctx.compile.block(bodySite, node.body) : ctx.compile.expr(bodySite, node.body)
   ctx.lifting.owners.pop()
@@ -103,7 +111,7 @@ function capturesOf(site: Site, node: Lambda): readonly string[] {
   return names
 }
 
-function isRead(node: ts.Identifier): boolean {
+export function isRead(node: ts.Identifier): boolean {
   const parent = node.parent
   return !((ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent)) && parent.name === node)
 }

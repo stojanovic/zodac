@@ -489,6 +489,56 @@ const twoEmptyMaps = shape('two-empty-maps', (world) => {
   }
 })
 
+const reduceWidened = shape('reduce-widened', (world) => {
+  const [items, item, best, start] = [local(world, arrayOf(INT)), local(world, INT), world.name('local'), local(world, INT)]
+  const from = world.random.pick([start.name, start.name, small(world), 'null'])
+  const kept = `${best} === null ? ${intOf(world, { item, others: [], depth: 1 })} : ${combined(world, best, item.name)}`
+  return {
+    params: [items, start],
+    result: nullable(INT),
+    body: [`return ${items.name}.reduce<bigint | null>((${best}, ${item.name}) => (${kept}), ${from})`],
+  }
+})
+
+const nullCheckInCallback = shape('null-check-in-callback', (world) => {
+  const fn = world.use('generic-function')
+  const { type: holder, fields } = world.record(nullable(INT))
+  const type = itemType(world)
+  const [held, items, item, known] = [local(world, holder), local(world, arrayOf(type)), local(world, type), local(world, INT)]
+  const given = fn.params.flatMap((param): readonly Given[] => {
+    if (param.type.kind === 'array') return [{ type: param.type, text: items.name }]
+    if (param.type.kind !== 'text') return []
+    return [{ type: param.type, text: `(${item.name}) => ${combined(world, intOf(world, { item, others: [], depth: 1 }), known.name)}` }]
+  })
+  const call = callTo(world, fn, { given, scope: [known] })
+  return {
+    params: [held, items, ...call.params],
+    result: INT,
+    body: [`const ${known.name} = ${held.name}.${fields[0]?.name}`, `if (${known.name} === null) return ${small(world)}`, `return ${call.text}`],
+  }
+})
+
+const loopKeepsBest = shape('loop-keeps-best', (world) => {
+  const type = itemType(world)
+  const [items, item, best, count] = [local(world, arrayOf(type)), local(world, type), world.name('local'), world.name('local')]
+  const value = intOf(world, { item, others: [], depth: 1 })
+  const counts = world.random.chance(50)
+  const operator = world.random.pick(['<', '<=', '>', '>='])
+  return {
+    params: [items],
+    result: INT,
+    body: [
+      `let ${best}: bigint | null = null`,
+      ...(counts ? [`let ${count} = ${small(world)}`] : []),
+      `for (const ${item.name} of ${items.name}) {`,
+      `  if (${best} === null || ${value} ${operator} ${best}) ${best} = ${value}`,
+      ...(counts ? [`  ${update(world, count, '1n')}`] : []),
+      '}',
+      `return ${counts ? combined(world, `(${best} ?? ${small(world)})`, count) : `${best} ?? ${small(world)}`}`,
+    ],
+  }
+})
+
 export const LIST_SHAPES: readonly ShapeWriter[] = [
   loopSum,
   loopWithCondition,
@@ -518,4 +568,7 @@ export const LIST_SHAPES: readonly ShapeWriter[] = [
   twoBranchingMaps,
   recursionWithFunction,
   twoEmptyMaps,
+  reduceWidened,
+  nullCheckInCallback,
+  loopKeepsBest,
 ]

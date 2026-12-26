@@ -704,6 +704,8 @@ context:
 14. **The proof tactic, its lemmas and the renderer close the limits the programs found.** [Migrate] Approved by the developer, to be done in the main session and not in a second run. Only lemmas and proof steps were added to `Semantics`. The statement checker, the meaning of `eval` and what the theorems claim are unchanged, and the kernel checks every proof.
 15. **A `Checked` condition compares its parameter with literals, and anything else is S136. A function type needs a parameter.** [Migrate] Accepted by the developer after the agent had chosen both. **Options**: (a) reject with a message; (b) teach the statement checker and the renderer these cases. Chose (a) because the checker decides every "proven", and allowing more later breaks no theorem file. A negative literal is one literal now, so a bound may be negative.
 16. **A function type without parameters has its own code, S137, which says to pass the value.** [Repair] Asked for by the developer, because S112 does not say what to do. A declared function without parameters, such as `dayMs(): bigint`, stays allowed, and a test holds that.
+17. **A `reduce` that starts from a narrower value than its accumulator binds the start at the accumulator's type.** [Repair] The definitions did not build before. Chose `let init__fold = start` over a type on every `fold` of the AST, which would change a format that three readers share.
+18. **Null checks joined by `&&`, `||` and `!` narrow, as in TypeScript.** [Migrate] Asked for by the developer, who accepted the design and the limit after the agent had chosen them. The frontend writes one test per operand, nested, only when a later operand or a branch reads the name. **Options**: (a) this, which repeats the code several checks lead to; (b) keep one condition and add a cast to the AST for the narrowed reads, which Lean would have to be shown is safe. Chose (a) because it uses nodes that are already proven. S138 stops the repetition at 32 copies. Tag comparisons in a joined condition stay S135.
 
 ## Open risks for the end-of-run review
 
@@ -1073,6 +1075,41 @@ After the run:
 - In 300 programs of seed 909, one `result-error-switch` with four error variants reached Lean's limit on work.
 - A recursion that swaps its function parameters does not prove.
 - A long list literal that mixes calls, conditions and `null` can fail to prove.
-- A checked value passed where `T | null` is expected, or in a list, does not prove.
+- A checked value in a list where `T | null` is expected does not prove.
 - `[x > 0n].map(...)` renders Lean that does not build.
+---
+
+---
+**Progress Update - What the second outside trial found** (2026-12-25)
+
+✅ Completed
+- **The trial's five shapes prove, and a sixth did not:** after a null check, a call takes the checked value and its result is used. The programs missed it because their null checks were followed by arithmetic only, never by a call.
+- **Three causes, all in the proofs and not in the statement checker.**
+  - The proof split on the call's result before the nullable argument.
+  - A callee's theorem did not match a plain `T` or `null` passed to a `T | null` parameter.
+  - It did not match a boolean argument either, with or without a null check. The trial did not report this one.
+- **Null checks before a call with a function or a generic value** are now case splits that the renderer writes.
+- **Frontend:** a `reduce` with a wider accumulator than its start builds. A rejected field, tag or parameter name no longer causes errors on correct code that uses it.
+- **Eight shapes added,** 67 at that point: `null-check-then-call`, `nullable-parameter`, `plain-to-nullable`, `boolean-parameter`, `boolean-passed`, `null-check-of-boolean`, `reduce-widened` and `null-check-in-callback`. The sample has 230 programs instead of 200, so each shape still comes at least 20 times. 65 shapes are at 100%.
+- `examples/golden/fixtures/null-checks.theorem.ts` is the acceptance module `Acceptance.NullChecks`.
+
+🔍 Known gaps:
+- A null check on a generic `T | null` does not prove, and as stated it is false when `T` is itself nullable.
+- A plain `T` passed to a `T | null` parameter of a function that also takes a function does not prove.
+- These changes were not reviewed by a second agent.
+---
+
+---
+**Progress Update - Null checks joined in one condition** (2026-12-25)
+
+✅ Completed
+- `if (a === null || b === null) return …` narrows both names. So do `&&`, `!`, `?:`, a condition used as a value (`a !== null && a > 3n`) and a condition inside a loop (`best === null || n < best`), also in a loop with several accumulators.
+- A condition whose names nobody reads afterwards compiles as before.
+- **Proofs:** a hint can start a loop from an untyped `null`, a field read moves inside an `if`, and a null check is found after several `const`s.
+- **Three shapes added,** 70 in total: `two-null-checks`, `null-check-in-condition` and `loop-keeps-best`. The sample has 250 programs. 68 shapes are at 100%.
+- Node and the evaluated AST agree on 2,000 inputs per function for every new pattern.
+
+🔍 Known gaps:
+- A null check on a field, `order.fees === null || …`, still needs a `const` first.
+- These changes were not reviewed by a second agent.
 ---

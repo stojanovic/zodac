@@ -31,9 +31,11 @@ function subjectOf(site: Site, node: ts.Expression): Subject | null | undefined 
   const access = stripParens(node)
   if (!ts.isPropertyAccessExpression(access)) return undefined
   const receiver = receiverOf(site, access)
-  if (receiver === undefined || receiver.type.kind !== 'union' || receiver.narrowing !== undefined) return undefined
+  if (receiver === undefined || (receiver.type.kind !== 'union' && receiver.type.kind !== 'record')) return undefined
   const decl = site.ctx.types.get(receiver.type.name)
+  // A type whose declaration failed is taken for a record, whatever it was written as.
   if (decl === undefined) return null
+  if (receiver.type.kind !== 'union' || receiver.narrowing !== undefined) return undefined
   if (decl.kind !== 'union' || access.name.text !== decl.tag) return undefined
   return { on: receiver.name, decl }
 }

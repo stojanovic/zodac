@@ -23,6 +23,8 @@ export function compileRecord(site: Site, node: ts.ObjectLiteralExpression): Typ
   const target = expected?.kind === 'record' || expected?.kind === 'union' ? expected : undefined
   const name = target?.name
   const decl = name === undefined ? undefined : ctx.types.get(name)
+  // Its declaration failed and is reported. Without it no value here has a known type, and each would be reported for that.
+  if (name !== undefined && ctx.types.has(name) && decl === undefined) return undefined
   const shape = decl === undefined ? undefined : shapeOf(decl, node, target?.args)
   const [first, ...others] = node.properties
   const leading = first !== undefined && ts.isSpreadAssignment(first) && !others.some(ts.isSpreadAssignment) ? first : undefined

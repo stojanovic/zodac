@@ -142,7 +142,7 @@ theorem hasOrder__correct (order : Order) (least : Int) :
   limit_ok.mp (hasOrder__limit order least)
 
 theorem noOrderAnd__limit (order : Order) (least : Int) (other : Bool) :
-    limit table "noOrderAnd" [encode order, encode least, encode other] = .ok (encode (noOrderAnd order least other)) := by
+    limit table "noOrderAnd" [encode order, encode least, .bool other] = .ok (encode (noOrderAnd order least other)) := by
   translation_call noOrderAnd__ast [noOrderAnd__ast, noOrderAnd, findOrder__limit]
 
 theorem noOrderAnd__correct (order : Order) (least : Int) (other : Bool) :

@@ -1019,7 +1019,8 @@ private def callOf (name : String) (ps : List Ast.Param) : String × String :=
   (", ".intercalate (ps.map fun p => if isFunction p.type then valueName ps p else s!"encode {p.name}"),
    applyTo name (ps.map (·.name)))
 
-/-- The arguments of a `__limit` statement: a checked value by its number, the form `simp` gives a caller's goal. -/
+/-- The arguments of a `__limit` statement in the form `simp` gives a caller's goal: a checked value by its number, a
+boolean by its value. -/
 private def limitArgs (types : List Ast.TypeDecl) (ps : List Ast.Param) : String :=
   let isChecked : Ast.Ty → Bool
     | .library "NonZero" => true
@@ -1028,7 +1029,10 @@ private def limitArgs (types : List Ast.TypeDecl) (ps : List Ast.Param) : String
       | _ => false
     | _ => false
   ", ".intercalate (ps.map fun p =>
-    if isFunction p.type then valueName ps p else if isChecked p.type then s!"encode {p.name}.val" else s!"encode {p.name}")
+    if isFunction p.type then valueName ps p
+    else if isChecked p.type then s!"encode {p.name}.val"
+    else if p.type == .bool then s!".bool {p.name}"
+    else s!"encode {p.name}")
 
 private def importedLemma (types : List Ast.TypeDecl) (i : Ast.Import) (g : Ast.Signature) : String :=
   let (_, applied) := callOf g.name g.params
@@ -1065,22 +1069,6 @@ private def lemmaList (m : Ast.Module) (f : Ast.Function) : List String :=
   [s!"{f.name}__ast"] ++ (if countdown f then [] else [f.name]) ++ (callees f.body.erase).flatMap (lemmaFor m f.name) ++
     hints m f
 
-/-- For each call of a function with a function-typed parameter: its `__within` at this module's table, given the
-Lean function each function-typed argument renders as. -/
-private def callHints (m : Ast.Module) (f : Ast.Function) : List String :=
-  let scope := scopeOf m f
-  let hint (g : String) (args : List Ast.Expr) : Option String := do
-    let sig ← signature? m g
-    guard (higherOrder sig)
-    let extended := match importOf? m g with
-      | some i => extendsName i
-      | none => "(fun _ _ h => h)"
-    let fns := (sig.params.zip args).filterMap fun (p, a) => if isFunction p.type then some (argument scope none a) else none
-    pure (s!"{g}__within table {extended}" ++ String.join (sig.params.map fun _ => " _") ++ String.join (fns.map (" " ++ ·)))
-  ((subterms f.body).filterMap fun
-    | .call g args => hint g args
-    | _ => none).eraseDups
-
 /-- A fold's, `map`'s, `filter`'s, `sortBy`'s, `every`'s or `some`'s array (and a fold's `init`), and its callback's
 binders and body. -/
 private def combinatorParts : Ast.Expr → Option (List Ast.Expr × List String × Ast.Expr)
@@ -1091,12 +1079,38 @@ private def combinatorParts : Ast.Expr → Option (List Ast.Expr × List String 
 
 private def combinator (e : Ast.Expr) : Bool := (combinatorParts e).isSome
 
-/-- Whether `e` reads one of `names`, also where a binder inside `e` hides it. -/
-private def mentions (names : List String) (e : Ast.Expr) : Bool :=
-  (subterms e).any fun
-    | .var x | .update x .. | .match_ x .. | .matchResult x .. => names.contains x
-    | .closure _ caps => caps.any names.contains
-    | _ => false
+/-- Whether `e` reads one of `names` from outside `e`: a `let` or a callback inside it can give the name another value. -/
+private partial def mentions (names : List String) (e : Ast.Expr) : Bool :=
+  let outside (binders : List String) := names.filter (!binders.contains ·)
+  match combinatorParts e, e with
+  | some (args, binders, body), _ => args.any (mentions names) || mentions (outside binders) body
+  | none, .let_ x _ v body => mentions names v || mentions (outside [x]) body
+  | none, _ =>
+    (children e).any (mentions names) || match e with
+      | .var x | .update x .. | .match_ x .. | .matchResult x .. => names.contains x
+      | .closure _ caps => caps.any names.contains
+      | _ => false
+
+/-- For each call of a function with a function-typed parameter: its `__within` at this module's table, given the
+Lean function each function-typed argument renders as. `absent` are the names a null check found to be null, which no
+pattern binds, with the text of their values. -/
+private def callHints (m : Ast.Module) (f : Ast.Function) (absent : List (String × String)) : List String :=
+  let scope := scopeOf m f
+  let given (a : Ast.Expr) (text : String) : String :=
+    match absent.filter fun (x, _) => mentions [x] a with
+    | [] => text
+    | read => "(" ++ String.join (read.map fun (x, value) => s!"let {x} := {value}; ") ++ text ++ ")"
+  let hint (g : String) (args : List Ast.Expr) : Option String := do
+    let sig ← signature? m g
+    guard (higherOrder sig)
+    let extended := match importOf? m g with
+      | some i => extendsName i
+      | none => "(fun _ _ h => h)"
+    let fns := (sig.params.zip args).filterMap fun (p, a) => if isFunction p.type then some (given a (argument scope none a)) else none
+    pure (s!"{g}__within table {extended}" ++ String.join (sig.params.map fun _ => " _") ++ String.join (fns.map (" " ++ ·)))
+  ((subterms f.body).filterMap fun
+    | .call g args => hint g args
+    | _ => none).eraseDups
 
 /-- A combinator outside any callback, and the scope its step renders in. -/
 private structure Site where
@@ -1240,6 +1254,68 @@ private def proofStart (m : Ast.Module) (f : Ast.Function) : ProofStart :=
   let replaced := (f.params.filter splitting).map (·.name) ++ (if f.recursion.isSome then names else [])
   { induction, splits, replaced }
 
+/-- A null check outside any callback: the name it tests, the value a `const` gave that name (none for a parameter), and
+the body as it is on each side of the check. -/
+private structure NullCheck where
+  name : String
+  value : Option Ast.Expr
+  absent : Ast.Expr
+  present : Ast.Expr
+
+private def NullCheck.within (c : NullCheck) (rebuild : Ast.Expr → Ast.Expr) : NullCheck :=
+  { c with absent := rebuild c.absent, present := rebuild c.present }
+
+/-- What the names in scope are: the parameters, the values the body's `const`s name in terms of them, and the names whose
+value the theorem cannot write down. -/
+private structure Known where
+  params : List String
+  values : List (String × Ast.Expr) := []
+  bound : List String := []
+
+private def Known.name (k : Known) (x : String) (v : Ast.Expr) : Known :=
+  -- The two sides of an `uncons` are the cases of its list, so its check is passed over.
+  let nameable := !(v matches .uncons _) && !mentions k.bound v && (subterms v).all (!combinator ·)
+  { k with values := if nameable then (x, v) :: k.values else k.values, bound := x :: k.bound }
+
+/-- The first null check of a body whose value the theorem can name. -/
+private partial def firstNullCheck (k : Known) : Ast.Expr → Option NullCheck
+  | .ifNull (.var x) a p => match k.values.lookup x with
+    | some v => some ⟨x, some v, a, p⟩
+    | none => if k.params.contains x && !k.bound.contains x then some ⟨x, none, a, p⟩ else none
+  | .let_ x t v body => (firstNullCheck (k.name x v) body).map (·.within (.let_ x t v ·))
+  | .ite c t e =>
+    (firstNullCheck k e).map (·.within (.ite c t ·)) <|> (firstNullCheck k t).map (·.within (.ite c · e))
+  | _ => none
+
+/-- Whether a call's theorem has to see a checked value as the `T` inside: one stated with a function value names what the
+function closes over, and a generic one would take the `T | null` itself for its `T`. -/
+private def needsNullChecks (m : Ast.Module) (e : Ast.Expr) : Bool :=
+  (subterms e).any fun
+    | .call g _ => (signature? m g).any fun sig => higherOrder sig || sig.params.any fun p => (p.type matches .typeVar _)
+    | _ => false
+
+/-- The proof of a body: one `translation_call`, or one for each side of its null checks where a call needs them. -/
+private partial def proofOf (m : Ast.Module) (f : Ast.Function) (replaced : List String) (indent : Nat)
+    (absent : List (String × String) := []) : String :=
+  let params := (f.params.map (·.name)).filter (!replaced.contains ·)
+  let check := if f.recursion.isSome || !needsNullChecks m f.body then none else firstNullCheck { params } f.body
+  match check with
+  | some c =>
+    let value := c.value.map (inline (scopeOf m f) none)
+    let subject := (value.map (s!"h__{c.name} : " ++ ·)).getD c.name
+    let null := (c.name, value.getD s!"(none : {((f.params.find? (·.name == c.name)).map (renderTy ·.type)).getD "_"})")
+    let side (pattern : String) (body : Ast.Expr) (absent : List (String × String)) : String :=
+      s!"\n{pad indent}| {pattern} =>\n{pad (indent + 2)}" ++
+        proofOf m { f with body } (c.name :: replaced) (indent + 2) absent
+    s!"cases {subject} with" ++ side "none" c.absent (null :: absent) ++ side s!"some {c.name}" c.present absent
+  | none =>
+    -- `calls` and `steps` are two forms of `translation_call`; a proof takes one of them.
+    let callLine := match callHints m f absent, stepHints m f replaced with
+      | [], [] => ""
+      | [], hs => s!"\n{pad (indent + (if countdown f then 4 else 2))}steps [{", ".intercalate hs}]"
+      | hs, _ => s!"\n{pad (indent + 2)}calls [{", ".intercalate hs}]"
+    s!"translation_call {f.name}__ast [{", ".intercalate (lemmaList m f)}]{callLine}"
+
 /-- `f__limit`, the call under `limit table` proven by the fixed tactic, and `f__correct`, the statement the checker
 reads, from it. A structural recursion inducts on its parameter first, generalizing every other parameter a self
 call changes; a countdown inducts with the definition's own induction principle. -/
@@ -1248,16 +1324,11 @@ private def proven (m : Ast.Module) (f : Ast.Function) : List String :=
   let (args, applied) := callOf f.name f.params
   let names := f.params.map (·.name)
   let { induction, splits, replaced } := proofStart m f
-  -- `calls` and `steps` are two forms of `translation_call`; a proof takes one of them.
-  let callLine := match callHints m f, stepHints m f replaced with
-    | [], [] => ""
-    | [], hs => s!"\n{pad (if countdown f then 6 else 4)}steps [{", ".intercalate hs}]"
-    | hs, _ => s!"\n    calls [{", ".intercalate hs}]"
   let doc := if countdown f then "/-- A well-founded definition is unfolded once per case (`rw`), never by `simp`. -/\n" else ""
   let typed := typeBinders f.typeParams true ++ binders (params f)
   let limit := doc ++ s!"theorem {f.name}__limit{typed} :\n" ++
     s!"    limit table \"{f.name}\" [{limitArgs scope.types f.params}] = .ok (encode {applied}) := by\n" ++
-    s!"  {induction}{splits}translation_call {f.name}__ast [{", ".intercalate (lemmaList m f)}]{callLine}"
+    s!"  {induction}{splits}{proofOf m f replaced 2}"
   let correct := s!"theorem {f.name}__correct{typed} :\n" ++
     s!"    Returns table \"{f.name}\" [{args}] (encode {applied}) :=\n" ++
     s!"  limit_ok.mp {applyTo s!"{f.name}__limit" names}"
@@ -1269,6 +1340,7 @@ at the module's own table. Each function-typed `p` is stated by its value `pv`, 
 for, and the hypothesis `hp` that `pv` applies as `p`. -/
 private def within (m : Ast.Module) (f : Ast.Function) : List String :=
   let (args, applied) := callOf f.name f.params
+  let limited := limitArgs (scopeOf m f).types f.params
   let fns := f.params.filter (isFunction ·.type)
   let value := valueName f.params
   let hypothesis := hypName f.params
@@ -1304,7 +1376,7 @@ private def within (m : Ast.Module) (f : Ast.Function) : List String :=
      "function value a caller passes may be a lambda that exists only in the caller's table. -/\n" ++
      s!"theorem {f.name}__within ({t} : Table) ({ht} : table.Extends {t}){typed}\n" ++
      s!"    {fnBinders} {atTable t} :\n" ++
-     s!"    limit {t} \"{f.name}\" [{args}] = .ok (encode {applied}) := by\n" ++
+     s!"    limit {t} \"{f.name}\" [{limited}] = .ok (encode {applied}) := by\n" ++
      (if f.recursion.isSome then
        s!"  {start.induction}{start.splits}(\n    apply limit_call {f.name}__ast ({ht} _ _ rfl) rfl\n" ++
          s!"    translation_equiv [{", ".intercalate (lemmaList m f)}])"
@@ -1313,7 +1385,7 @@ private def within (m : Ast.Module) (f : Ast.Function) : List String :=
          s!"  translation_equiv [{", ".intercalate (lemmaList m f)}]"),
    s!"theorem {f.name}__limit{typed} {fnBinders}\n" ++
      s!"    {atTable "table"} :\n" ++
-     s!"    limit table \"{f.name}\" [{args}] = .ok (encode {applied}) :=\n" ++
+     s!"    limit table \"{f.name}\" [{limited}] = .ok (encode {applied}) :=\n" ++
      s!"  {f.name}__within table (fun _ _ h => h) {" ".intercalate (values ++ fnNames ++ fns.map hypothesis)}",
    s!"theorem {f.name}__correct{typeBinders f.typeParams true}{checkedBinders} :\n" ++
      s!"    Returns table \"{f.name}\" [{args}] (encode {applied}) :=\n" ++
@@ -1349,7 +1421,7 @@ private def returning (m : Ast.Module) (f : Ast.Function) : List String :=
       ((callees f.body.erase).filter fun g => direct.contains g || !closed.contains g).flatMap (lemmaFor m f.name) ++ hints m f
     let unfolded := ["translation_simp", f.name] ++ closed.eraseDups.flatMap fun g =>
       if lifted g then [g, s!"{g}__limit"] else lemmaFor m f.name g
-    let call := s!"\"{f.name}\" [{args}]"
+    let call := s!"\"{f.name}\" [{limitArgs (scopeOf m f).types f.params}]"
     let bsText := " ".intercalate bs
     [s!"theorem {f.name}__limit{typed} :\n" ++
        s!"    ∃ v, limit table {call} = .ok v ∧\n" ++
@@ -1359,7 +1431,7 @@ private def returning (m : Ast.Module) (f : Ast.Function) : List String :=
        s!"  · intro {bsText}\n" ++
        s!"    simp [{", ".intercalate unfolded}]",
      s!"theorem {f.name}__correct{typed} :\n" ++
-       s!"    ∃ v, Returns table {call} v ∧\n" ++
+       s!"    ∃ v, Returns table \"{f.name}\" [{args}] v ∧\n" ++
        s!"      {quantified} Applies table v [{encoded}] (encode {result}) := by\n" ++
        s!"  obtain ⟨v, hv, hap⟩ := {limitOf}\n" ++
        s!"  exact ⟨v, limit_ok.mp hv, fun {bsText} => limit_apply.mp (hap {bsText})⟩",
