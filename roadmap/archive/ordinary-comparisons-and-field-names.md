@@ -231,7 +231,7 @@ All eight parts are done. The developer approved the signing screen after part 5
 - `pnpm programs check` passes, and the ten new shapes are at 100%.
 - The generated Lean of the existing modules is the same as before, and so is that of 1,000 random programs with the final code.
 
-**Not checked:** `pnpm build` and `node scripts/install-test.mjs`. Both pack the commit, and refuse while Lean files differ from it.
+- After the commit (`4d6f91d`): `pnpm build` and `node scripts/install-test.mjs`, which pack the committed Lean files.
 
 **Older problems found on the way, not corrected**
 
