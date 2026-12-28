@@ -479,6 +479,37 @@ export const VALUE_SHAPES: readonly ShapeWriter[] = [
     const tested = world.random.pick([`${held.name} === null || ${compared}`, `${held.name} !== null && ${compared}`])
     return { params: [param], result: BOOL, body: [held.line, `return ${tested}`] }
   }),
+
+  shape('tag-compared', (world) => {
+    const union = local(world, world.union(world.random.pick(['plain', 'payload'])))
+    const flag = local(world, BOOL)
+    const tested = tagCompared(world, union)
+    const value = world.random.pick([tested, `${tested} ${world.random.pick(['&&', '||'])} ${flag.name}`, `${flag.name} && !(${tested})`])
+    return { params: [union, flag], result: BOOL, body: [`return ${value}`] }
+  }),
+
+  shape('tag-in-condition', (world) => {
+    const type = world.union('payload')
+    const [union, other] = [local(world, type), local(world, INT)]
+    const variant = world.random.pick(type.variants.filter(hasInt))
+    const field = read(union, world.random.pick(variant.fields.filter((candidate) => candidate.type.kind === 'int')))
+    const compared = comparison(world, field, world.int([other], 1))
+    const taken = operation(world, field, world.int([other], 1))
+    const rest = world.int([other], 1)
+    const body = world.random.pick([
+      [`if (${union.name}.kind === '${variant.tag}' && ${compared}) return ${taken}`, `return ${rest}`],
+      [`if (${union.name}.kind !== '${variant.tag}' || ${compared}) return ${rest}`, `return ${taken}`],
+    ])
+    return { params: [union, other], result: INT, body }
+  }),
+
+  shape('tag-through-field', (world) => {
+    const { param, fields } = holding(world, world.union('plain'), INT)
+    const tested = tagCompared(world, fieldOf(param, fields[0]))
+    const amount = read(param, fields[1])
+    const branches = world.random.shuffled([amount, operation(world, amount, world.int([], 0))])
+    return { params: [param], result: INT, body: [`return ${tested} ? ${branches.join(' : ')}`] }
+  }),
 ]
 
 function shape(name: string, written: (world: World) => Written): ShapeWriter {
@@ -491,6 +522,11 @@ function shape(name: string, written: (world: World) => Written): ShapeWriter {
       return world.declare({ name: own, shape: name, params, result, text: `export function ${own}(${listed}): ${typeText(result)} {\n${lines}\n}` })
     },
   }
+}
+
+function tagCompared(world: World, { name, type }: Field): string {
+  if (type.kind !== 'union') throw new Error(`${name} is no union`)
+  return `${name}.kind ${world.random.pick(['===', '!=='])} '${world.random.pick(type.variants).tag}'`
 }
 
 function times<T>(count: number, make: () => T): readonly T[] {

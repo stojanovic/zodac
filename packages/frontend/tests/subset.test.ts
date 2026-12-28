@@ -489,7 +489,7 @@ test('a mistake in code both checks lead to is reported once', () => {
   expect(foundAt(compileSource(source))).toStrictEqual(['S107:2:40'])
 })
 
-test('a tag compared after a null check in one condition stays S135', () => {
+test('a tag compared after a null check in one condition is a match inside the ifNull', () => {
   const source = lines(
     "export type Kind = { readonly kind: 'flat' } | { readonly kind: 'manual' }",
     'export function f(a: bigint | null, k: Kind): bigint {',
@@ -497,7 +497,8 @@ test('a tag compared after a null check in one condition stays S135', () => {
     '  return 0n',
     '}',
   )
-  expect(foundAt(compileSource(source))).toStrictEqual(['S135:3:21'])
+  const matched = { kind: 'match', on: 'k', arms: [{ tag: 'flat', body: varA }], default: zero }
+  expect(bodyOf(source, 'f')).toMatchObject(nullCase('a', zero, matched))
 })
 
 test('checks that would repeat the same code on more than 32 paths are S138', () => {
@@ -1432,32 +1433,58 @@ test.each([
 
 test.each([
   { name: '(s).r in a narrowed arm takes the plain record-field path', value: "s.kind === 'circle' ? (s).r : 0n", diagnostics: ['S112:5:32'] },
-  { name: '(s).kind is not a tag test', value: "(s).kind === 'circle' ? 1n : 0n", diagnostics: ['S135:5:10'] },
   { name: 's?.kind is not a tag test', value: "s?.kind === 'circle' ? 1n : 0n", diagnostics: ['S105:5:10', 'S115:5:22'] },
 ])('$name', ({ value, diagnostics }) => {
   const source = lines(shape.trimEnd(), 'export function f(s: Figure): bigint {', `  return ${value}`, '}')
   expect(foundAt(compileSource(source))).toStrictEqual(diagnostics)
 })
 
+const tagTypes = [
+  'export type Held = { readonly figure: Figure }',
+  "export type Wrap = { readonly kind: 'full'; readonly inner: Figure } | { readonly kind: 'empty' }",
+  'export type Box<T> = { readonly item: T }',
+].join('; ')
+const tagSource = (value: string) =>
+  lines(shape.trimEnd(), tagTypes, 'export function f(s: Figure, held: Held, wrap: Wrap, box: Box<Figure>, b: boolean): boolean {', `  return ${value}`, '}')
+const [yes, no] = [
+  { kind: 'bool', value: true },
+  { kind: 'bool', value: false },
+]
+const isCircle = (on: string, [then, otherwise] = [yes, no]) => ({ kind: 'match', on, arms: [{ tag: 'circle', body: then }], default: otherwise })
+const readFrom = (value: object) => ({ kind: 'let', name: 'union__read', value, body: isCircle('union__read') })
+
 test.each([
-  { value: "s.kind === 'circle'", column: 10 },
-  { value: "s.kind !== 'circle'", column: 10 },
-  { value: "'circle' === s.kind", column: 10 },
-  { value: "s.kind === 'circle' && b", column: 10 },
-  { value: "b || !(s.kind === 'circle')", column: 17 },
-  { value: "held.figure.kind === 'circle' && b", column: 10 },
-  { value: "(held.figure.kind === 'circle' ? 1n : 2n) > 1n", column: 11 },
-  { value: "wrap.kind === 'full' ? wrap.inner.kind === 'circle' : b", column: 33 },
-  { value: "box.item.kind === 'circle' && b", column: 10 },
-])('the tag comparison in $value is S135, and nothing else', ({ value, column }) => {
-  const types = [
-    'export type Held = { readonly figure: Figure }',
-    "export type Wrap = { readonly kind: 'full'; readonly inner: Figure } | { readonly kind: 'empty' }",
-    'export type Box<T> = { readonly item: T }',
-  ].join('; ')
-  const params = 's: Figure, held: Held, wrap: Wrap, box: Box<Figure>, b: boolean'
-  const source = lines(shape.trimEnd(), types, `export function f(${params}): boolean {`, `  return ${value}`, '}')
-  expect(foundAt(compileSource(source))).toStrictEqual([`S135:6:${column}`])
+  { value: "s.kind === 'circle'", body: isCircle('s') },
+  { value: "s.kind !== 'circle'", body: isCircle('s', [no, yes]) },
+  { value: "'circle' === s.kind", body: isCircle('s') },
+  { value: "(s).kind === 'circle'", body: isCircle('s') },
+  { value: "s.kind === 'circle' && b", body: { kind: 'and', left: isCircle('s'), right: { kind: 'var', name: 'b' } } },
+  { value: "b || !(s.kind === 'circle')", body: { kind: 'or', left: { kind: 'var', name: 'b' }, right: { kind: 'not', operand: isCircle('s') } } },
+  { value: "held.figure.kind === 'circle'", body: readFrom({ kind: 'field', name: 'figure' }) },
+  { value: "box.item.kind === 'circle' && b", body: { kind: 'and', left: readFrom({ kind: 'field', name: 'item' }) } },
+  {
+    value: "wrap.kind === 'full' ? wrap.inner.kind === 'circle' : b",
+    body: { kind: 'match', on: 'wrap', arms: [{ tag: 'full', body: readFrom({ kind: 'field', name: 'inner' }) }] },
+  },
+  { value: "s.kind === 'circle' && s.r > 1n", body: isCircle('s', [{ kind: 'if', cond: { kind: 'cmp', op: 'gt' }, then: yes, else: no }, no] as never) },
+])('the tag comparison $value is a match', ({ value, body }) => {
+  expect(bodyOf(tagSource(value), 'f')).toMatchObject(body)
+})
+
+test('a tag compared again where the variant is known is decided', () => {
+  const source = lines(
+    shape.trimEnd(),
+    'export function f(s: Figure, b: boolean): bigint {',
+    "  if (s.kind === 'circle' && b) return s.kind === 'circle' ? 1n : 2n",
+    '  return 3n',
+    '}',
+  )
+  expect(bodyOf(source, 'f')).toMatchObject({ kind: 'match', on: 's', arms: [{ tag: 'circle', body: { kind: 'if', then: { kind: 'int', value: '1' } } }] })
+})
+
+test('a tag the union does not have is not compared', () => {
+  const source = tagSource("held.figure.kind === 'oval'")
+  expect(compileSource(source).ok).toBe(false)
 })
 
 test('a loose tag comparison is S107', () => {

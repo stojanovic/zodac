@@ -51,6 +51,9 @@ const STRUCTURE: Readonly<Record<string, RegExp>> = {
   'plain-to-nullable': /\((\w+): \w+\): bigint \{\n {2}return .*\w+\(.+, .+\)/,
   'boolean-parameter': /\((\w+): bigint, (\w+): boolean\): bigint \{\n {2}return \2 \? .*\b\1\b.* : .*\b\1\b/,
   'null-check-of-boolean': /const (\w+) = \w+\.\w+\n {2}if \(\1 === null\) return (true|false)\n {2}return \1 (&&|\|\|) \w+\(\w+\.\w+, \1\) [<>]=? /,
+  'tag-compared': /\((\w+): \w+, \w+: boolean\): boolean \{\n {2}return .*\b\1\.kind [!=]== '\w+'/,
+  'tag-in-condition': /if \((\w+)\.kind (===|!==) '\w+' (&&|\|\|) \1\.\w+ [<>]=? .+\) return .+\n {2}return .+/,
+  'tag-through-field': /return (\w+)\.\w+\.kind [!=]== '\w+' \? .*\b\1\.\w+.* : /,
   'two-null-checks':
     /const (\w+) = \w+\.\w+\n {2}const (\w+) = \w+\.\w+\n {2}if \(\1 (=== null \|\| \2 === null|!== null && \2 !== null).*\) return .+\n {2}return .+/,
   'null-check-in-condition': /const (\w+) = \w+\.\w+\n {2}return \1 (=== null \|\||!== null &&) \1 [<>]=? /,
@@ -89,8 +92,8 @@ function expectAccepted(group: string, programs: readonly Program[]): void {
   expect(diagnostics).toEqual([])
 }
 
-test('VALUE_SHAPES has exactly the 41 names, each once, and the reference file has an example of each', () => {
-  expect(NAMES).toHaveLength(41)
+test('VALUE_SHAPES has exactly the 44 names, each once, and the reference file has an example of each', () => {
+  expect(NAMES).toHaveLength(44)
   expect(VALUE_SHAPES.map(({ shape }) => shape).toSorted()).toEqual(NAMES.toSorted())
   expect(NAMES.filter((shape) => !examples.has(shape))).toEqual([])
 })

@@ -56,7 +56,7 @@ function testOperands(site: Site, cond: ts.Expression, branches: Omit<Branches, 
   if (joined?.kind === 'not') return testOperands(site, joined.operand, { then: branches.else, else: branches.then })
   if (joined?.kind === 'and') return testOperands(site, joined.left, { ...branches, then: (after) => testOperands(after, joined.right, branches) })
   if (joined?.kind === 'or') return testOperands(site, joined.left, { ...branches, else: (after) => testOperands(after, joined.right, branches) })
-  const test = nullTest(site, cond) ?? plainTest(site, cond)
+  const test = nullTest(site, cond) ?? tagTest(site, cond) ?? plainTest(site, cond)
   const then = branches.then(test.then)
   const otherwise = branches.else(test.else)
   return then === undefined || otherwise === undefined ? undefined : test.build?.(then, otherwise)

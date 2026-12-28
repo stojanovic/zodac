@@ -285,6 +285,7 @@ Inline forms:
 | `entries m` | `m` |
 | `field r "key"`, `field r "value"` on an `entry` | `r.1`, `r.2` |
 
+- **A callback with an inline `match` or `let` as an operand of `&&`, `||` or `!`** has typed binders, `fun (total : Int) (hold : Hold) => …`. Lean puts such a `match` off, and would take the numbers after it for `Nat`.
 - **A callback that only applies a function value** to its own binders, in order (`apply (var callback__1) [var item__1]`, the frontend's form for a callback that is not an inline arrow), is passed as that value: `spends.filter (onOrBefore lastDay)`, `xs.foldl step init`. This holds for `fold`, `map`, `filter`, `every`, `some` and `sortBy`.
 - Arguments of `elementAt`, `slice`, `range`, `sortBy`, `uncons`, `IntMap.get`, `IntMap.set` and `IntMap.remove` are wrapped as call arguments; an index, a bound and a key are expected as `Int`, and `set`'s value as the map's value type. An `apply`'s arguments are expected at the function type's parameter types. A method's receiver (`map`, `filter`, `foldl`, `all`, `any`) is wrapped as a fold's array is.
 - **`equals` operands** are expected at the compared type `T`, so a `T` side of a `T | null` comparison becomes `some`. A side that is a `bin`, `and`, `or` or `not` is wrapped in `( )`; any other side, a call included, is bare.

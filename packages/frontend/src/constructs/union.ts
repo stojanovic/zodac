@@ -1,7 +1,7 @@
 import type { AstType, AstTypeDecl } from '../ast.ts'
 import { ts } from '../checker.ts'
 import { type Receiver, receiverOf, reject, type Site } from '../context.ts'
-import { instantiate, join, sameType, type Typed } from '../typed.ts'
+import { instantiate, join, letIn, sameType, type Typed } from '../typed.ts'
 import type { Test } from './conditional.ts'
 import { stripParens, tagLiteral } from './literal.ts'
 
@@ -47,44 +47,74 @@ function match(subject: Subject, arms: readonly Arm[], otherwise: Typed | null):
   return { kind: 'match', type, on: subject.on, union: subject.decl.name, arms, default: otherwise }
 }
 
-// x.tag === 'v' or !==, either way round: a match with one arm, the other branch as its default.
-export function tagTest(site: Site, cond: ts.Expression): Test | undefined {
+type TagComparison = { readonly access: ts.Expression; readonly literal: ts.Expression; readonly tag: string | boolean; readonly equal: boolean }
+
+// `… === 'v'` or `… !== 'v'`, either way round.
+function tagComparison(cond: ts.Expression): TagComparison | undefined {
   const test = stripParens(cond)
   if (!ts.isBinaryExpression(test)) return undefined
   const equal = test.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken
   if (!equal && test.operatorToken.kind !== ts.SyntaxKind.ExclamationEqualsEqualsToken) return undefined
   const rightTag = tagLiteral(test.right)
+  if (rightTag !== undefined) return { access: test.left, literal: test.right, tag: rightTag, equal }
   const leftTag = tagLiteral(test.left)
-  const [access, literal, tag] = rightTag !== undefined ? [test.left, test.right, rightTag] : leftTag !== undefined ? [test.right, test.left, leftTag] : []
-  if (access === undefined || literal === undefined || tag === undefined) return undefined
+  return leftTag === undefined ? undefined : { access: test.right, literal: test.left, tag: leftTag, equal }
+}
+
+/** The union variable whose variant is known when the condition is `outcome`. It may still be a `T | null` an earlier operand checks. */
+export function variantKnownWhen(site: Site, cond: ts.Expression, outcome: boolean): string | undefined {
+  const compared = tagComparison(cond)
+  const access = compared === undefined ? undefined : stripParens(compared.access)
+  if (compared?.equal !== outcome || access === undefined || !ts.isPropertyAccessExpression(access) || !ts.isIdentifier(access.expression)) return undefined
+  const type = site.scope.get(access.expression.text)
+  const union = type?.kind === 'nullable' ? type.inner : type
+  const decl = union?.kind === 'union' ? site.ctx.types.get(union.name) : undefined
+  return decl?.kind === 'union' && decl.tag === access.name.text ? access.expression.text : undefined
+}
+
+// A match with one arm, the other branch as its default. On a variable no test has narrowed yet, the arm narrows it.
+export function tagTest(site: Site, cond: ts.Expression): Test | undefined {
+  const compared = tagComparison(cond)
+  if (compared === undefined) return undefined
+  const { access, literal, tag, equal } = compared
   const subject = subjectOf(site, access)
-  if (subject === undefined) return undefined
+  if (subject === undefined) return readTagTest(site, compared)
   const failed: Test = { then: site, else: site, build: undefined }
-  if (subject === null) return failed
-  if (!tagsOf(subject.decl).includes(tag)) {
-    reject(site.ctx, 'S126', literal)
-    return failed
-  }
-  // With one variant the default would cover none, and Lean rejects a redundant alternative.
-  if (subject.decl.variants.length < 2) {
-    reject(site.ctx, 'S112', test)
-    return failed
-  }
+  if (subject === null || !isTested(site, subject.decl, { tag, literal })) return failed
   const arm = narrow(site, subject, tag)
   const build = (body: Typed, otherwise: Typed) => match(subject, [{ tag, body }], otherwise)
   if (equal) return { then: arm, else: site, build }
   return { then: site, else: arm, build: (then, otherwise) => build(otherwise, then) }
 }
 
-/** Whether a comparison that is no `tagTest` still compares a union's tag, with `x.tag` or the tag of a value read through fields. */
-export function comparesTag(site: Site, node: ts.BinaryExpression): boolean {
-  return [node.left, node.right].some((side, i) => {
-    const access = stripParens(side)
-    const literal = stripParens(i === 0 ? node.right : node.left)
-    if (tagLiteral(literal) === undefined || !ts.isPropertyAccessExpression(access) || access.questionDotToken !== undefined) return false
-    const type = fieldType(site, access.expression)
-    const decl = type?.kind === 'union' ? site.ctx.types.get(type.name) : undefined
-    return decl?.kind === 'union' && decl.tag === access.name.text
+function isTested(site: Site, decl: UnionDecl, { tag, literal }: Pick<TagComparison, 'tag' | 'literal'>): boolean {
+  if (!tagsOf(decl).includes(tag)) reject(site.ctx, 'S126', literal)
+  // With one variant the default would cover none, and Lean rejects a redundant alternative.
+  else if (decl.variants.length < 2) reject(site.ctx, 'S112', literal.parent)
+  else return true
+  return false
+}
+
+// The tag of a value read through fields, `rule.scope.kind`, which is bound first since a match is on a variable; or of a
+// variable whose variant is known, where the comparison is decided. Neither narrows anything.
+function readTagTest(site: Site, { access, literal, tag, equal }: TagComparison): Test | undefined {
+  const read = stripParens(access)
+  if (!ts.isPropertyAccessExpression(read) || read.questionDotToken !== undefined) return undefined
+  const type = fieldType(site, read.expression)
+  const decl = type?.kind === 'union' ? site.ctx.types.get(type.name) : undefined
+  if (decl?.kind !== 'union' || decl.tag !== read.name.text) return undefined
+  const unnarrowed = (build: Test['build']): Test => ({ then: site, else: site, build })
+  const narrowing = receiverOf(site, read)?.narrowing
+  if (narrowing !== undefined && 'variant' in narrowing) {
+    return unnarrowed((then, otherwise) => ((narrowing.variant === tag) === equal ? then : otherwise))
+  }
+  const { ctx, scope, narrowings } = site
+  const value = isTested(site, decl, { tag, literal }) ? ctx.compile.expr({ ctx, scope, narrowings }, read.expression) : undefined
+  if (value === undefined) return unnarrowed(undefined)
+  return unnarrowed((then, otherwise) => {
+    const on = value.kind === 'var' ? value.name : 'union__read'
+    const matched = match({ on, decl }, [{ tag, body: equal ? then : otherwise }], equal ? otherwise : then)
+    return matched === undefined || value.kind === 'var' ? matched : letIn(value.type, { name: on, value, body: matched })
   })
 }
 

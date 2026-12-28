@@ -57,24 +57,22 @@ export function paid(payment: Payment): bigint {
 }
 ```
 
-Compare a tag with `===` only as the whole condition of an `if` or a ternary, and only on a variable: `if (payment.kind === 'card')`. To use the answer inside a larger expression, write a function that takes the union and switches on it, and call that:
+Compare a tag with `===` or `!==` anywhere a boolean fits. After the comparison, the fields of that variant can be read:
 
 ```ts
-export type Method = { readonly kind: 'card' } | { readonly kind: 'cash' }
-
-export function isCard(method: Method): boolean {
-  switch (method.kind) {
-    case 'card':
-      return true
-    case 'cash':
-      return false
-  }
-}
+export type Method = { readonly kind: 'card'; readonly fee: bigint } | { readonly kind: 'cash' }
+export type Order = { readonly method: Method; readonly total: bigint }
 
 export function needsCheck(method: Method, amount: bigint): boolean {
-  return isCard(method) && amount > 100n
+  return method.kind === 'card' && amount > method.fee
+}
+
+export function isCash(order: Order): boolean {
+  return order.method.kind === 'cash'
 }
 ```
+
+To read a variant's fields, the union has to be in a variable. Write `const method = order.method` first and compare `method.kind`.
 
 ## Division
 
@@ -408,12 +406,6 @@ export function f(m: Mark): bigint {
       break
   }
   return 1n
-}
-
-// S135: call a function that takes the union and switches on it
-export type State = { readonly kind: 'draft' } | { readonly kind: 'sent' }
-export function f(state: State, ready: boolean): boolean {
-  return state.kind === 'draft' && ready
 }
 
 // S136: compare n itself, and check the rest in another function

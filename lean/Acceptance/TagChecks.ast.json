@@ -1,0 +1,2069 @@
+{
+  "version": 5,
+  "source": "examples/golden/fixtures/tag-checks.theorem.ts",
+  "types": [
+    {
+      "kind": "union",
+      "name": "Scope",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "all"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "category"
+              }
+            },
+            {
+              "name": "id",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "medical"
+              }
+            },
+            {
+              "name": "level",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "Status",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "active"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "lifted"
+              }
+            },
+            {
+              "name": "day",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Hold",
+      "fields": [
+        {
+          "name": "scope",
+          "type": {
+            "kind": "union",
+            "name": "Scope"
+          }
+        },
+        {
+          "name": "status",
+          "type": {
+            "kind": "union",
+            "name": "Status"
+          }
+        },
+        {
+          "name": "rank",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "File",
+      "fields": [
+        {
+          "name": "hold",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        },
+        {
+          "name": "spare",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "union",
+              "name": "Scope"
+            }
+          }
+        },
+        {
+          "name": "flag",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "Tree",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "leaf"
+              }
+            },
+            {
+              "name": "n",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "node"
+              }
+            },
+            {
+              "name": "left",
+              "type": {
+                "kind": "union",
+                "name": "Tree"
+              }
+            },
+            {
+              "name": "right",
+              "type": {
+                "kind": "union",
+                "name": "Tree"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "Switch",
+      "tag": "on",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "on",
+              "type": {
+                "kind": "literal",
+                "value": true
+              }
+            },
+            {
+              "name": "n",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "on",
+              "type": {
+                "kind": "literal",
+                "value": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "loopTag__loop1",
+      "fields": [
+        {
+          "name": "total__loop1",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "seen__loop1",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "isAll",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "union",
+            "name": "Scope"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "match",
+        "on": "s",
+        "union": "Scope",
+        "arms": [
+          {
+            "tag": "all",
+            "body": {
+              "kind": "bool",
+              "value": true
+            }
+          }
+        ],
+        "default": {
+          "kind": "bool",
+          "value": false
+        }
+      }
+    },
+    {
+      "name": "notAll",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "union",
+            "name": "Scope"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "match",
+        "on": "s",
+        "union": "Scope",
+        "arms": [
+          {
+            "tag": "all",
+            "body": {
+              "kind": "bool",
+              "value": false
+            }
+          }
+        ],
+        "default": {
+          "kind": "bool",
+          "value": true
+        }
+      }
+    },
+    {
+      "name": "andFlag",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "union",
+            "name": "Scope"
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "and",
+        "left": {
+          "kind": "match",
+          "on": "s",
+          "union": "Scope",
+          "arms": [
+            {
+              "tag": "medical",
+              "body": {
+                "kind": "bool",
+                "value": true
+              }
+            }
+          ],
+          "default": {
+            "kind": "bool",
+            "value": false
+          }
+        },
+        "right": {
+          "kind": "var",
+          "name": "b"
+        }
+      }
+    },
+    {
+      "name": "orFlag",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "union",
+            "name": "Scope"
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "or",
+        "left": {
+          "kind": "var",
+          "name": "b"
+        },
+        "right": {
+          "kind": "not",
+          "operand": {
+            "kind": "match",
+            "on": "s",
+            "union": "Scope",
+            "arms": [
+              {
+                "tag": "all",
+                "body": {
+                  "kind": "bool",
+                  "value": true
+                }
+              }
+            ],
+            "default": {
+              "kind": "bool",
+              "value": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "readsVariant",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "union",
+            "name": "Scope"
+          }
+        },
+        {
+          "name": "id",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "match",
+        "on": "s",
+        "union": "Scope",
+        "arms": [
+          {
+            "tag": "category",
+            "body": {
+              "kind": "if",
+              "cond": {
+                "kind": "cmp",
+                "op": "eq",
+                "left": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "s"
+                  },
+                  "name": "id"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "id"
+                }
+              },
+              "then": {
+                "kind": "bool",
+                "value": true
+              },
+              "else": {
+                "kind": "bool",
+                "value": false
+              }
+            }
+          }
+        ],
+        "default": {
+          "kind": "bool",
+          "value": false
+        }
+      }
+    },
+    {
+      "name": "throughField",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "let",
+        "name": "union__read",
+        "type": {
+          "kind": "union",
+          "name": "Status"
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "h"
+          },
+          "name": "status"
+        },
+        "body": {
+          "kind": "match",
+          "on": "union__read",
+          "union": "Status",
+          "arms": [
+            {
+              "tag": "lifted",
+              "body": {
+                "kind": "bool",
+                "value": true
+              }
+            }
+          ],
+          "default": {
+            "kind": "bool",
+            "value": false
+          }
+        }
+      }
+    },
+    {
+      "name": "throughTwo",
+      "params": [
+        {
+          "name": "f",
+          "type": {
+            "kind": "record",
+            "name": "File"
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "and",
+          "left": {
+            "kind": "let",
+            "name": "union__read",
+            "type": {
+              "kind": "union",
+              "name": "Status"
+            },
+            "value": {
+              "kind": "field",
+              "record": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "f"
+                },
+                "name": "hold"
+              },
+              "name": "status"
+            },
+            "body": {
+              "kind": "match",
+              "on": "union__read",
+              "union": "Status",
+              "arms": [
+                {
+                  "tag": "lifted",
+                  "body": {
+                    "kind": "bool",
+                    "value": true
+                  }
+                }
+              ],
+              "default": {
+                "kind": "bool",
+                "value": false
+              }
+            }
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "gt",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "f"
+                },
+                "name": "hold"
+              },
+              "name": "rank"
+            },
+            "right": {
+              "kind": "var",
+              "name": "n"
+            }
+          }
+        },
+        "then": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "1"
+          }
+        },
+        "else": {
+          "kind": "let",
+          "name": "union__read",
+          "type": {
+            "kind": "union",
+            "name": "Scope"
+          },
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "f"
+              },
+              "name": "hold"
+            },
+            "name": "scope"
+          },
+          "body": {
+            "kind": "match",
+            "on": "union__read",
+            "union": "Scope",
+            "arms": [
+              {
+                "tag": "all",
+                "body": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              }
+            ],
+            "default": {
+              "kind": "int",
+              "value": "2"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "throughFieldIf",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "union__read",
+        "type": {
+          "kind": "union",
+          "name": "Status"
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "h"
+          },
+          "name": "status"
+        },
+        "body": {
+          "kind": "match",
+          "on": "union__read",
+          "union": "Status",
+          "arms": [
+            {
+              "tag": "lifted",
+              "body": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "h"
+                },
+                "name": "rank"
+              }
+            }
+          ],
+          "default": {
+            "kind": "int",
+            "value": "0"
+          }
+        }
+      }
+    },
+    {
+      "name": "guard",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "union",
+            "name": "Scope"
+          }
+        },
+        {
+          "name": "t",
+          "type": {
+            "kind": "union",
+            "name": "Status"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "match",
+        "on": "s",
+        "union": "Scope",
+        "arms": [
+          {
+            "tag": "category",
+            "body": {
+              "kind": "match",
+              "on": "t",
+              "union": "Status",
+              "arms": [
+                {
+                  "tag": "lifted",
+                  "body": {
+                    "kind": "bin",
+                    "op": "add",
+                    "left": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "s"
+                      },
+                      "name": "id"
+                    },
+                    "right": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "t"
+                      },
+                      "name": "day"
+                    }
+                  }
+                }
+              ],
+              "default": {
+                "kind": "int",
+                "value": "0"
+              }
+            }
+          }
+        ],
+        "default": {
+          "kind": "int",
+          "value": "0"
+        }
+      }
+    },
+    {
+      "name": "mixed",
+      "params": [
+        {
+          "name": "f",
+          "type": {
+            "kind": "record",
+            "name": "File"
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "spare",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "union",
+            "name": "Scope"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "f"
+          },
+          "name": "spare"
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "spare"
+          },
+          "then": {
+            "kind": "var",
+            "name": "n"
+          },
+          "else": {
+            "kind": "match",
+            "on": "spare",
+            "union": "Scope",
+            "arms": [
+              {
+                "tag": "all",
+                "body": {
+                  "kind": "var",
+                  "name": "n"
+                }
+              }
+            ],
+            "default": {
+              "kind": "match",
+              "on": "spare",
+              "union": "Scope",
+              "arms": [
+                {
+                  "tag": "category",
+                  "body": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "spare"
+                    },
+                    "name": "id"
+                  }
+                }
+              ],
+              "default": {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "var",
+                  "name": "n"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "nullAndTag",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "union",
+              "name": "Scope"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "s"
+        },
+        "then": {
+          "kind": "int",
+          "value": "1"
+        },
+        "else": {
+          "kind": "match",
+          "on": "s",
+          "union": "Scope",
+          "arms": [
+            {
+              "tag": "medical",
+              "body": {
+                "kind": "if",
+                "cond": {
+                  "kind": "cmp",
+                  "op": "gt",
+                  "left": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "s"
+                    },
+                    "name": "level"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "3"
+                  }
+                },
+                "then": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "s"
+                  },
+                  "name": "level"
+                },
+                "else": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              }
+            }
+          ],
+          "default": {
+            "kind": "int",
+            "value": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "retested",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "union",
+            "name": "Scope"
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "or",
+          "left": {
+            "kind": "match",
+            "on": "s",
+            "union": "Scope",
+            "arms": [
+              {
+                "tag": "all",
+                "body": {
+                  "kind": "bool",
+                  "value": true
+                }
+              }
+            ],
+            "default": {
+              "kind": "bool",
+              "value": false
+            }
+          },
+          "right": {
+            "kind": "var",
+            "name": "b"
+          }
+        },
+        "then": {
+          "kind": "match",
+          "on": "s",
+          "union": "Scope",
+          "arms": [
+            {
+              "tag": "all",
+              "body": {
+                "kind": "int",
+                "value": "1"
+              }
+            }
+          ],
+          "default": {
+            "kind": "int",
+            "value": "2"
+          }
+        },
+        "else": {
+          "kind": "int",
+          "value": "3"
+        }
+      }
+    },
+    {
+      "name": "countMedical",
+      "params": [
+        {
+          "name": "holds",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Hold"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "length",
+        "array": {
+          "kind": "filter",
+          "array": {
+            "kind": "var",
+            "name": "holds"
+          },
+          "item": "h",
+          "body": {
+            "kind": "and",
+            "left": {
+              "kind": "let",
+              "name": "union__read",
+              "type": {
+                "kind": "union",
+                "name": "Scope"
+              },
+              "value": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "h"
+                },
+                "name": "scope"
+              },
+              "body": {
+                "kind": "match",
+                "on": "union__read",
+                "union": "Scope",
+                "arms": [
+                  {
+                    "tag": "medical",
+                    "body": {
+                      "kind": "bool",
+                      "value": true
+                    }
+                  }
+                ],
+                "default": {
+                  "kind": "bool",
+                  "value": false
+                }
+              }
+            },
+            "right": {
+              "kind": "let",
+              "name": "union__read",
+              "type": {
+                "kind": "union",
+                "name": "Status"
+              },
+              "value": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "h"
+                },
+                "name": "status"
+              },
+              "body": {
+                "kind": "match",
+                "on": "union__read",
+                "union": "Status",
+                "arms": [
+                  {
+                    "tag": "lifted",
+                    "body": {
+                      "kind": "bool",
+                      "value": false
+                    }
+                  }
+                ],
+                "default": {
+                  "kind": "bool",
+                  "value": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "anyOf",
+      "params": [
+        {
+          "name": "holds",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Hold"
+            }
+          }
+        },
+        {
+          "name": "id",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "some",
+        "array": {
+          "kind": "var",
+          "name": "holds"
+        },
+        "item": "h",
+        "body": {
+          "kind": "let",
+          "name": "s",
+          "type": {
+            "kind": "union",
+            "name": "Scope"
+          },
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "h"
+            },
+            "name": "scope"
+          },
+          "body": {
+            "kind": "match",
+            "on": "s",
+            "union": "Scope",
+            "arms": [
+              {
+                "tag": "all",
+                "body": {
+                  "kind": "bool",
+                  "value": true
+                }
+              }
+            ],
+            "default": {
+              "kind": "match",
+              "on": "s",
+              "union": "Scope",
+              "arms": [
+                {
+                  "tag": "category",
+                  "body": {
+                    "kind": "if",
+                    "cond": {
+                      "kind": "cmp",
+                      "op": "eq",
+                      "left": {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "s"
+                        },
+                        "name": "id"
+                      },
+                      "right": {
+                        "kind": "var",
+                        "name": "id"
+                      }
+                    },
+                    "then": {
+                      "kind": "bool",
+                      "value": true
+                    },
+                    "else": {
+                      "kind": "bool",
+                      "value": false
+                    }
+                  }
+                }
+              ],
+              "default": {
+                "kind": "bool",
+                "value": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "loopTag",
+      "params": [
+        {
+          "name": "holds",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Hold"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "total",
+        "type": {
+          "kind": "int"
+        },
+        "value": {
+          "kind": "int",
+          "value": "0"
+        },
+        "body": {
+          "kind": "let",
+          "name": "seen",
+          "type": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "bool",
+            "value": false
+          },
+          "body": {
+            "kind": "let",
+            "name": "loop1__state",
+            "type": {
+              "kind": "record",
+              "name": "loopTag__loop1"
+            },
+            "value": {
+              "kind": "fold",
+              "array": {
+                "kind": "var",
+                "name": "holds"
+              },
+              "init": {
+                "kind": "record",
+                "type": "loopTag__loop1",
+                "fields": [
+                  {
+                    "name": "total__loop1",
+                    "value": {
+                      "kind": "var",
+                      "name": "total"
+                    }
+                  },
+                  {
+                    "name": "seen__loop1",
+                    "value": {
+                      "kind": "var",
+                      "name": "seen"
+                    }
+                  }
+                ]
+              },
+              "acc": "loop1__state",
+              "item": "h",
+              "body": {
+                "kind": "let",
+                "name": "loop1__join1",
+                "type": {
+                  "kind": "record",
+                  "name": "loopTag__loop1"
+                },
+                "value": {
+                  "kind": "if",
+                  "cond": {
+                    "kind": "or",
+                    "left": {
+                      "kind": "let",
+                      "name": "union__read",
+                      "type": {
+                        "kind": "union",
+                        "name": "Status"
+                      },
+                      "value": {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "h"
+                        },
+                        "name": "status"
+                      },
+                      "body": {
+                        "kind": "match",
+                        "on": "union__read",
+                        "union": "Status",
+                        "arms": [
+                          {
+                            "tag": "lifted",
+                            "body": {
+                              "kind": "bool",
+                              "value": true
+                            }
+                          }
+                        ],
+                        "default": {
+                          "kind": "bool",
+                          "value": false
+                        }
+                      }
+                    },
+                    "right": {
+                      "kind": "cmp",
+                      "op": "gt",
+                      "left": {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "h"
+                        },
+                        "name": "rank"
+                      },
+                      "right": {
+                        "kind": "int",
+                        "value": "3"
+                      }
+                    }
+                  },
+                  "then": {
+                    "kind": "record",
+                    "type": "loopTag__loop1",
+                    "fields": [
+                      {
+                        "name": "total__loop1",
+                        "value": {
+                          "kind": "bin",
+                          "op": "add",
+                          "left": {
+                            "kind": "field",
+                            "record": {
+                              "kind": "var",
+                              "name": "loop1__state"
+                            },
+                            "name": "total__loop1"
+                          },
+                          "right": {
+                            "kind": "field",
+                            "record": {
+                              "kind": "var",
+                              "name": "h"
+                            },
+                            "name": "rank"
+                          }
+                        }
+                      },
+                      {
+                        "name": "seen__loop1",
+                        "value": {
+                          "kind": "field",
+                          "record": {
+                            "kind": "var",
+                            "name": "loop1__state"
+                          },
+                          "name": "seen__loop1"
+                        }
+                      }
+                    ]
+                  },
+                  "else": {
+                    "kind": "record",
+                    "type": "loopTag__loop1",
+                    "fields": [
+                      {
+                        "name": "total__loop1",
+                        "value": {
+                          "kind": "field",
+                          "record": {
+                            "kind": "var",
+                            "name": "loop1__state"
+                          },
+                          "name": "total__loop1"
+                        }
+                      },
+                      {
+                        "name": "seen__loop1",
+                        "value": {
+                          "kind": "field",
+                          "record": {
+                            "kind": "var",
+                            "name": "loop1__state"
+                          },
+                          "name": "seen__loop1"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "body": {
+                  "kind": "let",
+                  "name": "total",
+                  "type": {
+                    "kind": "int"
+                  },
+                  "value": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "loop1__join1"
+                    },
+                    "name": "total__loop1"
+                  },
+                  "body": {
+                    "kind": "let",
+                    "name": "seen",
+                    "type": {
+                      "kind": "bool"
+                    },
+                    "value": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "loop1__join1"
+                      },
+                      "name": "seen__loop1"
+                    },
+                    "body": {
+                      "kind": "let",
+                      "name": "union__read",
+                      "type": {
+                        "kind": "union",
+                        "name": "Scope"
+                      },
+                      "value": {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "h"
+                        },
+                        "name": "scope"
+                      },
+                      "body": {
+                        "kind": "match",
+                        "on": "union__read",
+                        "union": "Scope",
+                        "arms": [
+                          {
+                            "tag": "all",
+                            "body": {
+                              "kind": "record",
+                              "type": "loopTag__loop1",
+                              "fields": [
+                                {
+                                  "name": "total__loop1",
+                                  "value": {
+                                    "kind": "var",
+                                    "name": "total"
+                                  }
+                                },
+                                {
+                                  "name": "seen__loop1",
+                                  "value": {
+                                    "kind": "bool",
+                                    "value": true
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ],
+                        "default": {
+                          "kind": "record",
+                          "type": "loopTag__loop1",
+                          "fields": [
+                            {
+                              "name": "total__loop1",
+                              "value": {
+                                "kind": "var",
+                                "name": "total"
+                              }
+                            },
+                            {
+                              "name": "seen__loop1",
+                              "value": {
+                                "kind": "var",
+                                "name": "seen"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "body": {
+              "kind": "let",
+              "name": "total",
+              "type": {
+                "kind": "int"
+              },
+              "value": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "loop1__state"
+                },
+                "name": "total__loop1"
+              },
+              "body": {
+                "kind": "let",
+                "name": "seen",
+                "type": {
+                  "kind": "bool"
+                },
+                "value": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "loop1__state"
+                  },
+                  "name": "seen__loop1"
+                },
+                "body": {
+                  "kind": "if",
+                  "cond": {
+                    "kind": "var",
+                    "name": "seen"
+                  },
+                  "then": {
+                    "kind": "var",
+                    "name": "total"
+                  },
+                  "else": {
+                    "kind": "int",
+                    "value": "0"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "compareTwo",
+      "params": [
+        {
+          "name": "a",
+          "type": {
+            "kind": "union",
+            "name": "Scope"
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "kind": "union",
+            "name": "Scope"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "cmp",
+        "op": "eq",
+        "left": {
+          "kind": "match",
+          "on": "a",
+          "union": "Scope",
+          "arms": [
+            {
+              "tag": "all",
+              "body": {
+                "kind": "bool",
+                "value": true
+              }
+            }
+          ],
+          "default": {
+            "kind": "bool",
+            "value": false
+          }
+        },
+        "right": {
+          "kind": "match",
+          "on": "b",
+          "union": "Scope",
+          "arms": [
+            {
+              "tag": "all",
+              "body": {
+                "kind": "bool",
+                "value": true
+              }
+            }
+          ],
+          "default": {
+            "kind": "bool",
+            "value": false
+          }
+        }
+      }
+    },
+    {
+      "name": "passedOn",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "union",
+            "name": "Scope"
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "bin",
+          "op": "mul",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "2"
+          }
+        },
+        "right": {
+          "kind": "if",
+          "cond": {
+            "kind": "or",
+            "left": {
+              "kind": "call",
+              "fn": "isAll",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "s"
+                }
+              ]
+            },
+            "right": {
+              "kind": "match",
+              "on": "s",
+              "union": "Scope",
+              "arms": [
+                {
+                  "tag": "medical",
+                  "body": {
+                    "kind": "bool",
+                    "value": true
+                  }
+                }
+              ],
+              "default": {
+                "kind": "bool",
+                "value": false
+              }
+            }
+          },
+          "then": {
+            "kind": "int",
+            "value": "1"
+          },
+          "else": {
+            "kind": "int",
+            "value": "0"
+          }
+        }
+      }
+    },
+    {
+      "name": "treeHasLeft",
+      "params": [
+        {
+          "name": "t",
+          "type": {
+            "kind": "union",
+            "name": "Tree"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "match",
+        "on": "t",
+        "union": "Tree",
+        "arms": [
+          {
+            "tag": "node",
+            "body": {
+              "kind": "let",
+              "name": "union__read",
+              "type": {
+                "kind": "union",
+                "name": "Tree"
+              },
+              "value": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "t"
+                },
+                "name": "left"
+              },
+              "body": {
+                "kind": "match",
+                "on": "union__read",
+                "union": "Tree",
+                "arms": [
+                  {
+                    "tag": "leaf",
+                    "body": {
+                      "kind": "int",
+                      "value": "1"
+                    }
+                  }
+                ],
+                "default": {
+                  "kind": "int",
+                  "value": "0"
+                }
+              }
+            }
+          }
+        ],
+        "default": {
+          "kind": "int",
+          "value": "0"
+        }
+      }
+    },
+    {
+      "name": "depth",
+      "params": [
+        {
+          "name": "t",
+          "type": {
+            "kind": "union",
+            "name": "Tree"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "union",
+        "param": "t"
+      },
+      "body": {
+        "kind": "match",
+        "on": "t",
+        "union": "Tree",
+        "arms": [
+          {
+            "tag": "leaf",
+            "body": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "t"
+              },
+              "name": "n"
+            }
+          },
+          {
+            "tag": "node",
+            "body": {
+              "kind": "bin",
+              "op": "add",
+              "left": {
+                "kind": "call",
+                "fn": "depth",
+                "args": [
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "t"
+                    },
+                    "name": "left"
+                  }
+                ]
+              },
+              "right": {
+                "kind": "let",
+                "name": "union__read",
+                "type": {
+                  "kind": "union",
+                  "name": "Tree"
+                },
+                "value": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "t"
+                  },
+                  "name": "right"
+                },
+                "body": {
+                  "kind": "match",
+                  "on": "union__read",
+                  "union": "Tree",
+                  "arms": [
+                    {
+                      "tag": "leaf",
+                      "body": {
+                        "kind": "int",
+                        "value": "1"
+                      }
+                    }
+                  ],
+                  "default": {
+                    "kind": "call",
+                    "fn": "depth",
+                    "args": [
+                      {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "t"
+                        },
+                        "name": "right"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "default": null
+      }
+    },
+    {
+      "name": "boolTag",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "union",
+            "name": "Switch"
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "match",
+        "on": "s",
+        "union": "Switch",
+        "arms": [
+          {
+            "tag": true,
+            "body": {
+              "kind": "if",
+              "cond": {
+                "kind": "cmp",
+                "op": "gt",
+                "left": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "s"
+                  },
+                  "name": "n"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "n"
+                }
+              },
+              "then": {
+                "kind": "bool",
+                "value": true
+              },
+              "else": {
+                "kind": "bool",
+                "value": false
+              }
+            }
+          }
+        ],
+        "default": {
+          "kind": "bool",
+          "value": false
+        }
+      }
+    },
+    {
+      "name": "countdown",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "s",
+          "type": {
+            "kind": "union",
+            "name": "Scope"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "countdown",
+        "param": "n"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "le",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "match",
+          "on": "s",
+          "union": "Scope",
+          "arms": [
+            {
+              "tag": "all",
+              "body": {
+                "kind": "int",
+                "value": "1"
+              }
+            }
+          ],
+          "default": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "else": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "call",
+            "fn": "countdown",
+            "args": [
+              {
+                "kind": "bin",
+                "op": "sub",
+                "left": {
+                  "kind": "var",
+                  "name": "n"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              },
+              {
+                "kind": "var",
+                "name": "s"
+              }
+            ]
+          },
+          "right": {
+            "kind": "match",
+            "on": "s",
+            "union": "Scope",
+            "arms": [
+              {
+                "tag": "medical",
+                "body": {
+                  "kind": "if",
+                  "cond": {
+                    "kind": "cmp",
+                    "op": "gt",
+                    "left": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "s"
+                      },
+                      "name": "level"
+                    },
+                    "right": {
+                      "kind": "var",
+                      "name": "n"
+                    }
+                  },
+                  "then": {
+                    "kind": "int",
+                    "value": "1"
+                  },
+                  "else": {
+                    "kind": "int",
+                    "value": "2"
+                  }
+                }
+              }
+            ],
+            "default": {
+              "kind": "int",
+              "value": "2"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

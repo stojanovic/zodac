@@ -123,11 +123,6 @@ export const DIAGNOSTICS = {
     reason: "A module's Lean call table extends its last import's table, so every other imported file must be one the last import also imports.",
     rewrite: 'Import the files in a chain: make the last imported file import the others, or move what this file uses into one of them.',
   },
-  S135: {
-    construct: "a union's tag compared inside an expression: k.kind === 'a' && b, return k.kind === 'a', rule.scope.kind === 'a'",
-    reason: "A union's tag is compared only as the whole condition of an if or a ternary, on a variable that holds the union.",
-    rewrite: 'Write a function that takes the union as its parameter, switches on the tag and returns true or false, and call it here.',
-  },
   S136: {
     construct: 'a Checked condition that computes: n % 2n === 0n, n + 1n > 5n, n > 0n && true',
     reason: "A Checked brand's condition becomes part of its Lean type, so it only compares its parameter with literals.",
@@ -140,7 +135,7 @@ export const DIAGNOSTICS = {
       'Pass the value itself: write g: bigint, use g instead of g(), and call the function where the value is passed. A declared function without parameters, such as maxAmount(): bigint, is allowed.',
   },
   S138: {
-    construct: 'null checks joined by && or || that lead to the same code on more than 32 paths',
+    construct: 'null checks or tag comparisons joined by && or || that lead to the same code on more than 32 paths',
     reason: 'Each check becomes a case of its own in Lean, and the code several cases lead to is written once for each of them.',
     rewrite: 'Move the code after the checks into a function and call it, or write the checks as separate ifs that each return.',
   },

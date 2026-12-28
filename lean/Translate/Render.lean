@@ -418,6 +418,28 @@ def Step.text (typed : Bool) : Step → Option String
       pure s!"(fun {" ".intercalate names} => ({body} : {renderTy r}))"
     else some s!"(fun {" ".intercalate (binders.map (·.1))} => {body})"
 
+private def children : Ast.Expr → List Ast.Expr
+  | .int _ | .var _ | .bool _ | .str _ | .null | .emptyMap _ => []
+  | .field a _ | .not a | .cast _ a | .ok a | .err a | .length a | .size a | .entries a | .uncons a => [a]
+  | .bin _ a b | .and a b | .or a b | .coalesce a b | .divide _ a b | .concat a b | .elementAt a b | .range a b
+  | .equals _ _ a b | .mapGet a b | .mapRemove a b | .let_ _ _ a b | .matchResult _ a b | .map a _ b | .filter a _ b
+  | .sortBy a _ b | .every a _ b | .any a _ b => [a, b]
+  | .ite a b c | .ifNull a b c | .slice a b c | .mapSet a b c | .foldl a b _ _ c => [a, b, c]
+  | .record _ fs | .update _ _ _ fs => fs.map (·.2)
+  | .call _ args | .array args => args
+  | .apply fn args => fn :: args
+  | .closure .. => []
+  | .match_ _ _ _ arms d => arms.map (·.2) ++ d.toList
+
+private partial def subterms (e : Ast.Expr) : List Ast.Expr :=
+  e :: (children e).flatMap subterms
+
+private def matchesInside (s : Scope) (e : Ast.Expr) : Bool :=
+  (subterms e).any fun
+    | .and a b | .or a b => s.branching a || s.branching b
+    | .not a => s.branching a
+    | _ => false
+
 mutual
 /-- An expression where Lean expects `want`: a checked value reads `.val` where an `Int` is expected, and a `T`
 becomes `some` where a `T | null` is. -/
@@ -591,7 +613,10 @@ partial def itemStep (s : Scope) (xs : Ast.Expr) (callback : String × Ast.Expr 
   | none => .lambda [(item, (typeOf s xs).bind elementTy)] (inline (s.itemScope xs item) (some result) body, some result)
 
 partial def stepText (s : Scope) (e : Ast.Expr) : String :=
-  ((step s e).bind (·.text false)).getD unrenderable
+  let found := step s e
+  -- Lean puts off an inline `match` inside `&&`, `||` or `!`, and without the binders' types it takes the numbers after it for `Nat`.
+  let typed := if matchesInside s e then found.bind (·.text true) else none
+  ((typed <|> found.bind (·.text false))).getD unrenderable
 
 /-- A union value: `.v a1 a2`, its non-tag field values in the variant's declared order. -/
 partial def variant (s : Scope) (u : String) (fs : List (String × Ast.Expr)) : String :=
@@ -779,22 +804,6 @@ private def unionBlock (name tag : String) (variants : List (List Ast.Field)) : 
   cases.map fun (c, args, fields) =>
     let applied := if args.isEmpty then s!"{name}.{c}" else s!"({name}.{c}{names args})"
     s!"@[translation_simp] theorem {name}.encode__{c}{typed args} :\n    encode {applied} = {record "encode" fields} := rfl"
-
-private def children : Ast.Expr → List Ast.Expr
-  | .int _ | .var _ | .bool _ | .str _ | .null | .emptyMap _ => []
-  | .field a _ | .not a | .cast _ a | .ok a | .err a | .length a | .size a | .entries a | .uncons a => [a]
-  | .bin _ a b | .and a b | .or a b | .coalesce a b | .divide _ a b | .concat a b | .elementAt a b | .range a b
-  | .equals _ _ a b | .mapGet a b | .mapRemove a b | .let_ _ _ a b | .matchResult _ a b | .map a _ b | .filter a _ b
-  | .sortBy a _ b | .every a _ b | .any a _ b => [a, b]
-  | .ite a b c | .ifNull a b c | .slice a b c | .mapSet a b c | .foldl a b _ _ c => [a, b, c]
-  | .record _ fs | .update _ _ _ fs => fs.map (·.2)
-  | .call _ args | .array args => args
-  | .apply fn args => fn :: args
-  | .closure .. => []
-  | .match_ _ _ _ arms d => arms.map (·.2) ++ d.toList
-
-private partial def subterms (e : Ast.Expr) : List Ast.Expr :=
-  e :: (children e).flatMap subterms
 
 /-- Every expression in the module: its function bodies and its brand predicates, and everything inside them. -/
 private def moduleExprs (m : Ast.Module) : List Ast.Expr :=
@@ -1176,10 +1185,12 @@ private def ambiguous : List Site → Bool
   | [] => false
   | st :: rest => rest.any (fun o => shadows (lemmaRank o.expr) (lemmaRank st.expr) && st.sameElement o) || ambiguous rest
 
-/-- Whether `e` branches on whether a value it holds is null: `let v = …; if (v === null)`. A `??` needs no
-split, and a union `match` is not split in a step's goal, hinted or not, so neither gets a hint. -/
+/-- Whether `e` branches on whether a value it holds is null, `let v = …; if (v === null)`, or on a union's tag. A `??`
+needs no split, so it gets no hint. -/
 private def branches (e : Ast.Expr) : Bool :=
-  (subterms e).any (· matches .ifNull ..)
+  (subterms e).any fun
+    | .ifNull .. | .match_ .. => true
+    | _ => false
 
 /-- What a body evaluates to past its `let`s, a final variable read as the value its `let` binds: the goal the proof
 reaches once `simp` has substituted them, as in a loop's `let total = fold(…); total`. -/

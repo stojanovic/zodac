@@ -514,3 +514,19 @@ export function lowestPrice(lines: readonly Line[]): bigint {
   }
   return lowest ?? 0n
 }
+
+// tag-compared
+export function isOpenOr(status: Status, forced: boolean): boolean {
+  return status.kind === 'active' || forced
+}
+
+// tag-in-condition
+export function largeFixed(discount: Discount, least: bigint): bigint {
+  if (discount.kind === 'fixed' && discount.amount > least) return discount.amount - least
+  return 0n
+}
+
+// tag-through-field
+export function openTotal(order: Order): bigint {
+  return order.status.kind === 'active' ? order.total : 0n
+}

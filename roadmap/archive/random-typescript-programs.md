@@ -706,6 +706,7 @@ context:
 16. **A function type without parameters has its own code, S137, which says to pass the value.** [Repair] Asked for by the developer, because S112 does not say what to do. A declared function without parameters, such as `dayMs(): bigint`, stays allowed, and a test holds that.
 17. **A `reduce` that starts from a narrower value than its accumulator binds the start at the accumulator's type.** [Repair] The definitions did not build before. Chose `let init__fold = start` over a type on every `fold` of the AST, which would change a format that three readers share.
 18. **Null checks joined by `&&`, `||` and `!` narrow, as in TypeScript.** [Migrate] Asked for by the developer, who accepted the design and the limit after the agent had chosen them. The frontend writes one test per operand, nested, only when a later operand or a branch reads the name. **Options**: (a) this, which repeats the code several checks lead to; (b) keep one condition and add a cast to the AST for the narrowed reads, which Lean would have to be shown is safe. Chose (a) because it uses nodes that are already proven. S138 stops the repetition at 32 copies. Tag comparisons in a joined condition stay S135.
+19. **A tag comparison is allowed anywhere a boolean fits.** [Migrate] Replaces the decision of phase 6 to reject it with S135 (D-20261225-ea1845). Approved by the developer, who accepted the details after the agent had chosen them: it is a `match` with `true` and `false`, a joined condition is taken apart as for null checks, with the same limit of 32 copies, and a union read through fields is bound first. S135 is retired. Chose this over a new AST node, because `match` is already proven.
 
 ## Open risks for the end-of-run review
 
@@ -1111,5 +1112,23 @@ After the run:
 
 🔍 Known gaps:
 - A null check on a field, `order.fees === null || …`, still needs a `const` first.
+- These changes were not reviewed by a second agent.
+---
+
+---
+**Progress Update - Tag comparisons as values** (2026-12-26)
+
+✅ Completed
+- **The outside trial passed** on `f9742a0`: 23 of 23 functions proven with nothing rewritten for the prover, and the 6 existing theorems about the function prove. Its only forced edits were one reserved name and four tag comparisons.
+- **Those comparisons compile and prove now:** `return k.kind === 'a'`, `k.kind === 'a' && b`, `k.kind === 'a' && k.id === id` and `hold.status.kind === 'lifted'`. `examples/golden/fixtures/tag-checks.theorem.ts` is the acceptance module `Acceptance.TagChecks`.
+- **A rendering fault,** found while testing: Lean took a number for `Nat` in a callback whose condition holds an inline `match`. Such a callback has typed binders now.
+- **Three shapes added,** 73 in total: `tag-compared`, `tag-in-condition` and `tag-through-field`. The sample has 260 programs. 71 shapes are at 100%.
+- Node and the evaluated AST agree on 2,000 inputs per function for the new patterns.
+- The README starts with the problem and shows real output. The approval steps moved to `docs/properties.md`.
+
+🔍 Known gaps:
+- After one variant is ruled out, a `switch` over the others needs a `default`.
+- A record literal with a tagged value inside, passed straight to a function, does not prove.
+- `packages/cli/tests/placeholder.test.ts` compares inode numbers, and fails now and then where `/tmp` is a shared folder.
 - These changes were not reviewed by a second agent.
 ---

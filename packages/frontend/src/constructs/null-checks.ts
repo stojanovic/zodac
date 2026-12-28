@@ -2,6 +2,7 @@ import { ts } from '../checker.ts'
 import type { Site } from '../context.ts'
 import { isNullLiteral, stripParens } from './literal.ts'
 import { isRead } from './name.ts'
+import { variantKnownWhen } from './union.ts'
 
 /** The code each side of a condition leads to. */
 export type Sides = { readonly then: readonly ts.Node[]; readonly else: readonly ts.Node[] }
@@ -33,14 +34,16 @@ export function joinedCondition(cond: ts.Expression): Joined | undefined {
   return test.operatorToken.kind === ts.SyntaxKind.BarBarToken ? { kind: 'or', left, right } : undefined
 }
 
-/** The nullable names that hold a value when the condition is `outcome`, as TypeScript narrows them. */
-function presentWhen(site: Site, cond: ts.Expression, outcome: boolean): ReadonlySet<string> {
+/** The names that hold a value or a known variant when the condition is `outcome`, as TypeScript narrows them. */
+function narrowedWhen(site: Site, cond: ts.Expression, outcome: boolean): ReadonlySet<string> {
   const joined = joinedCondition(cond)
-  if (joined?.kind === 'not') return presentWhen(site, joined.operand, !outcome)
+  if (joined?.kind === 'not') return narrowedWhen(site, joined.operand, !outcome)
   if (joined !== undefined) {
     if (outcome !== (joined.kind === 'and')) return new Set()
-    return new Set([...presentWhen(site, joined.left, outcome), ...presentWhen(site, joined.right, outcome)])
+    return new Set([...narrowedWhen(site, joined.left, outcome), ...narrowedWhen(site, joined.right, outcome)])
   }
+  const tagged = variantKnownWhen(site, cond, outcome)
+  if (tagged !== undefined) return new Set([tagged])
   const compared = nullComparison(cond)
   if (compared === undefined || compared.isNull === outcome || site.scope.get(compared.name.text)?.kind !== 'nullable') return new Set()
   return new Set([compared.name.text])
@@ -58,15 +61,15 @@ export function readsAny(nodes: readonly ts.Node[], names: ReadonlySet<string>):
   return names.size > 0 && nodes.some(reads)
 }
 
-/** Whether a later operand or a side of a condition joined by `&&`, `||` or `!` reads a name the condition found not to be null. */
+/** Whether a later operand or a side of a condition joined by `&&`, `||` or `!` reads a name the condition narrows. */
 export function narrowsInside(site: Site, cond: ts.Expression, sides: Sides): boolean {
   const joined = joinedCondition(cond)
   if (joined === undefined) return false
-  if (readsAny(sides.then, presentWhen(site, cond, true)) || readsAny(sides.else, presentWhen(site, cond, false))) return true
+  if (readsAny(sides.then, narrowedWhen(site, cond, true)) || readsAny(sides.else, narrowedWhen(site, cond, false))) return true
   const none: Sides = { then: [], else: [] }
   if (joined.kind === 'not') return narrowsInside(site, joined.operand, none)
   const reached: Sides = joined.kind === 'and' ? { then: [joined.right], else: [] } : { then: [], else: [joined.right] }
-  if (readsAny([joined.right], presentWhen(site, joined.left, joined.kind === 'and'))) return true
+  if (readsAny([joined.right], narrowedWhen(site, joined.left, joined.kind === 'and'))) return true
   return narrowsInside(site, joined.left, reached) || narrowsInside(site, joined.right, none)
 }
 

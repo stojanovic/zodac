@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { toolProject } from '@zodac/properties/lean-project'
@@ -20,13 +21,18 @@ async function build(lean: string, ...targets: readonly string[]): Promise<void>
   expect(ok, log).toBe(true)
 }
 
-/** Every path below `dir` with what a write to it would change. Links are not followed. */
+/** Every path below `dir` with what a write to it would change. Links are not followed. No inode numbers: a shared folder gives an untouched file a new one. */
 function snapshot(dir: string): readonly string[] {
   return readdirSync(dir, { recursive: true, encoding: 'utf8' })
     .toSorted()
     .map((file) => {
-      const { size, mtimeMs, ino } = lstatSync(join(dir, file))
-      return `${file} ${size} ${mtimeMs} ${ino}`
+      const stat = lstatSync(join(dir, file))
+      const content = stat.isFile()
+        ? createHash('sha256')
+            .update(readFileSync(join(dir, file)))
+            .digest('hex')
+        : ''
+      return `${file} ${stat.size} ${stat.mtimeMs} ${content}`
     })
 }
 
