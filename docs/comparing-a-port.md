@@ -29,7 +29,7 @@ export function lateFee(daysLate: bigint, isMember: boolean): bigint {
 The comparison is a TypeScript file that exports `comparison`:
 
 ```ts compare-fee.ts
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { lateFee as port } from './late-fee.theorem.ts'
 import { lateFee as original } from './old-fee.ts'
 
