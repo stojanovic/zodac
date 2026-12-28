@@ -72,7 +72,7 @@ test('the reworded codes carry their exact texts', () => {
         'a call to a function not declared above in the same file or imported, or a method call other than reduce, map, filter, concat, every, some or includes',
       reason:
         'Calls reach earlier functions of the file, functions imported from other theorem files, the function itself through structural recursion, and function values.',
-      rewrite: 'Declare the function above its first use or import it, and call a function value through a parameter, const or field of function type.',
+      rewrite: 'Declare the function above its first use or import it, and call a function value through a parameter or const of function type.',
     },
     S112: {
       reason:

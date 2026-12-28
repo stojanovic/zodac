@@ -38,7 +38,7 @@ TypeDecl = { "kind": "record", "name": string, "typeParams": [string], "fields":
 Field    = { "name": string, "type": Type }
 ```
 
-- **`typeParams`:** the type parameters of a generic alias, omitted for a non-generic one. Brands take no type parameters.
+- **`typeParams`:** the type parameters of a generic alias, omitted for a non-generic one. Brands take no type parameters. The frontend writes none, and no `args`: it rejects a generic alias (S112), because the translator has no Lean form for one.
 - **`record`:** a type alias of an object type, as in version 2. A record that reaches itself through its own fields is rejected (S131).
 - **`union`:** a discriminated union. A variant's field may be the union itself (a recursive union), when the union has no type parameters.
   - `tag` is the name of the field every variant uses as its discriminant.

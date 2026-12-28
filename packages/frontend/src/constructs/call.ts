@@ -1,7 +1,7 @@
 import type { AstRecursion, AstType } from '../ast.ts'
 import { ts } from '../checker.ts'
 import { type Context, narrowingOf, type Owner, reject, type Signature, type Site } from '../context.ts'
-import type { Detail } from '../diagnostics.ts'
+import { type Detail, FUNCTION_PLACE } from '../diagnostics.ts'
 import { isText, sameType, substitute, type Typed, typeVars, unify } from '../typed.ts'
 import { compileType } from '../types.ts'
 import {
@@ -24,7 +24,6 @@ import {
 import { compileDivide, compileNonZero } from './division.ts'
 import { type CallArguments, type Callback, compileFold } from './fold.ts'
 import { compileEmptyMap, compileEntries, compileGet, compileRemove, compileSet, compileSize } from './ordered-map.ts'
-import { fieldType } from './field.ts'
 import { stripParens } from './literal.ts'
 import { mathCall } from './math.ts'
 import { compileErr, compileOk } from './result.ts'
@@ -275,6 +274,7 @@ function compileNamedCall(site: Site, node: ts.CallExpression, signature: Signat
   const unbound = (): boolean => [...bindings.values()].includes(undefined)
   if (unbound() && site.expected !== undefined) unify(signature.result, site.expected, bindings)
   if (!consistent || unbound()) return reject(ctx, 'S112', node)
+  if ([...bindings.values()].some((type) => type?.kind === 'function')) return reject(ctx, { code: 'S112', detail: FUNCTION_PLACE }, node)
   const fn = ts.isIdentifier(node.expression) ? node.expression.text : ''
   return { kind: 'call', type: closed(signature.result, bindings) ?? signature.result, fn, args: compiled }
 }
@@ -292,10 +292,13 @@ function compileApply(site: Site, node: ts.CallExpression): Typed | undefined {
   const callee = node.expression
   const math = scope.has('Math') ? undefined : mathCall(node)
   if (math !== undefined) return reject(ctx, { code: 'S108', detail: math }, node)
-  const fn = ts.isPropertyAccessExpression(callee) ? compileMemberCallee(site, callee) : ctx.compile.expr({ ctx, scope, narrowings }, callee)
-  if (fn === undefined) return undefined
-  if (fn.type.kind !== 'function') {
-    const method = fn.type.kind === 'array' && ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : undefined
+  // No record has a function in a field, so `x.f(...)` is a method outside the call table, reported by what x is.
+  const isMethod = ts.isPropertyAccessExpression(callee)
+  const fn = ctx.compile.expr({ ctx, scope, narrowings }, isMethod ? callee.expression : callee)
+  // The declaration of a rejected type is reported, and it may have had a function in this field.
+  if (fn === undefined || (fn.type.kind === 'record' && ctx.types.get(fn.type.name) === undefined)) return undefined
+  if (fn.type.kind !== 'function' || isMethod) {
+    const method = fn.type.kind === 'array' && isMethod ? callee.name.text : undefined
     return reject(ctx, isText(ctx.types, fn.type) ? 'S115' : { code: 'S108', detail: otherMethod(method, node.arguments) }, node)
   }
   const { params, result } = fn.type
@@ -303,15 +306,6 @@ function compileApply(site: Site, node: ts.CallExpression): Typed | undefined {
   const args = node.arguments.map((arg, i) => ctx.compile.expr({ ctx, scope, narrowings, expected: params[i] }, arg))
   const compiled = args.filter((arg) => arg !== undefined)
   return compiled.length === args.length ? { kind: 'apply', type: result, fn, args: compiled } : undefined
-}
-
-// `r.f(...)`: the field f of the record r. For any other receiver, or a name r has no field for, the result is r itself, which
-// is no function, so the call is S108 as a method outside the call table.
-function compileMemberCallee(site: Site, callee: ts.PropertyAccessExpression): Typed | undefined {
-  const { ctx, scope, narrowings } = site
-  const record = ctx.compile.expr({ ctx, scope, narrowings }, callee.expression)
-  const type = record?.type.kind === 'record' ? fieldType(ctx, record.type, callee.name.text) : undefined
-  return record === undefined || type === undefined ? record : { kind: 'field', type, record, name: callee.name.text }
 }
 
 // A library call's count is checked first, a method's callbacks before its receiver, and concat's count after its receiver.

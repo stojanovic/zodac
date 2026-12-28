@@ -336,112 +336,36 @@ test.each([
   expect(found(compileSource(source))).toStrictEqual(expected)
 })
 
-const generics = lines(
-  'export type Pair<A, B> = {',
-  '  readonly first: A',
-  '  readonly second: B',
-  '}',
-  "export type Maybe<T> = { readonly kind: 'empty' } | { readonly kind: 'full'; readonly value: T }",
-)
 const bool = { kind: 'bool' } as const
-const typeVar = (name: string) => ({ kind: 'typeVar', name }) as const
 const pair = (first: AstType, second: AstType): AstType => ({ kind: 'record', name: 'Pair', args: [first, second] })
 
-test('a generic alias declares its type parameters, a use passes args, and (x: A) => R is a function type', () => {
-  const source = lines(
-    generics.trimEnd(),
-    'export type Holder = {',
-    '  readonly pair: Pair<bigint, boolean>',
-    '  readonly maybe: Maybe<Pair<bigint, bigint>>',
-    '  readonly f: (x: bigint, y: boolean) => Maybe<bigint>',
-    '}',
-  )
-  const expected = [
-    {
-      kind: 'record',
-      name: 'Pair',
-      typeParams: ['A', 'B'],
-      fields: [
-        { name: 'first', type: typeVar('A') },
-        { name: 'second', type: typeVar('B') },
-      ],
-    },
-    {
-      kind: 'union',
-      name: 'Maybe',
-      typeParams: ['T'],
-      tag: 'kind',
-      variants: [
-        { fields: [{ name: 'kind', type: literal('empty') }] },
-        {
-          fields: [
-            { name: 'kind', type: literal('full') },
-            { name: 'value', type: typeVar('T') },
-          ],
-        },
-      ],
-    },
-    {
-      kind: 'record',
-      name: 'Holder',
-      fields: [
-        { name: 'pair', type: pair(int, bool) },
-        { name: 'maybe', type: { kind: 'union', name: 'Maybe', args: [pair(int, int)] } },
-        { name: 'f', type: { kind: 'function', params: [int, bool], result: { kind: 'union', name: 'Maybe', args: [int] } } },
-      ],
-    },
-  ]
-  expect(JSON.stringify(typesOf(source))).toBe(JSON.stringify(expected))
+test.each([
+  ['a record', 'export type Box<T> = { readonly value: T }\nexport function f(b: Box<bigint>): bigint {\n  return b.value\n}'],
+  ['a union', "export type Maybe<T> = { readonly kind: 'empty' } | { readonly kind: 'full'; readonly value: T }"],
+])('%s with a type parameter is rejected at its declaration only', (_, source) => {
+  const result = compileSource(lines(source))
+  expect(found(result)).toStrictEqual(['S112:1'])
+  expect(result.ok ? '' : result.diagnostics[0]?.rewrite).toContain('Write the type out')
 })
 
-test('a field of a generic record or union reads as its type argument, and a literal of one carries the args', () => {
-  const p = { kind: 'var', name: 'p' }
-  const m = { kind: 'var', name: 'm' }
-  const source = lines(
-    generics.trimEnd(),
-    'export function f(p: Pair<bigint, boolean>, m: Maybe<bigint>): bigint {',
-    '  const b = p.second',
-    "  if (m.kind !== 'full') {",
-    '    return p.first',
-    '  }',
-    '  const v = m.value',
-    '  return b ? v : p.first',
-    '}',
-    'export function make(a: bigint): Pair<bigint, boolean> {',
-    '  const q: Pair<bigint, boolean> = { first: a, second: a > 0n }',
-    '  return q',
-    '}',
-  )
-  const result = compileSource(source)
-  const [f, make] = result.ok ? result.module.functions.map((fn) => fn.body) : []
-  const first = { kind: 'field', record: p, name: 'first' }
-  expect(JSON.stringify(f)).toBe(
-    JSON.stringify({
-      kind: 'let',
-      name: 'b',
-      type: bool,
-      value: { kind: 'field', record: p, name: 'second' },
-      body: {
-        kind: 'match',
-        on: 'm',
-        union: 'Maybe',
-        arms: [
-          {
-            tag: 'full',
-            body: {
-              kind: 'let',
-              name: 'v',
-              type: int,
-              value: { kind: 'field', record: m, name: 'value' },
-              body: { kind: 'if', cond: { kind: 'var', name: 'b' }, then: { kind: 'var', name: 'v' }, else: first },
-            },
-          },
-        ],
-        default: first,
-      },
-    }),
-  )
-  expect(make).toMatchObject({ kind: 'let', name: 'q', type: pair(int, bool), value: { kind: 'record', type: 'Pair' } })
+const add = 'export function add(n: bigint): bigint {\n  return n + 1n\n}\n'
+const toInt = '(n: bigint) => bigint'
+
+test.each([
+  ['a record field', `export type R = { readonly rate: ${toInt} }`],
+  ['a variant field', `export type R = { readonly kind: 'a' } | { readonly kind: 'b'; readonly rate: ${toInt} }`],
+  ['a list', `export function f(gs: readonly (${toInt})[]): bigint {\n  return 1n\n}`],
+  ['a T | null', `export function f(g: (${toInt}) | null): bigint {\n  return 1n\n}`],
+  ['a parameter of a function type', `export function f(g: (h: ${toInt}) => bigint): bigint {\n  return 1n\n}`],
+  ['a result of a function type', `export function f(g: (a: bigint) => ${toInt}): bigint {\n  return 1n\n}`],
+  ['a field that is called', `export type R = { readonly rate: ${toInt} }\nexport function f(r: R): bigint {\n  return r.rate(1n)\n}`],
+  ['a list without a written type', `${add}export function f(): bigint {\n  const gs = [add, add]\n  return 1n\n}`],
+  ['the result of a map', 'export function f(ns: readonly bigint[]): bigint {\n  const gs = ns.map((k) => (n: bigint) => n + k)\n  return 1n\n}'],
+  ['a type argument', `${add}export function keep<T>(x: T): T {\n  return x\n}\nexport function f(): bigint {\n  const g = keep(add)\n  return 1n\n}`],
+])('a function value in %s is S112 with what to do', (_, source) => {
+  const result = compileSource(lines(source))
+  const reports = result.ok ? [] : result.diagnostics.map(({ code, reason }) => [code, reason.includes('a parameter of a function or its result')])
+  expect(reports).toStrictEqual([['S112', true]])
 })
 
 test.each([
@@ -495,26 +419,11 @@ test.each([
     ['S131:1'],
   ],
   ['a union naming itself through a nullable', "export type T = { readonly kind: 'leaf' } | { readonly kind: 'node'; readonly next: T | null }", ['S131:1']],
-  [
-    'a generic union naming itself, which renders no encoder',
-    "export type C<T> = { readonly kind: 'nil' } | { readonly kind: 'cons'; readonly head: T; readonly tail: C<T> }",
-    ['S131:1'],
-  ],
   ['a union naming itself in a function type', "export type U = { readonly kind: 'a' } | { readonly kind: 'b'; readonly f: (u: U) => bigint }", ['S131:1']],
   [
     'a union naming itself in a Result',
     "import type { Result } from '@zodac/stdlib'\nexport type U = { readonly kind: 'a' } | { readonly kind: 'b'; readonly r: Result<U, bigint> }",
     ['S131:2'],
-  ],
-  [
-    'a union naming itself as a generic argument',
-    "export type Box<T> = {\n  readonly v: T\n}\nexport type U = { readonly kind: 'a' } | { readonly kind: 'b'; readonly box: Box<U> }",
-    ['S131:4'],
-  ],
-  [
-    'a generic union naming itself with other arguments',
-    "export type L<T> = { readonly kind: 'a' } | { readonly kind: 'b'; readonly l: L<bigint> }",
-    ['S131:1'],
   ],
 ])('%s gives %j', (_, source, expected) => {
   expect(found(compileSource(lines(source)))).toStrictEqual(expected)

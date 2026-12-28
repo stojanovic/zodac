@@ -24,7 +24,6 @@ The CLI pins the commit you build from, and a project gets Zodac's Lean code fro
 
 - **Commit the Lean files first.** `pnpm build` stops when one of the files it describes has uncommitted changes.
 - **Push the commit.** Otherwise the other project cannot download it.
-- **Give access.** While this repository is private, git needs read access to it on every machine that runs Zodac, CI included.
 
 ## Install them
 

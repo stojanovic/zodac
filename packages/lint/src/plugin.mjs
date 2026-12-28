@@ -26,7 +26,7 @@ const DIAGNOSTICS = {
   S108: {
     reason:
       'Calls reach earlier functions of the file, functions imported from other theorem files, the function itself through structural recursion, and function values.',
-    rewrite: 'Declare the function above its first use or import it, and call a function value through a parameter, const or field of function type.',
+    rewrite: 'Declare the function above its first use or import it, and call a function value through a parameter or const of function type.',
   },
   S109: {
     reason: 'The only assignment is to a let accumulator, inside the for...of loop that updates it.',

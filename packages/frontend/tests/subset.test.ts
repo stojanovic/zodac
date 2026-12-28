@@ -1443,10 +1443,10 @@ test.each([
 const tagTypes = [
   'export type Held = { readonly figure: Figure }',
   "export type Wrap = { readonly kind: 'full'; readonly inner: Figure } | { readonly kind: 'empty' }",
-  'export type Box<T> = { readonly item: T }',
+  'export type Box = { readonly item: Figure }',
 ].join('; ')
 const tagSource = (value: string) =>
-  lines(shape.trimEnd(), tagTypes, 'export function f(s: Figure, held: Held, wrap: Wrap, box: Box<Figure>, b: boolean): boolean {', `  return ${value}`, '}')
+  lines(shape.trimEnd(), tagTypes, 'export function f(s: Figure, held: Held, wrap: Wrap, box: Box, b: boolean): boolean {', `  return ${value}`, '}')
 const [yes, no] = [
   { kind: 'bool', value: true },
   { kind: 'bool', value: false },
@@ -2365,8 +2365,11 @@ test('an arrow is lifted before its parent, its captures in first-use order and 
 
 test('an arrow inside a lifted arrow has that lambda as its parent and is listed first', () => {
   const source = lines(
-    'export function curry(a: bigint): (x: bigint) => (y: bigint) => bigint {',
-    '  return (x) => (y) => a + x + y',
+    'export function apply(f: (y: bigint) => bigint, n: bigint): bigint {',
+    '  return f(n)',
+    '}',
+    'export function deep(a: bigint): (x: bigint) => bigint {',
+    '  return (x) => apply((y) => a + x + y, x)',
     '}',
     'export function both(a: bigint): bigint {',
     '  const f = (x: bigint) => x + a',
@@ -2376,15 +2379,15 @@ test('an arrow inside a lifted arrow has that lambda as its parent and is listed
   )
   const functions = moduleOf(source).functions
   expect(functions.map((fn) => [fn.name, fn.lifted?.parent, fn.lifted?.captures])).toStrictEqual([
-    ['curry__lambda1__lambda1', 'curry__lambda1', ['a', 'x']],
-    ['curry__lambda1', 'curry', ['a']],
-    ['curry', undefined, undefined],
+    ['apply', undefined, undefined],
+    ['deep__lambda1__lambda1', 'deep__lambda1', ['a', 'x']],
+    ['deep__lambda1', 'deep', ['a']],
+    ['deep', undefined, undefined],
     ['both__lambda1', 'both', ['a']],
     ['both__lambda2', 'both', ['a']],
     ['both', undefined, undefined],
   ])
-  sameJson(functions[1]?.body, closure('curry__lambda1__lambda1', ['a', 'x']))
-  expect(functions[1]?.result).toStrictEqual(intToInt)
+  expect(functions[2]?.body).toMatchObject({ kind: 'call', fn: 'apply', args: [closure('deep__lambda1__lambda1', ['a', 'x']), { name: 'x' }] })
 })
 
 test('a reduce callback that is a function name applies it to generated acc and item names', () => {

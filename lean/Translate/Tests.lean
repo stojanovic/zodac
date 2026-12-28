@@ -468,6 +468,19 @@ private def box : Ast.TypeDecl := .record "Box" [⟨"o", nullableInt⟩]
     "  some p.val",
     "  o"]
 
+-- A checked value's fallback: one of its own type keeps the check, a plain number makes the result one.
+#eval throwAll <|
+  let co (name : String) (params : List Ast.Param) (result : Ast.Ty) (body : Ast.Expr) : Ast.Function :=
+    { name, params := ⟨"m", .nullable (.brand "Pos")⟩ :: params, result, body }
+  let m := moduleOf [pos] [
+    co "same" [⟨"d", .brand "Pos"⟩] (.brand "Pos") (.coalesce (v "m") (v "d")),
+    co "number" [] .int (.coalesce (v "m") (.int 7)),
+    co "added" [⟨"n", .int⟩] .int (.bin .add (.coalesce (v "m") (v "n")) (.int 1))]
+  missing (renderDefs m "T") [
+    "  m.getD d",
+    "  (m.map (·.val)).getD 7",
+    "  ((m.map (·.val)).getD n) + 1"]
+
 -- `ifNull`, `coalesce`, `matchResult` (with a taken binder name and an unused one), `ok`, `err`, and the inline form
 -- of a match where Lean needs an expression.
 #eval throwAll <|

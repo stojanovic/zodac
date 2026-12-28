@@ -16,8 +16,8 @@ import { compileRecord } from './constructs/record.ts'
 import { compileResultField } from './constructs/result.ts'
 import { compileVariantField } from './constructs/union.ts'
 import { type Frame, receiverOf, reject, type Site } from './context.ts'
-import type { Detail, DiagnosticCode } from './diagnostics.ts'
-import { textFits, type Typed } from './typed.ts'
+import { type Detail, type DiagnosticCode, FUNCTION_PLACE } from './diagnostics.ts'
+import { holdsFunction, textFits, type Typed } from './typed.ts'
 
 type Handler = (site: Site, node: ts.Expression) => Typed | undefined
 
@@ -91,6 +91,7 @@ function compileNode(site: Site, node: ts.Expression): Typed | undefined {
   const handle = EXPRESSIONS.get(node.kind)
   if (handle === undefined) return reject(site.ctx, EXPRESSION_CODES.get(node.kind) ?? 'S112', node)
   const typed = handle(site, node)
+  if (typed !== undefined && holdsFunction(typed.type)) return reject(site.ctx, { code: 'S112', detail: FUNCTION_PLACE }, node)
   // TypeScript takes any value as a condition; the subset takes only booleans, because truthiness differs in Lean.
   if (typed !== undefined && site.expected?.kind === 'bool' && typed.type.kind !== 'bool') return reject(site.ctx, 'S106', node)
   // TypeScript takes any array of entries as an OrderedMap; only the map functions keep its keys sorted and unique.

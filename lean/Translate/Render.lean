@@ -333,8 +333,8 @@ partial def typeOf (s : Scope) : Ast.Expr → Option Ast.Ty
       | _, _ => none
   | .call f _ => s.results.lookup f
   | .foldl _ init _ _ _ => typeOf s init
-  | .coalesce v _ => match typeOf s v with
-    | some (.nullable t) => some t
+  | .coalesce v f => match typeOf s v with
+    | some (.nullable t) => if s.checked t && typeOf s f != some t then some .int else some t
     | _ => none
   | .cast b _ => some (s.castTy b)
   | .divide .. => some (.result .int (.library "DivisionByZero"))
@@ -659,7 +659,11 @@ partial def render (s : Scope) (want : Option Ast.Ty) : Ast.Expr → String
     let inner := match typeOf s v with
       | some (.nullable t) => some t
       | _ => none
-    s!"{receiver s v (inline s none v)}.getD {argument s inner f}"
+    let value := receiver s v (inline s none v)
+    -- The fallback of a checked value can be a plain number, and then so is the result.
+    match inner, typeOf s (.coalesce v f) with
+    | some t, some .int => if s.checked t then s!"({value}.map (·.val)).getD {argument s (some .int) f}" else s!"{value}.getD {argument s inner f}"
+    | _, _ => s!"{value}.getD {argument s inner f}"
   | .cast b v => match s.decl b with
     | some (.brand _ base none) => inline s (some base) v
     | _ => unrenderable

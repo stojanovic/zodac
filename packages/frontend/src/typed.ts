@@ -211,6 +211,9 @@ export function parts(type: Type): readonly Type[] {
   }
 }
 
+/** A function inside another type. A function value has no form in the data that Lean and Node exchange, so it proves only on its own. */
+export const holdsFunction = (type: Type): boolean => parts(type).some((part) => part.kind === 'function' || holdsFunction(part))
+
 // Whether a type names the union, directly or inside any part: the test for a union that contains itself.
 export function mentions(type: Type, union: string): boolean {
   return (type.kind === 'union' && type.name === union) || parts(type).some((part) => mentions(part, union))

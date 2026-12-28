@@ -81,9 +81,6 @@ test('S107 does not advise equals where it is refused', () => {
   expect(advice(f('a: (x: bigint) => bigint, b: (x: bigint) => bigint', 'boolean', 'return a === b'))).toContain('Compare what the functions return.')
   const tree = "export type Tree = { readonly kind: 'leaf' } | { readonly kind: 'node'; readonly next: Tree }\n"
   expect(advice(tree + f('a: Tree, b: Tree', 'boolean', 'return a === b'))).toContain('For a type that contains itself, it calls itself.')
-  const rule = 'export type Rule = { readonly price: (n: bigint) => bigint }\n'
-  expect(advice(rule + f('a: Rule, b: Rule', 'boolean', 'return a === b'))).toContain('Write a function that compares what the two values hold.')
-  expect(advice(rule + f('rules: readonly Rule[], a: Rule', 'boolean', 'return rules.includes(a)'))).not.toContain('equals')
 })
 
 test('a constant whose function would not compile gets an example instead', () => {

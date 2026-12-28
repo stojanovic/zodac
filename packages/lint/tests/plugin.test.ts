@@ -457,14 +457,14 @@ const STDLIB_IMPORTS = [
 const FUNCTION_VALUES = [
   "import { twice } from './twice.zodac.ts'",
   '',
-  'export type Op = { readonly stepOf: (x: bigint) => bigint; readonly topValue: bigint }',
+  'export type Op = { readonly topValue: bigint }',
   '',
   'export function runOp(op: Op, f: (x: bigint) => bigint, xs: readonly bigint[]): bigint {',
   '  const g = f',
-  '  const allAbove = xs.every((x) => g(x) > op.stepOf(x))',
+  '  const allAbove = xs.every((x) => g(x) > op.topValue)',
   '  const anyAbove = xs.some((x) => f(x) > twice(x))',
   '  const found = xs.find((x) => x > op.topValue)',
-  '  return allAbove && anyAbove ? op.stepOf(op.topValue) : runOp(op, f, xs)',
+  '  return allAbove && anyAbove ? g(op.topValue) : runOp(op, f, xs)',
   '}',
   '',
 ]
@@ -513,18 +513,14 @@ const CAPTURES = [
 ]
 
 const GENERICS = [
-  'export type Pair<A> = { readonly first: A; readonly second: A }',
-  '',
-  'export function swap<T>(pair: Pair<T>): Pair<T> {',
-  '  const second: T = pair.second',
-  '  return { first: second, second: pair.first }',
+  'export function orElse<T>(xs: readonly T[], other: readonly T[], b: boolean): readonly T[] {',
+  '  const found: readonly T[] = b ? xs : other',
+  '  return found',
   '}',
   '',
-  'export function both(pair: Pair<bigint>, xs: readonly bigint[]): bigint {',
-  '  return swap(pair).first + xs.map((x) => x).reduce<bigint>((sum, x) => sum + x, 0n)',
+  'export function both(xs: readonly bigint[]): bigint {',
+  '  return orElse(xs, xs, true).map((x) => x).reduce<bigint>((sum, x) => sum + x, 0n)',
   '}',
-  '',
-  'export type Loose<A> = { value: A }',
   '',
 ]
 
@@ -697,7 +693,7 @@ const SAMPLES: readonly Sample[] = [
     ],
   },
   {
-    name: 'S108 at a method other than reduce, map, filter, concat, every and some, not at an imported function, a parameter, a const, a field or a self call',
+    name: 'S108 at a method other than reduce, map, filter, concat, every and some, not at an imported function, a parameter, a const or a self call',
     source: FUNCTION_VALUES,
     others: OTHERS,
     matchesFrontend: true,
@@ -726,10 +722,10 @@ const SAMPLES: readonly Sample[] = [
     ],
   },
   {
-    name: 'generic types, functions and type arguments give no S108 or S119, and a generic record still needs readonly',
+    name: 'generic functions and type arguments give no S108 or S119',
     source: GENERICS,
     matchesFrontend: true,
-    expected: [expected('12:26 subset/readonly-data', 'S111', 'value: A')],
+    expected: [],
   },
   {
     name: 'S133 at a type parameter with extends or a default',

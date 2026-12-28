@@ -123,58 +123,31 @@ test.each(rejected)('$name has no expected type, so its literal is S114', ({ sou
   expect(found(compileCase(...source))).toStrictEqual(diagnostics)
 })
 
-test('an arrow in a record field takes the field type, and calling the field is apply', () => {
+test('an arrow takes its parameter types from the result, and calling it is apply', () => {
   const result = compileCase(
-    'export type R = {',
-    '  readonly test: (p: P) => boolean',
-    '  readonly n: bigint',
+    'export function make(a: bigint): (p: P) => boolean {',
+    '  return (p) => p.x > a',
     '}',
-    'export function make(a: bigint): R {',
-    '  return { test: (p) => p.x > a, n: a }',
-    '}',
-    'export function check(r: R, p: P): boolean {',
-    '  return r.test(p)',
+    'export function check(test: (p: P) => boolean, p: P): boolean {',
+    '  return test(p)',
     '}',
   )
   const functions = result.ok ? result.module.functions : []
   const a = { kind: 'var', name: 'a' }
   const p = { kind: 'var', name: 'p' }
-  expect(JSON.stringify(functions.slice(1))).toBe(
-    JSON.stringify([
-      {
-        name: 'make__lambda1',
-        params: [
-          { name: 'a', type: { kind: 'int' } },
-          { name: 'p', type: { kind: 'record', name: 'P' } },
-        ],
-        result: { kind: 'bool' },
-        lifted: { parent: 'make', captures: ['a'] },
-        body: { kind: 'cmp', op: 'gt', left: { kind: 'field', record: p, name: 'x' }, right: a },
-      },
-      {
-        name: 'make',
-        params: [{ name: 'a', type: { kind: 'int' } }],
-        result: { kind: 'record', name: 'R' },
-        body: {
-          kind: 'record',
-          type: 'R',
-          fields: [
-            { name: 'test', value: { kind: 'closure', fn: 'make__lambda1', captures: ['a'] } },
-            { name: 'n', value: a },
-          ],
-        },
-      },
-      {
-        name: 'check',
-        params: [
-          { name: 'r', type: { kind: 'record', name: 'R' } },
-          { name: 'p', type: { kind: 'record', name: 'P' } },
-        ],
-        result: { kind: 'bool' },
-        body: { kind: 'apply', fn: { kind: 'field', record: { kind: 'var', name: 'r' }, name: 'test' }, args: [p] },
-      },
-    ]),
-  )
+  expect(functions.slice(1)).toMatchObject([
+    {
+      name: 'make__lambda1',
+      params: [
+        { name: 'a', type: { kind: 'int' } },
+        { name: 'p', type: { kind: 'record', name: 'P' } },
+      ],
+      lifted: { parent: 'make', captures: ['a'] },
+      body: { kind: 'cmp', op: 'gt', left: { kind: 'field', record: p, name: 'x' }, right: a },
+    },
+    { name: 'make', body: { kind: 'closure', fn: 'make__lambda1', captures: ['a'] } },
+    { name: 'check', body: { kind: 'apply', fn: { kind: 'var', name: 'test' }, args: [p] } },
+  ])
 })
 
 test.each([

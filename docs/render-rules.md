@@ -307,7 +307,7 @@ Inline forms:
 | `bin div l r`, `bin mod l r` | `l.tdiv r`, `l.tmod r`, with `l` wrapped unless it is a `var` or a `field`, and ascribed if it is not anchored: `(7 : Int).tdiv k.val` |
 | `record` of union type, tag `v` | `.v a1 a2` (non-tag field values in the variant's order, each wrapped as a call argument). In a position Lean gives no expected type, `U.v a1 a2` |
 | `ok v`, `err e` | `.ok v`, `.error e`, the argument wrapped as a call argument |
-| `coalesce v f` | `v.getD f`, `v` wrapped unless it is a `var` or a `field`, `f` wrapped as a call argument |
+| `coalesce v f` | `v.getD f`, `v` wrapped unless it is a `var` or a `field`, `f` wrapped as a call argument. Where `v` holds a checked value and `f` is a plain number, `(v.map (·.val)).getD f` |
 | `cast B v` for an unchecked brand | `v` |
 | `divide op l r` | `(if r = 0 then .error .divisionByZero else .ok (l.tdiv r))`, with `.tmod` for `mod` |
 | a checked brand's constructor | `(if h : <c as a proposition> then some ⟨p, h⟩ else none)`, used for `nonZero` anywhere |
@@ -545,6 +545,8 @@ The first bullet's lemmas are the plain list without the definition and without 
 **A function that chooses which function to return**, as in `if (up) return (x) => x + 1n; return (x) => x`. A body that is one arrow proves. Workaround: return one arrow and choose inside it.
 
 **A function-typed parameter passed on inside a callback**, as in `xs.reduce((sum, x) => sum + twice(f, x), 0n)` where `f` is a parameter and `twice` takes a function. Workaround: map with `f` first, or write what `twice` does in the callback.
+
+**A function that takes a function, called inside a callback**, as in `orders.map((order) => apply(priceOf, order))`. Workaround: make the call in a function that takes `order`, and map with that one.
 
 **A null check on a generic `T | null`**, as in `pick<T>(first: T | null, next: T)`. `T` may itself be a `T | null`, and then the Lean definition tells an absent value from a present `null` where JavaScript does not. Workaround: write the function for the type it is used with.
 

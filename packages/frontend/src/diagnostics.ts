@@ -37,7 +37,7 @@ export const DIAGNOSTICS = {
       'a call to a function not declared above in the same file or imported, or a method call other than reduce, map, filter, concat, every, some or includes',
     reason:
       'Calls reach earlier functions of the file, functions imported from other theorem files, the function itself through structural recursion, and function values.',
-    rewrite: 'Declare the function above its first use or import it, and call a function value through a parameter, const or field of function type.',
+    rewrite: 'Declare the function above its first use or import it, and call a function value through a parameter or const of function type.',
   },
   S109: {
     reason: 'The only assignment is to a let accumulator, inside the for...of loop that updates it.',
@@ -186,6 +186,11 @@ export type Diagnostic = {
 
 /** What a report says of its place, where the code's own text would be too general. */
 export type Detail = { readonly reason: string; readonly rewrite: string }
+
+export const FUNCTION_PLACE: Detail = {
+  reason: 'A function value is a parameter of a function or its result. It cannot be in a record, a list, a T | null or another function type.',
+  rewrite: "Give the function a parameter of its own, or give each choice a name, as in type Rate = 'flat' | 'daily', and switch on it.",
+}
 
 type At = { readonly file: string; readonly line: number; readonly column: number; readonly detail?: Detail | undefined }
 
