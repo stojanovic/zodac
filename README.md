@@ -77,6 +77,18 @@ properties: 1 listed, 1 proven | 0 approved, 1 awaiting
 
 The last line waits for you. `zodac verify` passes once you have read the rule and signed it with your key. From then on it fails in CI when a change breaks the rule, or gives it another meaning.
 
+## Why I built this
+
+I work on a few projects with complex calculations and business logic, such as [Vacation Tracker](https://vacationtracker.io), a leave-tracking app that has been in production for 8 years and is used by 3,500+ companies. Lean is a great fit for that logic, but the projects are written in TypeScript. I'd have to keep a Lean copy in sync with the TypeScript and trust that an LLM got it right, and then the proofs are about the copy, not the code I ship.
+
+This is not a unique problem. A few solutions already exist, but each has downsides for my use case. Since code is cheap, why not have some fun and build a new one?
+
+So Zodac makes the Lean from the TypeScript, and you don't have to trust that step. For every function, Lean checks a proof that the generated code matches a formal model of the TypeScript subset. The model itself is tested against Node on random inputs.
+
+It's built for coding agents, not for writing by hand. Agents write the TypeScript, the Lean and the proofs. The human part is reading each rule and signing it.
+
+*[Slobodan Stojanović](https://slobodan.me)*
+
 ## What it adds to your tests
 
 | | Checks | Misses |

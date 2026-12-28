@@ -21,8 +21,8 @@ afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
 
 test('SHAPES has every shape once: values, then lists, then texts', () => {
   expect(SHAPES).toEqual([...VALUE_SHAPES, ...LIST_SHAPES, ...TEXT_SHAPES].map((writer) => writer.shape))
-  expect(SHAPES).toHaveLength(83)
-  expect(new Set(SHAPES).size).toBe(83)
+  expect(SHAPES).toHaveLength(85)
+  expect(new Set(SHAPES).size).toBe(85)
 })
 
 test('the frontend accepts 300 programs of one seed', { timeout: 300_000 }, () => {

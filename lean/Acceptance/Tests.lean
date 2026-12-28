@@ -95,8 +95,8 @@ private def patternVariants : IO Ast.Module := Ast.Module.load "Acceptance/Patte
   let m ← patternVariants
   let actual ← checkModule m `Acceptance.PatternVariants `Acceptance.PatternVariants
   let expected := m.functions.map fun f => ({ name := f.name, status := "proven", reasons := [] } : Verdict)
-  unless actual.length == 43 && actual == expected do
-    throwError "patternVariants: expected 43 proven functions, got {repr (actual.filter (·.status != "proven"))}"
+  unless actual.length == 46 && actual == expected do
+    throwError "patternVariants: expected 46 proven functions, got {repr (actual.filter (·.status != "proven"))}"
 
 private def brands : IO Ast.Module := Ast.Module.load "Acceptance/Brands.ast.json"
 

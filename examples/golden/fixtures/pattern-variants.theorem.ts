@@ -265,6 +265,24 @@ export function scaledAll(amount: Amount, factors: readonly bigint[]): readonly 
   return factors.map((factor) => scaled(amount, base + factor))
 }
 
+export type Stock =
+  | { readonly kind: 'grams'; readonly value: bigint; readonly flag: boolean }
+  | { readonly kind: 'pieces'; readonly value: bigint; readonly flag: boolean }
+
+export function stockValue(stock: Stock, extra: bigint): bigint {
+  return stock.value * 2n + extra
+}
+
+export function flaggedStock(stocks: readonly Stock[], least: bigint): bigint {
+  return stocks.filter((stock) => stock.flag && stock.value > least).reduce((sum, stock) => sum + stock.value, 0n)
+}
+
+export function stockAfterCheck(stock: Stock): bigint {
+  if (stock.kind === 'grams') return stockValue(stock, 1n)
+  const value = stock.value
+  return value > 5n ? value : 5n
+}
+
 export function emptyThenEmpty(orders: readonly Order[]): bigint {
   let ranks: readonly bigint[] = []
   for (const order of orders) ranks = [...ranks, order.rank]

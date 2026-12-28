@@ -229,6 +229,13 @@ private def Scope.arms (s : Scope) : Ast.Expr → Option (String × List Arm)
   | .matchResult x o e => match s.vars.lookup x with
     | some (.result v err) => some (x, [s.arm x ⟨".ok", [⟨"value", v⟩], o⟩, s.arm x ⟨".error", [⟨"error", err⟩], e⟩])
     | _ => none
+  -- A field every variant has, read where no `match` has taken the union apart: Lean's type has no such field.
+  | e@(.field (.var x) name) => match s.narrowed.lookup (x, name), s.vars.lookup x with
+    | none, some (.union u) => match s.decl u with
+      | some (.union _ tag variants) => some (x, variants.filterMap fun fields => do
+          pure (s.arm x ⟨"." ++ writeName (← Ast.variantTag tag fields).ctorName, fields.filter (·.name != tag), e⟩))
+      | _ => none
+    | _, _ => none
   | _ => none
 
 /-- `let next = uncons(xs)` followed by `ifNull next e c`: a `match` on the list `xs` itself, `[]` for `e` and
@@ -277,9 +284,12 @@ partial def typeOf (s : Scope) : Ast.Expr → Option Ast.Ty
     | none, none => none
   | .let_ x type _ body => typeOf (s.bind x (some type)) body
   | .record type _ => some (if s.isUnion type then .union type else .record type)
-  | .field r name => match narrowedRead s r name with
+  | e@(.field r name) => match narrowedRead s r name with
     | some (_, t) => some t
     | none => match typeOf s r, name with
+      | some (.union _), _ => match s.arms e with
+        | some (_, a :: _) => typeOf a.scope a.body
+        | _ => none
       | some (.record t), _ => s.fieldTy t name
       | some (.entry _), "key" => some .int
       | some (.entry v), "value" => some v
@@ -384,6 +394,7 @@ private inductive Conversion where
 private def Scope.branching (s : Scope) (e : Ast.Expr) : Bool :=
   match e with
   | .let_ .. | .match_ .. | .ifNull .. | .matchResult .. => true
+  | .field .. => (s.arms e).isSome
   | .ite .. => (s.ctor? e).isNone
   | _ => false
 
@@ -464,6 +475,14 @@ private def matchesInside (s : Scope) (e : Ast.Expr) : Bool :=
     | .and a b | .or a b => s.branching a || s.branching b
     | .not a => s.branching a
     | _ => false
+
+/-- Whether `e` reads a field that every variant has of a union no `match` in it has taken apart, which is a `match` of
+its own in Lean. -/
+private partial def readsShared (s : Scope) (e : Ast.Expr) : Bool :=
+  match e with
+  | .field (.var _) _ => (s.arms e).isSome
+  | .match_ x .. => (children e).any (readsShared { s with vars := s.vars.filter (·.1 != x) })
+  | _ => (children e).any (readsShared s)
 
 /-- Whether Lean reads the expression as a `Prop` where nothing asks for a `Bool`. -/
 private partial def readsAsProp (s : Scope) (e : Ast.Expr) : Bool :=
@@ -555,7 +574,11 @@ partial def render (s : Scope) (want : Option Ast.Ty) : Ast.Expr → String
     let left := if leansLeft op a then inline s (some .int) a else operand s a
     -- A comparison passes no type to its operands, so one unanchored side would default to `Nat`.
     let unanchored := isComparison op && !anchored b && !(typeOf s a).any s.checked
-    s!"{if unanchored then ascribe s a left else left} {symbol op} {operand s b}"
+    -- Lean puts off the `match` that such a read is, and with it the type of everything it is compared with.
+    let left := if isComparison op && (readsShared s a || readsShared s b) then
+        s!"({left} : {renderTy (match typeOf s a with | some .bool => .bool | some t@(.choice _) => t | some .text => .text | _ => .int)})"
+      else if unanchored then ascribe s a left else left
+    s!"{left} {symbol op} {operand s b}"
   | .and a b => s!"{logical s a} && {logical s b}"
   | .or a b => s!"{logical s a} || {logical s b}"
   | .not a => "!" ++ wrap s a (inline s none a)
@@ -570,9 +593,11 @@ partial def render (s : Scope) (want : Option Ast.Ty) : Ast.Expr → String
   | .record u fs =>
     if s.isUnion u then variant s u fs
     else "{ " ++ ", ".intercalate (fs.map fun (n, e) => s!"{n} := {inline s (s.fieldTy u n) e}") ++ " }"
-  | .field r name => match narrowedRead s r name with
-    | some (b, _) => b
-    | none =>
+  | e@(.field r name) => match narrowedRead s r name, s.arms e with
+    | some (b, _), _ => b
+    | none, some (x, arms) =>
+      s!"(match {x} with" ++ String.join (arms.map fun a => s!" | {a.pattern} => {inline a.scope want a.body}") ++ ")"
+    | none, none =>
       let base := ascribe s r (wrap s r (inline s none r))
       match typeOf s r, name with
       | some (.entry _), "key" => base ++ ".1"
@@ -680,12 +705,19 @@ partial def itemStep (s : Scope) (xs : Ast.Expr) (callback : String × Ast.Expr 
   | some f => .value (argument s none f)
   | none => .lambda [(item, (typeOf s xs).bind elementTy)] (inline (s.itemScope xs item) (some result) body, some result)
 
+partial def stepReadsShared (s : Scope) (e : Ast.Expr) : Bool :=
+  match e, step s e with
+  | .foldl _ _ _ _ body, some (.lambda binders _) | .map _ _ body, some (.lambda binders _) | .filter _ _ body, some (.lambda binders _)
+  | .every _ _ body, some (.lambda binders _) | .any _ _ body, some (.lambda binders _) | .sortBy _ _ body, some (.lambda binders _) =>
+    readsShared (binders.foldl (fun s (x, type) => s.bind x type) s) body
+  | _, _ => false
+
 /-- With `isLoose`, nothing tells Lean the type of the callback's result, and it would take another one. -/
 partial def stepText (s : Scope) (e : Ast.Expr) (isLoose : Bool := false) : String :=
   let found := step s e
   -- Lean puts off an inline `match` inside `&&`, `||` or `!`, and a record it does not know the type of yet, and without the
   -- binders' types it takes the numbers after it for `Nat`.
-  let typed := if isLoose || matchesInside s e || comparesInRecord e then found.bind (·.text true) else none
+  let typed := if isLoose || stepReadsShared s e || matchesInside s e || comparesInRecord e then found.bind (·.text true) else none
   ((typed <|> found.bind (·.text false))).getD unrenderable
 
 /-- A union value: `.v a1 a2`, its non-tag field values in the variant's declared order. -/
@@ -1355,7 +1387,7 @@ private def stepHints (m : Ast.Module) (f : Ast.Function) (replaced : List Strin
   let found := ((sites (scopeOf m f) replaced f.body).getD []).map fun st => (term st.expr.erase, st)
   match (rewriteOrder f.body.erase).eraseDups.mapM (found.lookup ·) with
   | some (ordered@(_ :: _)) =>
-    let splits := ordered.any fun st => (combinatorParts st.expr).any (branches ·.2.2)
+    let splits := ordered.any fun st => (combinatorParts st.expr).any (branches ·.2.2) || stepReadsShared st.scope st.expr
     let whole := ordered.length == 1 && ordered.any (term ·.expr.erase == term (finalValue [] f.body).erase)
     if !splits || whole || ambiguous ordered then []
     else (ordered.mapM fun st => (step st.scope st.expr).bind (·.text true)).getD []

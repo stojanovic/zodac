@@ -4,8 +4,8 @@
   "programs": 290,
   "shapes": {
     "added-items-measured": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "arithmetic": {
       "proven": 77,
@@ -20,8 +20,8 @@
       "judged": 21
     },
     "boolean-parameter": {
-      "proven": 60,
-      "judged": 60
+      "proven": 59,
+      "judged": 59
     },
     "boolean-passed": {
       "proven": 21,
@@ -36,136 +36,136 @@
       "judged": 21
     },
     "brand-constructor": {
-      "proven": 77,
-      "judged": 77
+      "proven": 76,
+      "judged": 76
     },
     "brand-parameter": {
-      "proven": 41,
-      "judged": 41
+      "proven": 40,
+      "judged": 40
     },
     "brand-passed": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "brand-used": {
       "proven": 21,
       "judged": 21
     },
     "call-chain": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "choice-compared": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "choice-in-list": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "choice-or-null": {
       "proven": 21,
       "judged": 21
     },
     "choice-switched": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "collect-call": {
-      "proven": 42,
-      "judged": 42
+      "proven": 39,
+      "judged": 39
     },
     "countdown": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "division-guarded": {
       "proven": 21,
       "judged": 21
     },
     "division-result": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "early-return": {
-      "proven": 41,
-      "judged": 41
+      "proven": 39,
+      "judged": 39
     },
     "every-some": {
       "proven": 21,
       "judged": 21
     },
     "filter": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "filtered-to-generic": {
       "proven": 20,
       "judged": 20
     },
     "first-by": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "function-and-split": {
-      "proven": 39,
-      "judged": 39
+      "proven": 40,
+      "judged": 40
     },
     "function-chosen": {
       "proven": 0,
-      "judged": 21
+      "judged": 20
     },
     "function-passed-on": {
       "proven": 0,
-      "judged": 21
+      "judged": 20
     },
     "generic-call": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "generic-function": {
-      "proven": 78,
-      "judged": 78
+      "proven": 79,
+      "judged": 79
     },
     "head-and-tail-passed": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "id-compared": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "id-kept": {
       "proven": 21,
       "judged": 21
     },
     "items-added": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "keep-call": {
+      "proven": 38,
+      "judged": 38
+    },
+    "loop-from-empty": {
+      "proven": 20,
+      "judged": 20
+    },
+    "loop-from-null": {
+      "proven": 20,
+      "judged": 20
+    },
+    "loop-keeps-best": {
+      "proven": 20,
+      "judged": 20
+    },
+    "loop-sum": {
       "proven": 40,
       "judged": 40
     },
-    "loop-from-empty": {
-      "proven": 21,
-      "judged": 21
-    },
-    "loop-from-null": {
-      "proven": 21,
-      "judged": 21
-    },
-    "loop-keeps-best": {
-      "proven": 21,
-      "judged": 21
-    },
-    "loop-sum": {
-      "proven": 41,
-      "judged": 41
-    },
     "loop-two-accumulators": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "loop-with-condition": {
       "proven": 21,
@@ -176,40 +176,40 @@
       "judged": 21
     },
     "map-to-other": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "null-check-in-callback": {
       "proven": 21,
       "judged": 21
     },
     "null-check-in-condition": {
-      "proven": 21,
-      "judged": 21
-    },
-    "null-check-of-boolean": {
-      "proven": 21,
-      "judged": 21
-    },
-    "null-check-returned": {
       "proven": 20,
       "judged": 20
+    },
+    "null-check-of-boolean": {
+      "proven": 20,
+      "judged": 20
+    },
+    "null-check-returned": {
+      "proven": 21,
+      "judged": 21
     },
     "null-check-then-call": {
       "proven": 21,
       "judged": 21
     },
     "nullable-field": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "nullable-list": {
       "proven": 21,
       "judged": 21
     },
     "nullable-parameter": {
-      "proven": 41,
-      "judged": 41
+      "proven": 40,
+      "judged": 40
     },
     "nullable-record-returned": {
       "proven": 40,
@@ -220,12 +220,12 @@
       "judged": 21
     },
     "ordered-map": {
-      "proven": 42,
-      "judged": 42
+      "proven": 40,
+      "judged": 40
     },
     "ordered-map-built": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "plain-to-nullable": {
       "proven": 21,
@@ -236,32 +236,32 @@
       "judged": 21
     },
     "record-update": {
-      "proven": 21,
-      "judged": 21
-    },
-    "records-equal": {
       "proven": 20,
       "judged": 20
     },
-    "recursion-with-function": {
+    "records-equal": {
       "proven": 21,
       "judged": 21
+    },
+    "recursion-with-function": {
+      "proven": 20,
+      "judged": 20
     },
     "recursive-union": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "reduce": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "reduce-widened": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "result-build": {
-      "proven": 59,
-      "judged": 59
+      "proven": 58,
+      "judged": 58
     },
     "result-error-switch": {
       "proven": 21,
@@ -271,21 +271,29 @@
       "proven": 21,
       "judged": 21
     },
+    "shared-field-in-callback": {
+      "proven": 20,
+      "judged": 20
+    },
+    "shared-field-read": {
+      "proven": 20,
+      "judged": 20
+    },
     "tag-chosen-passed": {
       "proven": 21,
       "judged": 21
     },
     "tag-compared": {
-      "proven": 21,
-      "judged": 21
-    },
-    "tag-in-condition": {
-      "proven": 21,
-      "judged": 21
-    },
-    "tag-through-field": {
       "proven": 20,
       "judged": 20
+    },
+    "tag-in-condition": {
+      "proven": 20,
+      "judged": 20
+    },
+    "tag-through-field": {
+      "proven": 21,
+      "judged": 21
     },
     "two-branching-maps": {
       "proven": 21,
@@ -300,8 +308,8 @@
       "judged": 21
     },
     "uncons-recursion": {
-      "proven": 41,
-      "judged": 41
+      "proven": 39,
+      "judged": 39
     },
     "union-build": {
       "proven": 21,
@@ -312,8 +320,8 @@
       "judged": 21
     },
     "union-field-switch": {
-      "proven": 21,
-      "judged": 21
+      "proven": 20,
+      "judged": 20
     },
     "union-field-switch-after-check": {
       "proven": 21,
@@ -324,12 +332,12 @@
       "judged": 39
     },
     "union-switch": {
-      "proven": 93,
-      "judged": 93
+      "proven": 92,
+      "judged": 92
     },
     "union-switch-default": {
-      "proven": 133,
-      "judged": 133
+      "proven": 132,
+      "judged": 132
     },
     "union-tag-if": {
       "proven": 39,

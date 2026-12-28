@@ -36,6 +36,7 @@ export type Points = Checked<bigint, 'Points'>
 export type Offer = { readonly line: Line | null; readonly rate: bigint | null; readonly least: bigint; readonly bulk: boolean | null }
 export type WorkerId = Brand<string, 'WorkerId'>
 export type State = 'open' | 'in-progress' | 'people:read' | '2xx'
+export type Stock = { readonly kind: 'grams'; readonly worth: bigint; readonly fragile: boolean } | { readonly kind: 'pieces'; readonly worth: bigint; readonly fragile: boolean }
 export type Hold = { readonly worker: WorkerId; readonly state: State; readonly hours: bigint }
 
 // arithmetic
@@ -116,6 +117,16 @@ export function afterDiscount(discount: Discount, total: bigint): bigint {
 export function sampleDiscount(discount: Discount): bigint {
   const total = discount.kind === 'percent' ? 5n : 100n
   return discountOf(discount, total)
+}
+
+// shared-field-read
+export function stockWorth(stock: Stock, extra: bigint): bigint {
+  return stock.fragile ? stock.worth + extra : stock.worth
+}
+
+// shared-field-in-callback
+export function allSafe(stocks: readonly Stock[]): boolean {
+  return stocks.every((stock) => stock.fragile || stock.worth > 0n)
 }
 
 // union-field-passed

@@ -146,6 +146,21 @@ instance : Encode Amount := ⟨fun
 @[translation_simp] theorem Amount.encode__hours (hours : Int) :
     encode (Amount.hours hours) = .record [("unit", .str "hours"), ("hours", encode hours)] := rfl
 
+inductive Stock where
+  | grams (value : Int) (flag : Bool)
+  | pieces (value : Int) (flag : Bool)
+  deriving DecidableEq
+
+instance : Encode Stock := ⟨fun
+  | .grams value flag => .record [("kind", .str "grams"), ("value", encode value), ("flag", encode flag)]
+  | .pieces value flag => .record [("kind", .str "pieces"), ("value", encode value), ("flag", encode flag)]⟩
+
+@[translation_simp] theorem Stock.encode__grams (value : Int) (flag : Bool) :
+    encode (Stock.grams value flag) = .record [("kind", .str "grams"), ("value", encode value), ("flag", encode flag)] := rfl
+
+@[translation_simp] theorem Stock.encode__pieces (value : Int) (flag : Bool) :
+    encode (Stock.pieces value flag) = .record [("kind", .str "pieces"), ("value", encode value), ("flag", encode flag)] := rfl
+
 structure sameLength__loop1 where
   kept__loop1 : List Order
   seen__loop1 : Int
@@ -421,6 +436,22 @@ theorem bestAndCount__loop1.encode__mk (best__loop1 : Option Int) (count__loop1 
   let base : Int := (match amount with | .days _ => 10000 | .hours _ => 100)
   factors.map (fun factor => scaled amount (base + factor))
 
+@[translation_def] def stockValue (stock : Stock) (extra : Int) : Int :=
+  ((match stock with | .grams value _ => value | .pieces value _ => value) * 2) + extra
+
+@[translation_def] def flaggedStock (stocks : List Stock) (least : Int) : Int :=
+  (stocks.filter (fun (stock : Stock) => ((match stock with | .grams _ flag => flag | .pieces _ flag => flag) && (((match stock with | .grams value _ => value | .pieces value _ => value) : Int) > least) : Bool))).foldl (fun (sum : Int) (stock : Stock) => (sum + (match stock with | .grams value _ => value | .pieces value _ => value) : Int)) (0 : Int)
+
+@[translation_def] def stockAfterCheck (stock : Stock) : Int :=
+  match stock with
+  | .grams _ _ => stockValue stock 1
+  | .pieces value _ =>
+    let value : Int := value
+    if value > 5 then
+      value
+    else
+      5
+
 @[translation_def] def emptyThenEmpty (orders : List Order) : Int :=
   let ranks : List Int := []
   let ranks : List Int := orders.foldl (fun ranks order => ranks ++ [order.rank]) ranks
@@ -638,12 +669,27 @@ def scaledAll__ast : FunDecl where
   params := ["amount", "factors"]
   body := .let_ "base" (.ite (.bin .eq (.field (.var "amount") "unit") (.str "days")) (.int 10000) (.int 100)) (.map (.var "factors") "factor" (.call "scaled" [.var "amount", .bin .add (.var "base") (.var "factor")]))
 
+def stockValue__ast : FunDecl where
+  name := "stockValue"
+  params := ["stock", "extra"]
+  body := .bin .add (.bin .mul (.field (.var "stock") "value") (.int 2)) (.var "extra")
+
+def flaggedStock__ast : FunDecl where
+  name := "flaggedStock"
+  params := ["stocks", "least"]
+  body := .foldl (.filter (.var "stocks") "stock" (.and (.field (.var "stock") "flag") (.bin .gt (.field (.var "stock") "value") (.var "least")))) (.int 0) "sum" "stock" (.bin .add (.var "sum") (.field (.var "stock") "value"))
+
+def stockAfterCheck__ast : FunDecl where
+  name := "stockAfterCheck"
+  params := ["stock"]
+  body := .ite (.bin .eq (.field (.var "stock") "kind") (.str "grams")) (.call "stockValue" [.var "stock", .int 1]) (.let_ "value" (.field (.var "stock") "value") (.ite (.bin .gt (.var "value") (.int 5)) (.var "value") (.int 5)))
+
 def emptyThenEmpty__ast : FunDecl where
   name := "emptyThenEmpty"
   params := ["orders"]
   body := .let_ "ranks" (.array []) (.let_ "ranks" (.foldl (.var "orders") (.var "ranks") "ranks" "order" (.concat (.var "ranks") (.array [.field (.var "order") "rank"]))) (.let_ "kept" (.array []) (.let_ "kept" (.foldl (.var "orders") (.var "kept") "kept" "order" (.concat (.var "kept") (.array [.var "order"]))) (.bin .add (.length (.var "ranks")) (.length (.var "kept"))))))
 
 /-- Every function of this module. -/
-def table : Table := [weightOf__ast, orZero__ast, nullablePassedWhole__ast, nullablePassedAndTested__ast, checked__ast, valueOf__ast, resultPassedWhole__ast, resultComputed__ast, faultOfComputed__ast, boxFor__ast, switchOnComputed__ast, nestedSwitch__ast, spareRoute__ast, fieldPassedAndSwitched__ast, keepsUnion__ast, returnsUnion__ast, sumOver__ast, anyBoxed__ast, countWeights__ast, firstTwo__ast, routeAt__ast, sameLength__ast, onlyRanks__ast, countRanks__ast, allWeights__ast, scaledSum__ast, sumWhere__ast, scaledRanks__lambda1__ast, scaledRanks__ast, bestAndCount__ast, paidParts__ast, addSteps__ast, countSteps__ast, addFlags__ast, scaled__ast, inUnits__ast, smallParts__ast, roundedDays__ast, nextDays__ast, flagsBelow__ast, flagsInLoop__ast, scaledAll__ast, emptyThenEmpty__ast]
+def table : Table := [weightOf__ast, orZero__ast, nullablePassedWhole__ast, nullablePassedAndTested__ast, checked__ast, valueOf__ast, resultPassedWhole__ast, resultComputed__ast, faultOfComputed__ast, boxFor__ast, switchOnComputed__ast, nestedSwitch__ast, spareRoute__ast, fieldPassedAndSwitched__ast, keepsUnion__ast, returnsUnion__ast, sumOver__ast, anyBoxed__ast, countWeights__ast, firstTwo__ast, routeAt__ast, sameLength__ast, onlyRanks__ast, countRanks__ast, allWeights__ast, scaledSum__ast, sumWhere__ast, scaledRanks__lambda1__ast, scaledRanks__ast, bestAndCount__ast, paidParts__ast, addSteps__ast, countSteps__ast, addFlags__ast, scaled__ast, inUnits__ast, smallParts__ast, roundedDays__ast, nextDays__ast, flagsBelow__ast, flagsInLoop__ast, scaledAll__ast, stockValue__ast, flaggedStock__ast, stockAfterCheck__ast, emptyThenEmpty__ast]
 
 end Acceptance.PatternVariants

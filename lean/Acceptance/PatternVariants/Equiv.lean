@@ -364,6 +364,31 @@ theorem scaledAll__correct (amount : Amount) (factors : List Int) :
     Returns table "scaledAll" [encode amount, encode factors] (encode (scaledAll amount factors)) :=
   limit_ok.mp (scaledAll__limit amount factors)
 
+theorem stockValue__limit (stock : Stock) (extra : Int) :
+    limit table "stockValue" [encode stock, encode extra] = .ok (encode (stockValue stock extra)) := by
+  cases stock <;> translation_call stockValue__ast [stockValue__ast, stockValue]
+
+theorem stockValue__correct (stock : Stock) (extra : Int) :
+    Returns table "stockValue" [encode stock, encode extra] (encode (stockValue stock extra)) :=
+  limit_ok.mp (stockValue__limit stock extra)
+
+theorem flaggedStock__limit (stocks : List Stock) (least : Int) :
+    limit table "flaggedStock" [encode stocks, encode least] = .ok (encode (flaggedStock stocks least)) := by
+  translation_call flaggedStock__ast [flaggedStock__ast, flaggedStock]
+    steps [(fun (stock : Stock) => ((match stock with | .grams _ flag => flag | .pieces _ flag => flag) && (((match stock with | .grams value _ => value | .pieces value _ => value) : Int) > least) : Bool)), (fun (sum : Int) (stock : Stock) => (sum + (match stock with | .grams value _ => value | .pieces value _ => value) : Int))]
+
+theorem flaggedStock__correct (stocks : List Stock) (least : Int) :
+    Returns table "flaggedStock" [encode stocks, encode least] (encode (flaggedStock stocks least)) :=
+  limit_ok.mp (flaggedStock__limit stocks least)
+
+theorem stockAfterCheck__limit (stock : Stock) :
+    limit table "stockAfterCheck" [encode stock] = .ok (encode (stockAfterCheck stock)) := by
+  translation_call stockAfterCheck__ast [stockAfterCheck__ast, stockAfterCheck, stockValue__limit]
+
+theorem stockAfterCheck__correct (stock : Stock) :
+    Returns table "stockAfterCheck" [encode stock] (encode (stockAfterCheck stock)) :=
+  limit_ok.mp (stockAfterCheck__limit stock)
+
 theorem emptyThenEmpty__limit (orders : List Order) :
     limit table "emptyThenEmpty" [encode orders] = .ok (encode (emptyThenEmpty orders)) := by
   translation_call emptyThenEmpty__ast [emptyThenEmpty__ast, emptyThenEmpty]

@@ -132,6 +132,22 @@ export const VALUE_SHAPES: readonly ShapeWriter[] = [
     return { params: [held], result: INT, body: [`const ${factor.name} = ${chosen}`, `return ${helper.name}(${args.join(', ')})`] }
   }),
 
+  shape('shared-field-read', (world) => {
+    const { type, amount, flag } = sharedUnion(world)
+    const [held, other] = [local(world, type), local(world, INT)]
+    const value = operation(world, `${held.name}.${amount}`, other.name)
+    return { params: [held, other], result: INT, body: [`return ${held.name}.${flag} ? ${value} : ${held.name}.${amount}`] }
+  }),
+
+  shape('shared-field-in-callback', (world) => {
+    const { type, amount, flag } = sharedUnion(world)
+    const [items, item] = [local(world, { kind: 'array', of: type }), local(world, type)]
+    const tests = [`${item.name}.${flag}`, comparison(world, `${item.name}.${amount}`, world.int([], 0))]
+    const kept = world.random.shuffled(tests).join(world.random.pick([' && ', ' || ']))
+    const method = world.random.pick(['every', 'some'])
+    return { params: [items], result: BOOL, body: [`return ${items.name}.${method}((${item.name}) => ${kept})`] }
+  }),
+
   shape('union-field-passed', (world) => {
     const helper = world.use('union-switch')
     const { param, fields } = holding(world, unionTakenBy(helper), INT)
@@ -621,6 +637,17 @@ function payload(world: World, scope: readonly [Field, ...Field[]], variant: Var
   if (ints.length === 0) return `${read(variable, world.random.pick(variant.fields))} ? ${other} : ${world.int(known, 1)}`
   const field = read(variable, world.random.pick(ints))
   return world.random.pick([field, operation(world, field, other), `${comparison(world, field, other)} ? ${other} : ${field}`])
+}
+
+/** A union whose variants all have the same two fields, which the world's own unions never do. */
+function sharedUnion(world: World): { readonly type: Type; readonly amount: string; readonly flag: string } {
+  const [name, amount, flag] = [world.name('type'), world.name('field'), world.name('field')]
+  const variants = Array.from(
+    { length: world.random.int(2, 3) },
+    () => `{ readonly kind: '${world.name('tag')}'; readonly ${amount}: bigint; readonly ${flag}: boolean }`,
+  )
+  world.declareType({ name, text: `export type ${name} = ${variants.join(' | ')}`, uses: [] })
+  return { type: { kind: 'text', text: name }, amount, flag }
 }
 
 function unionTakenBy(fn: FunctionDecl): UnionType {
