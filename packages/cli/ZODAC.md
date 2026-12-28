@@ -10,7 +10,7 @@ A theorem file (`*.theorem.ts`) holds the business logic whose rules must always
 
 Every command here is written `zodac ...`. If the shell does not find it, run it through the package manager: `npx zodac ...` or `pnpm exec zodac ...`.
 
-Run it from the project root. Every command named here takes `--config zodac.config.json`, except `zodac init`.
+Run it from the project root. Every command named here takes `--config zodac.config.json`, except `zodac init` and `zodac compare`.
 
 ## Set up
 
@@ -42,6 +42,8 @@ Run these in order. Each one succeeds with exit code 0.
 3. Run `zodac compile --config zodac.config.json`. A construct that Zodac rejects is reported with a code, such as S101, and a rewrite. Follow the rewrite. Never silence the report.
 4. Run `zodac verify --config zodac.config.json`. If a function is unproven, simplify it. If the reason is `depends on unproven f`, correct `f` instead. Do not set `mustProve` to `false` to make the error go away. `was not checked` means the generated Lean does not build. That is a fault in Zodac: report it with the error printed last.
 5. Run `zodac drt --config zodac.config.json`. If Node and Lean disagree, report the input it prints.
+
+When the file replaces existing code, compare the two with `zodac compare <file.ts>`. The file exports `comparison`: an object with `inputs` (a fast-check arbitrary), `original` and `port` (each a function of one input), and optionally `cases` and `differences`. Write down what the old code does before you port it, draw inputs at and beside every limit, and give a difference a name only when you know its cause. If the old code looks wrong, ask the person: do not decide it.
 
 Commit the theorem file together with the generated Lean, the AST JSON and `zodac.lock`. Never edit generated files: change the TypeScript and compile again.
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path'
 import { type Command, parseArgs } from './args.ts'
+import { compareFiles } from './compare.ts'
 import { compile, compileProject } from './compile.ts'
 import { loadConfig } from './config.ts'
 import { drt, drtProject } from './drt.ts'
@@ -51,6 +52,10 @@ const HELP = `usage:
       approval with an SSH key of the approver list. It needs a terminal, and exits 1 when nothing was signed.
   zodac property retire <Full.Name> --config <zodac.config.json> --key <file>
       Ask for yes on the terminal, sign that the property is no longer required, and remove it from its registry.
+  zodac compare <file.ts> [--runs <n>] [--seed <n>]
+      Run existing code and the code that replaces it on the same fixed and random inputs, and count where they differ
+      (docs/comparing-a-port.md). It needs no Lean and no config. The file exports 'comparison'. It exits 1 on a
+      difference without a name. --runs defaults to 10000; without --seed a seed is picked and printed.
   zodac watch --config <zodac.config.json>
       Compile on every save, print every diagnostic, and refresh the generated files that changed.
   zodac compile <file> --module <Module.Name> [--lean-project <dir>] [--out <dir>]
@@ -87,6 +92,8 @@ async function run(command: Command): Promise<number> {
     return 0
   }
   if (command.command === 'init') return initHere()
+  // Before the check of the install: it needs no Lean, so it works before there is a Lean project.
+  if (command.command === 'compare') return compareFiles(command)
   if (command.command === 'project') return runProject(command)
   await checkInstall(resolve(command.leanProject))
   if (command.command === 'compile') return compile(command)

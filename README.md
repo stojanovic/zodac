@@ -137,6 +137,8 @@ npx zodac drt --config zodac.config.json        # compare with Node on random in
 
 The first run downloads and builds the Lean code, about 1 GB. After that, all three commands should pass on the example.
 
+**Moving existing code?** `npx zodac compare <file.ts>` runs the old and the new code on the same random inputs and shows where they differ. It needs no Lean, so you can start with it. [docs/comparing-a-port.md](docs/comparing-a-port.md) has an example and what to watch out for.
+
 ## How it works
 
 For every function in a theorem file, Zodac produces three results and reports them separately:

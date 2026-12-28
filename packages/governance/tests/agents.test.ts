@@ -10,6 +10,7 @@ const COMMANDS: Record<string, readonly string[]> = {
   test: ['--config', '--runs', '--seed'],
   mutate: ['--config', '--base', '--module', '--runs', '--seed'],
   watch: ['--config'],
+  compare: ['--runs', '--seed'],
   'property list': ['--config'],
   'property show': ['--config'],
   'property examples': ['--config', '--answers'],

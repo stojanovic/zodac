@@ -2,6 +2,7 @@ import { parseArgs as parseNodeArgs } from 'node:util'
 
 export type Command =
   | { readonly command: 'init' }
+  | { readonly command: 'compare'; readonly file: string; readonly runs: number; readonly seed: number | undefined }
   | { readonly command: 'compile'; readonly file: string; readonly module: string; readonly leanProject: string; readonly out: string }
   | { readonly command: 'verify'; readonly module: string; readonly leanProject: string; readonly json: boolean }
   | {
@@ -110,7 +111,7 @@ type ProjectAction = (typeof PROJECT_ACTIONS)[number]
 /** Fixed, so a property's saved result can be reproduced without looking its seed up. */
 const PROPERTY_SEED = 20261222
 
-const SAMPLED = { runs: 'drt, test, mutate and semantics', seed: 'drt, test, mutate, property examples and semantics' } as const
+const SAMPLED = { runs: 'drt, test, mutate, compare and semantics', seed: 'drt, test, mutate, compare, property examples and semantics' } as const
 
 function projectCommand(action: ProjectAction, config: string, { values, rest }: { values: Values; rest: readonly string[] }): Command {
   if (rest.length > 0) throw new UsageError(`unexpected argument '${rest[0]}': with --config the config lists the files`)
@@ -179,6 +180,15 @@ export function parseArgs(argv: readonly string[]): Command {
     if (rest.length > 0) throw new UsageError(`unexpected argument '${rest[0]}'`)
     return { command }
   }
+  if (command === 'compare') {
+    const { runs: _runs, seed: _seed, ...others } = values
+    const given = Object.entries(others).find(([, value]) => value !== undefined && value !== false)
+    if (given !== undefined) throw new UsageError(`--${given[0]} does not apply to compare`)
+    const [file, ...extra] = rest
+    if (file === undefined) throw new UsageError('missing <file> for compare')
+    if (extra.length > 0) throw new UsageError(`unexpected argument '${extra[0]}'`)
+    return { command, file, ...runsAndSeed(values, 10_000) }
+  }
   if (values.check && (command !== 'compile' || values.config === undefined)) throw new UsageError('--check applies only to compile --config')
   if (values.base !== undefined && command !== 'mutate' && (command !== 'verify' || values.config === undefined)) {
     throw new UsageError('--base applies only to verify --config and mutate')
@@ -228,5 +238,5 @@ export function parseArgs(argv: readonly string[]): Command {
     const seed = values.seed === undefined ? undefined : integerOption('seed', values.seed, 0)
     return { command, leanProject, programs, runs, seed }
   }
-  throw new UsageError(`unknown command '${command}': use compile, verify, drt, test, mutate, property, watch, init, semantics or help`)
+  throw new UsageError(`unknown command '${command}': use compile, verify, drt, test, mutate, property, watch, compare, init, semantics or help`)
 }

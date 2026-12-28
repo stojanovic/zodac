@@ -1,0 +1,87 @@
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import type { PortReport } from '@zodac/drt/port'
+import { afterAll, expect, test } from 'vitest'
+import { parseArgs } from '../src/args.ts'
+import { compareFailure, compareText } from '../src/compare.ts'
+
+const root = resolve(import.meta.dirname, '../../..')
+const main = join(root, 'packages/cli/src/main.ts')
+const guide = readFileSync(join(root, 'docs/comparing-a-port.md'), 'utf8')
+
+const dir = mkdtempSync(join(tmpdir(), 'zodac-compare-'))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+mkdirSync(join(dir, 'node_modules'))
+symlinkSync(join(root, 'packages/drt/node_modules/fast-check'), join(dir, 'node_modules/fast-check'))
+for (const [, name = '', text = ''] of guide.matchAll(/^```ts (\S+)\n([^]*?)^```$/gm)) writeFileSync(join(dir, name), text)
+
+test('parseArgs reads compare, with its defaults and with every option', () => {
+  expect(parseArgs(['compare', 'a.ts'])).toEqual({ command: 'compare', file: 'a.ts', runs: 10_000, seed: undefined })
+  expect(parseArgs(['compare', 'a.ts', '--runs', '5', '--seed', '0'])).toEqual({ command: 'compare', file: 'a.ts', runs: 5, seed: 0 })
+})
+
+test.each([
+  [['compare'], 'missing <file> for compare'],
+  [['compare', 'a.ts', 'b.ts'], "unexpected argument 'b.ts'"],
+  [['compare', 'a.ts', '--json'], '--json does not apply to compare'],
+  [['compare', 'a.ts', '--runs', '0'], '--runs'],
+])('parseArgs rejects %j', (args, message) => {
+  expect(() => parseArgs(args)).toThrow(message)
+})
+
+function compare(...args: readonly string[]) {
+  // No PATH, so that nothing can start Lean.
+  return spawnSync(process.execPath, [main, 'compare', ...args], { cwd: dir, encoding: 'utf8', env: { PATH: '' } })
+}
+
+test("the guide's example prints what the guide shows, and passes once the port is corrected", () => {
+  const [, command = '', output = ''] = guide.match(/^```console\n\$ zodac compare (.+)\n([^]*?)^```$/m) ?? []
+  const wrong = compare(...command.split(' '))
+  expect(wrong.stderr).toBe('')
+  expect(wrong.stdout).toBe(output)
+  expect(wrong.status).toBe(1)
+  const port = join(dir, 'late-fee.theorem.ts')
+  writeFileSync(port, readFileSync(port, 'utf8').replace('daysLate <= 4n', 'daysLate <= 3n'))
+  const right = compare(...command.split(' '))
+  expect(right.stdout).not.toContain('unexplained')
+  expect(right.status).toBe(0)
+})
+
+test('without a seed it picks one and prints it, and that seed repeats the run', () => {
+  const first = compare('compare-fee.ts', '--runs', '50')
+  const seed = first.stdout.match(/seed (\d+)/)?.[1] ?? ''
+  expect(compare('compare-fee.ts', '--runs', '50', '--seed', seed).stdout).toBe(first.stdout)
+})
+
+test.each([
+  ['absent.ts', undefined, 'there is no file absent.ts'],
+  ['empty.ts', 'export {}\n', "the file has to export 'comparison'"],
+  ['broken.ts', "throw new Error('no such rule')\n", 'no such rule'],
+])('%s is exit 2 with the reason', (name, text, message) => {
+  if (text !== undefined) writeFileSync(join(dir, name), text)
+  const { status, stderr } = compare(name)
+  expect(stderr).toContain(message)
+  expect(status).toBe(2)
+})
+
+const example = { input: 1, original: { value: 1 }, port: { value: 1 } }
+const report: PortReport = { seed: 1, inputs: 10, equal: 10, refused: undefined, named: [], unexplained: undefined, cases: [] }
+
+test('a run fails on a case or an input without an explanation, and when both sides threw on everything', () => {
+  expect(compareFailure(report)).toBeUndefined()
+  expect(compareFailure({ ...report, equal: 9, unexplained: { count: 1, smallest: example } })).toContain('The two sides differ')
+  expect(compareFailure({ ...report, cases: [{ name: 'a', verdict: 'unexplained', ...example }] })).toContain('The two sides differ')
+  expect(compareFailure({ ...report, cases: [{ name: 'a', verdict: 'rounding', ...example }] })).toBeUndefined()
+  expect(compareFailure({ ...report, equal: 0, refused: { count: 10, smallest: example } })).toContain('nothing was compared')
+  expect(compareFailure({ ...report, equal: 1, refused: { count: 9, smallest: example } })).toBeUndefined()
+})
+
+test('the text shows an error, a bigint and nested values in full', () => {
+  const smallest = { input: { days: [{ on: { day: 3n } }] }, original: { error: new RangeError('no day') }, port: { value: 2n } }
+  const text = compareText({ ...report, equal: 9, unexplained: { count: 1, smallest } })
+  expect(text).toContain('input     { days: [ { on: { day: 3n } } ] }')
+  expect(text).toContain('original  threw RangeError: no day')
+  expect(text).toContain('port      2n')
+})

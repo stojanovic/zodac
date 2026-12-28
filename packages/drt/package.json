@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./port": "./src/port.ts",
     "./semantics": "./src/semantics.ts"
   },
   "scripts": {

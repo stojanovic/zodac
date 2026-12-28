@@ -51,6 +51,7 @@ These rules apply to people and agents alike. The tooling in `.claude/` assumes 
 | `pnpm zodac test` | Tests the properties on random inputs. |
 | `pnpm zodac mutate` | Changes the code in small ways and lists the changes no property notices. |
 | `pnpm zodac property list` | Every property, its status, and what moved since it was approved. [docs/properties.md](docs/properties.md) has the other `property` commands. |
+| `pnpm zodac compare <file.ts>` | Runs existing code and the code that replaces it on the same inputs, and counts where they differ. It takes no `--config` and needs no Lean. [docs/comparing-a-port.md](docs/comparing-a-port.md) has the rest. |
 | `pnpm zodac init` | Writes the files of a new Zodac project. It takes no `--config` and works only from an installed copy, so not in this repository. |
 | `pnpm programs check` | Compiles, proves and runs the random programs of `packages/cli/programs/shares.json` and every saved failure. Fails when a program fails or a share is lower than in that file. |
 | `pnpm programs update` | Runs the same programs and writes the new shares. A lower share needs `--decision <id>`. |

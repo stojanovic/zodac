@@ -192,7 +192,7 @@ test('init from source exits 2 and writes nothing', () => {
 })
 
 test('the unknown-command message lists every command', () => {
-  expect(() => parseArgs(['build'])).toThrow('use compile, verify, drt, test, mutate, property, watch, init, semantics or help')
+  expect(() => parseArgs(['build'])).toThrow('use compile, verify, drt, test, mutate, property, watch, compare, init, semantics or help')
 })
 
 test('parseArgs gives help for help, --help and no arguments', () => {
@@ -518,8 +518,9 @@ test.each([
   { label: '--json on watch', args: ['watch', '--json'], message: '--json applies only to verify' },
   { label: 'semantics', args: ['semantics'], message: '--config applies only' },
   { label: 'zero runs', args: ['drt', '--runs', '0'], message: '--runs' },
-  { label: '--runs on compile', args: ['compile', '--runs', '5'], message: '--runs applies only to drt, test, mutate and semantics' },
-  { label: '--seed on verify', args: ['verify', '--seed', '5'], message: '--seed applies only to drt, test, mutate, property examples and semantics' },
+  { label: '--runs on compile', args: ['compile', '--runs', '5'], message: '--runs applies only to drt, test, mutate, compare and semantics' },
+  { label: '--seed on verify', args: ['verify', '--seed', '5'], message: '--seed applies only to drt, test, mutate, compare, property examples and semantics' },
+  { label: 'compare', args: ['compare', 'a.ts'], message: '--config does not apply to compare' },
   { label: '--module on test', args: ['test', '--module', 'M'], message: '--module does not apply' },
   { label: '--base on test', args: ['test', '--base', 'main'], message: '--base applies only to verify --config and mutate' },
   { label: '--lean-project on mutate', args: ['mutate', '--lean-project', 'lean'], message: '--lean-project' },
