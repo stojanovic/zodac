@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AstExpr, AstFunction, AstModule, AstType, AstTypeDecl } from '@zodac/frontend'
 import { exprChildren } from '@zodac/frontend/ast'
+import { CALENDAR } from '@zodac/frontend/calendar'
 import { toolProject } from '@zodac/properties/lean-project'
 import type { Config } from './config.ts'
 import { type CompiledModule, type GeneratedModule, readIfExists } from './generate.ts'
@@ -133,7 +134,7 @@ export function functionCalls(asts: ReadonlyMap<string, AstModule>): Calls {
  * the hash of every function it calls or uses as a value, imported ones included. A change to any of them changes it.
  */
 export function astHashes(modules: readonly CompiledModule[]): ReadonlyMap<string, string> {
-  const resolve = resolver(new Map(modules.map(({ entry, ast }) => [entry.module, ast])))
+  const resolve = resolver(new Map([[CALENDAR.module, CALENDAR.ast] as const, ...modules.map(({ entry, ast }) => [entry.module, ast] as const)]))
   const hashes = new Map<string, string>()
   const open = new Set<string>()
   const visit = (module: string, fn: AstFunction): string => {

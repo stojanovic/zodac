@@ -30,8 +30,8 @@ async function bundle(input, dir) {
   }
 }
 
-function emitTypes(entry, { rootDir, outDir }) {
-  const program = ts.createProgram([entry], {
+function emitTypes(entries, { rootDir, outDir }) {
+  const program = ts.createProgram(entries, {
     declaration: true,
     emitDeclarationOnly: true,
     allowImportingTsExtensions: true,
@@ -64,11 +64,12 @@ async function releaseOf({ version, leanUrl, leanRev }) {
 
 async function buildStdlib(dir) {
   const src = join(packageDir('stdlib'), 'src')
-  const entry = join(src, 'index.ts')
+  const entries = { index: join(src, 'index.ts'), edge: join(src, 'edge.ts') }
   const dist = join(dir, 'dist')
-  await bundle({ index: entry }, dist)
-  emitTypes(entry, { rootDir: src, outDir: dist })
-  return { exports: { '.': { types: './dist/index.d.ts', default: './dist/index.js' } } }
+  await bundle(entries, dist)
+  emitTypes(Object.values(entries), { rootDir: src, outDir: dist })
+  const exported = (name) => ({ types: `./dist/${name}.d.ts`, default: `./dist/${name}.js` })
+  return { exports: { '.': exported('index'), './edge': exported('edge') } }
 }
 
 async function buildLint(dir) {

@@ -1,9 +1,10 @@
 import { ts } from '../checker.ts'
-import { bind, declareLocal, reject, type Site } from '../context.ts'
+import { reject, type Site } from '../context.ts'
 import { BOOL, INT, isInt, isText, letIn, presentType, sameType, type Type, type Typed } from '../typed.ts'
 import { applyCallback, type CallArguments, type Callback } from './fold.ts'
 import { isDecidable, unfindable } from './incomparable.ts'
 import { areComparable, compareNullable, isHeld } from './nullable.ts'
+import { bindTarget, enclose } from './pattern.ts'
 
 type CallbackBody = { readonly callback: Callback | undefined; readonly element: Type | undefined; readonly expected: Type | undefined }
 
@@ -225,11 +226,11 @@ function compileCallback(site: Site, { callback, element, expected }: CallbackBo
   const [item] = callback?.params ?? []
   if (callback === undefined || item === undefined) return undefined
   const { ctx, scope, narrowings } = site
-  const outer = { ctx, scope, narrowings }
-  const named = declareLocal(outer, item)
-  const bodySite = { ...bind(outer, item.text, element), expected }
-  const body = ts.isBlock(callback.body) ? ctx.compile.block(bodySite, callback.body) : ctx.compile.expr(bodySite, callback.body)
-  return named && body !== undefined ? { item: item.text, body } : undefined
+  const target = bindTarget({ ctx, scope, narrowings }, item, { type: element, generated: 'item__fields' })
+  const bodySite = { ...target.site, expected }
+  const inside = ts.isBlock(callback.body) ? ctx.compile.block(bodySite, callback.body) : ctx.compile.expr(bodySite, callback.body)
+  const body = enclose(target.bindings, inside)
+  return target.accepted && body !== undefined ? { item: target.name, body } : undefined
 }
 
 function elementOf(array: Typed): Type | undefined {

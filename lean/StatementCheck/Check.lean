@@ -30,6 +30,8 @@ structure Verdict where
 structure Namespaces where
   defs : Name
   theorems : Name
+  /-- The Lean module that has to declare what an import of this name holds. Only the tests have a module elsewhere. -/
+  moduleOf : String → Name := String.toName
 
 private def verdict (name : String) (reasons : List String) : Verdict :=
   { name, status := if reasons.isEmpty then "proven" else "rejected", reasons }
@@ -433,19 +435,45 @@ private def typeReason (s : Scope) (t : Ast.TypeDecl) : MetaM (Option String) :=
     catch e => return some (← e.toMessageData.toString)
   | _ => return none
 
+/-- A name the AST lists under an import has to be found in the module's table as that import's own table has it, and a
+function of the module as the AST has it. So no other table in front can hold another function of that name, also when the
+AST leaves one of its names out. The import's table is checked against that module's AST when that module is checked, so
+it has to be that module that declares it: a copy the checked module brings along was checked by nobody. `Zodac.Calendar`
+is checked in Zodac's own repository, and a project's `verify` compares its files with those of the release. -/
+private def lookupReason (ast : Ast.Module) (ns : Namespaces) : MetaM (Option String) := do
+  if ast.imports.isEmpty then return none
+  let env ← getEnv
+  let find (table : Name) (f : String) := mkApp2 (mkConst ``Semantics.Table.find) (mkConst table) (toExpr f)
+  let own := tableName ns.defs
+  for i in ast.imports do
+    let theirs := tableName i.module.toName
+    let some at_ := env.getModuleIdxFor? theirs | return some s!"{theirs} is not declared by the module {i.module}"
+    unless env.getModuleIdx? (ns.moduleOf i.module) == some at_ do
+      return some s!"{theirs} is not declared by the module {i.module}"
+    for f in i.functions do
+      unless ← kernelDefEq (find own f.name) (find theirs f.name) do
+        return some s!"{own} holds another function {f.name} than the module {i.module}"
+  for f in ast.functions do
+    let decl := mkApp2 (mkConst ``Option.some [Level.zero]) (mkConst ``Semantics.FunDecl) (toExpr f.toFunDecl)
+    unless ← kernelDefEq (find own f.name) decl do
+      return some s!"{own} holds an imported function {f.name} in front of the module's own"
+  return none
+
 /-- Every statement calls through the module's `table`, so the kernel must find it to be the last import's table (the
-imports are in dependency order, so that table already holds every earlier one), then exactly the AST's functions in
-order: a table with another body for a name would make each statement about another program. Each import's table is
-checked against that module's AST when that module is checked. A table that lacks an import's functions makes every
-statement calling them unprovable, so it can only reject. -/
-private def tableReason (ast : Ast.Module) (defs : Name) : MetaM (Option String) := do
+imports are in dependency order, so that table already holds every earlier one but the joined ones), the tables of the
+joined imports, then exactly the AST's functions in order: a table with another body for a name would make each statement
+about another program. `lookupReason` checks what those tables hold. -/
+private def tableReason (ast : Ast.Module) (ns : Namespaces) : MetaM (Option String) := do
+  let defs := ns.defs
   let t := tableName defs
   unless (← getEnv).contains t do return some s!"missing constant {t}"
   let own := toExpr (ast.functions.map (·.toFunDecl))
+  let before (i : Ast.Import) (rest : Expr) :=
+    mkApp3 (mkConst ``List.append [Level.zero]) (mkConst ``Semantics.FunDecl) (mkConst (tableName i.module.toName)) rest
   let expected := match ast.imports.getLast? with
     | none => own
-    | some i => mkApp3 (mkConst ``List.append [Level.zero]) (mkConst ``Semantics.FunDecl) (mkConst (tableName i.module.toName)) own
-  if ← kernelDefEq (mkConst t) expected then return none
+    | some last => before last ((ast.imports.filter (·.joined)).foldr before own)
+  if ← kernelDefEq (mkConst t) expected then return ← lookupReason ast ns
   return some s!"{t} differs from the frontend's functions"
 
 /-- Asks the kernel directly: `Lean.addDecl` defers kernel checking and can report success for a
@@ -485,34 +513,41 @@ private def checkFunction (replayer : Replayer) (ast : Ast.Module) (ns : Namespa
 /-- The verdicts that need no proof: a type, own or imported, or a table that differs from the AST rejects every
 function; a table that differs also names each function whose own `__ast` differs.
 An AST with no functions is an error: an empty report would pass while proving nothing. -/
-private def rejectedByShape? (ast : Ast.Module) (defs : Name) : MetaM (Option (List Verdict)) := do
+private def rejectedByShape? (ast : Ast.Module) (ns : Namespaces) : MetaM (Option (List Verdict)) := do
+  let defs := ns.defs
   if ast.functions.isEmpty then throwError "the AST declares no functions, so there is nothing to check"
   let s := Scope.ofModule ast defs
   let structural ← s.types.filterMapM (typeReason s)
   unless structural.isEmpty do
     return some (ast.functions.map fun f => verdict f.name structural)
-  let some reason ← tableReason ast defs | return none
+  let some reason ← tableReason ast ns | return none
   return some (← ast.functions.mapM fun f => do
     let own := if ← astDiffers defs f then ["AST differs from the frontend's AST"] else []
     return verdict f.name (reason :: own))
 
+/-- Each function has Lean's limit of work to itself, so that a module is not refused for its size. Reaching the limit is
+an error, never a verdict. -/
+private def checkFunctions (replayer : Replayer) (ast : Ast.Module) (ns : Namespaces) : MetaM (List Verdict) :=
+  ast.functions.mapM fun f => withCurrHeartbeats (checkFunction replayer ast ns f)
+
 /-- One verdict per AST function, in order. -/
 def checkModuleWith (replayer : Replayer) (ast : Ast.Module) (ns : Namespaces) : MetaM (List Verdict) := do
-  if let some verdicts ← rejectedByShape? ast ns.defs then return verdicts
-  ast.functions.mapM (checkFunction replayer ast ns)
+  if let some verdicts ← rejectedByShape? ast ns then return verdicts
+  checkFunctions replayer ast ns
 
 /-- Never inlined: the replayer refers into the memory `checkModule` frees, so it must be dropped when this returns. -/
 @[noinline] private def checkOnBase (base : Environment) (ast : Ast.Module) (ns : Namespaces) : MetaM (List Verdict) := do
   let replayer ← Replayer.new base
-  ast.functions.mapM (checkFunction replayer ast ns)
+  checkFunctions replayer ast ns
 
 /-- One verdict per AST function, in order, on a toolchain environment of its own, for a caller that already runs in
 the module's environment. It finds the toolchain on the caller's search path; `Session` does not trust that path. -/
-unsafe def checkModule (ast : Ast.Module) (defs theorems : Name) : MetaM (List Verdict) := do
-  if let some verdicts ← rejectedByShape? ast defs then return verdicts
+unsafe def checkModule (ast : Ast.Module) (defs theorems : Name) (moduleOf : String → Name := String.toName) : MetaM (List Verdict) := do
+  let ns : Namespaces := { defs, theorems, moduleOf }
+  if let some verdicts ← rejectedByShape? ast ns then return verdicts
   let base ← importModules toolchainImports {}
   try
-    checkOnBase base ast ⟨defs, theorems⟩
+    checkOnBase base ast ns
   finally
     -- An imported environment stays mapped until freed, so without this every check in one process keeps
     -- its own copy of the toolchain (about 1 GB each). The verdicts hold no reference into it.

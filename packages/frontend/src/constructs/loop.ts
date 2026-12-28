@@ -1,11 +1,12 @@
 import type { AstType, AstTypeDecl, BinOp } from '../ast.ts'
 import { ts } from '../checker.ts'
-import { bind, type Context, declareLocal, reject, type Site } from '../context.ts'
+import { bind, type Context, reject, type Site } from '../context.ts'
 import type { DiagnosticCode } from '../diagnostics.ts'
 import { compileDeclared } from '../statements.ts'
 import { isInt, isText, letIn, type Typed } from '../typed.ts'
 import { compileTest } from './conditional.ts'
 import { readsAny } from './null-checks.ts'
+import { bindTarget, enclose } from './pattern.ts'
 
 // The `let` variables a statement list has declared, in declaration order, with their declared types.
 export type Lets = ReadonlyMap<string, AstType | undefined>
@@ -77,17 +78,17 @@ export function compileLoop({ site, statement, lets }: LoopStatement, rest: (sit
   if (position === undefined) return skip('S112', statement)
   const loop = loopOf(ctx, { accumulators, ...position, body: statement.statement })
   const withAccumulators = accumulators.reduce((inner, acc) => bind(inner, acc.name, acc.type), outer)
-  const itemNamed = declareLocal(withAccumulators, item)
   const element = array?.type.kind === 'array' ? array.type.element : undefined
-  const bodySite = bind(withAccumulators, item.text, element)
+  const target = bindTarget(withAccumulators, item, { type: element, generated: 'item__fields' })
   const before = ctx.diagnostics.length
-  const body = compileBody(loop, { site: bodySite, statements: statementsOf(statement.statement), current: startReads(loop) })
+  const inside = compileBody(loop, { site: target.site, statements: statementsOf(statement.statement), current: startReads(loop) })
+  const body = target.accepted ? enclose(target.bindings, inside) : undefined
   // A loop that assigns nothing has no value to fold.
   if (loop.accumulators.length === 0 && ctx.diagnostics.length === before) reject(ctx, 'S112', statement)
   // The rest keeps the function's expected result, which the loop body does not see.
   const after = rest(accumulators.reduce((inner, acc) => bind(inner, acc.name, acc.type), site))
-  if (array === undefined || !itemNamed || body === undefined || after === undefined || loop.accumulators.length === 0) return undefined
-  return foldInto(loop, { array, item: item.text, body, after })
+  if (array === undefined || body === undefined || after === undefined || loop.accumulators.length === 0) return undefined
+  return foldInto(loop, { array, item: target.name, body, after })
 }
 
 // The record a loop with several accumulators writes, in function order and then loop order; the rest of `ctx.types` holds no `__` name.
@@ -222,11 +223,9 @@ function arithmetic({ op, left, right }: { readonly op: BinOp; readonly left: Ty
 function compileLocal(loop: Loop, statement: ts.VariableStatement, after: Body): Typed | undefined {
   const declared = compileDeclared(after.site, statement, () => false)
   if (declared === undefined) return skipBody(loop, after)
-  const { name, type } = declared
-  const value = rewrite(after.current, declared.value)
+  const bindings = declared.bindings.map((binding) => ({ ...binding, value: rewrite(after.current, binding.value) }))
   const body = compileBody(loop, { ...after, site: declared.site })
-  if (!declared.accepted || type === undefined || value === undefined || body === undefined) return undefined
-  return letIn(type, { name, value, body })
+  return declared.accepted ? enclose(bindings, body) : undefined
 }
 
 // Each branch compiles only its own statements and ends in the accumulators' values after it. With nothing after the if, the if
@@ -422,12 +421,12 @@ function joinedIfs(body: ts.Statement): readonly ts.IfStatement[] {
   return found
 }
 
-function loopItem(statement: ts.ForOfStatement): ts.Identifier | undefined {
+function loopItem(statement: ts.ForOfStatement): ts.BindingName | undefined {
   const list = statement.initializer
   if (statement.awaitModifier !== undefined || !ts.isVariableDeclarationList(list)) return undefined
   const [declaration, ...extra] = list.declarations
   const isConst = (list.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Const
-  return isConst && declaration !== undefined && extra.length === 0 && ts.isIdentifier(declaration.name) ? declaration.name : undefined
+  return isConst && declaration !== undefined && extra.length === 0 ? declaration.name : undefined
 }
 
 // A loop inside a callback inside another loop reaches this handler on its own, so the check walks every ancestor.

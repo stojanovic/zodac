@@ -43,6 +43,38 @@ const ARITHMETIC: Partial<Record<ts.SyntaxKind, string>> = {
 const isNullCheck = (node: ts.Node): boolean =>
   ts.isBinaryExpression(node) && (node.left.kind === ts.SyntaxKind.NullKeyword || node.right.kind === ts.SyntaxKind.NullKeyword)
 
+/** What each top-level const with a number or a boolean can be changed to, as `12n` can to `13n` and `11n`. */
+function topLevelConstants(source: ts.SourceFile): ReadonlyMap<string, readonly string[]> {
+  return new Map(
+    source.statements.flatMap((statement): readonly (readonly [string, readonly string[]])[] => {
+      const [declaration] = ts.isVariableStatement(statement) ? statement.declarationList.declarations : []
+      if (declaration?.initializer === undefined || !ts.isIdentifier(declaration.name)) return []
+      const name = declaration.name.text
+      const value = wholeNumber(declaration.initializer)
+      if (value !== undefined) return [[name, [value + 1n, value - 1n].map((each) => (each < 0n ? `(${each}n)` : `${each}n`))] as const]
+      const { kind } = unwrapped(declaration.initializer)
+      if (kind === ts.SyntaxKind.TrueKeyword) return [[name, ['false']] as const]
+      return kind === ts.SyntaxKind.FalseKeyword ? [[name, ['true']] as const] : []
+    }),
+  )
+}
+
+const unwrapped = (node: ts.Expression): ts.Expression => (ts.isParenthesizedExpression(node) ? unwrapped(node.expression) : node)
+
+function wholeNumber(node: ts.Expression): bigint | undefined {
+  const inner = unwrapped(node)
+  if (ts.isBigIntLiteral(inner)) return BigInt(inner.text.slice(0, -1))
+  if (!ts.isPrefixUnaryExpression(inner) || inner.operator !== ts.SyntaxKind.MinusToken) return undefined
+  const value = wholeNumber(inner.operand)
+  return value === undefined ? undefined : -value
+}
+
+function isValueRead(node: ts.Identifier): boolean {
+  const { parent } = node
+  const isKey = (ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent)) && parent.name === node
+  return !isKey && !ts.isShorthandPropertyAssignment(parent) && !ts.isBindingElement(parent)
+}
+
 /** Every mutant of one file, each a single edit. Null checks that narrow a type are left alone: TypeScript rejects their mutants. */
 export function sourceMutants(file: string, text: string): readonly SourceMutant[] {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.ESNext, true)
@@ -58,8 +90,13 @@ export function sourceMutants(file: string, text: string): readonly SourceMutant
   const negated = (cond: ts.Expression) => {
     if (!isNullCheck(cond)) add('negate', cond, { to: `!(${cond.getText(source)})` })
   }
+  const constants = topLevelConstants(source)
+  const isTopLevel = (node: ts.Node) => ts.isSourceFile(node.parent)
   const visit = (node: ts.Node): void => {
-    if (ts.isImportDeclaration(node) || ts.isTypeAliasDeclaration(node)) return
+    if (ts.isImportDeclaration(node) || ts.isTypeAliasDeclaration(node) || (ts.isVariableStatement(node) && isTopLevel(node))) return
+    // Changed where a function reads it, as a change belongs to one function.
+    const constant = ts.isIdentifier(node) && isValueRead(node) ? constants.get(node.text) : undefined
+    for (const to of constant ?? []) add('constant', node, { to })
     if (ts.isFunctionDeclaration(node)) fn = node.name?.text ?? ''
     if (ts.isBinaryExpression(node)) {
       const { kind } = node.operatorToken

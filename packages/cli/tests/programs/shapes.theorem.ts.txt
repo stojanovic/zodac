@@ -40,6 +40,7 @@ export type Stock = { readonly kind: 'grams'; readonly worth: bigint; readonly f
 export type Hold = { readonly worker: WorkerId; readonly state: State; readonly hours: bigint }
 export type Parcel = { readonly stock: Stock; readonly fee: bigint; readonly holder: WorkerId | null }
 export type Span = { readonly until: bigint; readonly end: boolean }
+const MOST = 12n
 
 // variant-left
 export function percentPoints(discount: Discount, base: bigint): bigint {
@@ -88,6 +89,22 @@ export function parcelWorth(parcel: Parcel): bigint {
 // keyword-field
 export function lastDay(span: Span, days: bigint): bigint {
   return span.end ? span.until + days : span.until
+}
+
+// const-destructured
+export function spanEnd(span: Span, days: bigint): bigint {
+  const { until: last, end: isLast } = span
+  return isLast ? last + days : last
+}
+
+// parameter-destructured
+export function taxedTotal(lines: readonly Line[], start: bigint): bigint {
+  return lines.reduce((sum, { price, taxed }) => taxed ? sum + price : sum, start)
+}
+
+// constant
+export function capped(amount: bigint, count: bigint): bigint {
+  return count > MOST ? amount / MOST : MOST
 }
 
 // literal-divisor

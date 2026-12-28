@@ -1,16 +1,17 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { AstFunction, AstImport, AstModule, AstSignature, AstTypeDecl } from './ast.ts'
+import { CALENDAR, CALENDAR_NAMES } from './calendar.ts'
 import { type Checked, openFile, ts } from './checker.ts'
 import { brandConstructor } from './constructs/brand.ts'
+import { compileConstant } from './constructs/constant.ts'
 import { loopRecords } from './constructs/loop.ts'
-import { isBooleanLiteral } from './constructs/literal.ts'
-import { type Context, declareImport, emptyLifting, isName, reject } from './context.ts'
-import { type Detail, type Diagnostic, type DiagnosticCode, diagnostic, STDLIB_NAMES } from './diagnostics.ts'
+import { type Context, declareImport, emptyLifting, reject } from './context.ts'
+import { type Diagnostic, type DiagnosticCode, diagnostic, STDLIB_NAMES } from './diagnostics.ts'
 import { compileExpr } from './expressions.ts'
 import { compileFunction } from './functions.ts'
 import { compileBlock } from './statements.ts'
-import { toAst, type TypedFunction } from './typed.ts'
+import { toAst, type Typed, type TypedFunction } from './typed.ts'
 import { compileTypeDecl } from './types.ts'
 
 export type CompileResult = { readonly ok: true; readonly module: AstModule } | { readonly ok: false; readonly diagnostics: readonly Diagnostic[] }
@@ -24,6 +25,8 @@ type Session = {
   readonly modules: ReadonlyMap<string, string>
   readonly done: Map<string, AstModule | undefined>
   readonly open: Set<string>
+  /** Each compiled file's own constants, which the AST does not hold. */
+  readonly constants: Map<string, ReadonlyMap<string, Typed>>
   readonly diagnostics: Diagnostic[]
 }
 
@@ -49,6 +52,7 @@ export function compileFiles(
     modules: new Map(Object.entries(options.modules ?? {})),
     done: new Map(),
     open: new Set(),
+    constants: new Map(),
     diagnostics: [],
   }
   const modules = files.map((file) => {
@@ -82,6 +86,7 @@ function compileOne(session: Session, file: string): CompileResult {
     globals: new Set(),
     types: new Map(),
     functions: new Map(),
+    constants: new Map(),
     stdlib: new Set(),
     checkedBrands: new Set(),
     lifting: emptyLifting(),
@@ -96,6 +101,7 @@ function compileOne(session: Session, file: string): CompileResult {
   const functions: (AstFunction | undefined)[] = []
   const checkedBrands = new Map<string, ts.TypeAliasDeclaration>()
   const constructors = new Map<string, (TypedFunction | undefined)[]>()
+  const constants = new Map<string, Typed>()
   for (const statement of checked.sourceFile.statements) {
     if (ts.isImportDeclaration(statement)) continue
     if (ts.isTypeAliasDeclaration(statement)) {
@@ -109,8 +115,20 @@ function compileOne(session: Session, file: string): CompileResult {
       if (brand !== undefined) constructors.set(brand, [...(constructors.get(brand) ?? []), fn])
       // A lambda becomes a definition the closure in its parent names, so Lean must see it first.
       functions.push(...ctx.lifting.lifted.splice(0).map(serialise), serialise(fn))
-    } else reject(ctx, { code: topLevelCode(statement), detail: constantDetail(ctx, statement) }, statement)
+    } else if (ts.isVariableStatement(statement)) {
+      const constant = compileConstant(ctx, statement)
+      if (constant !== undefined) {
+        constants.set(...constant)
+        ctx.constants.set(...constant)
+        continue
+      }
+      // Reported already, so the places that read it stay silent.
+      for (const { name } of statement.declarationList.declarations) {
+        if (ts.isIdentifier(name) && !ctx.constants.has(name.text)) ctx.constants.set(name.text, undefined)
+      }
+    } else reject(ctx, topLevelCode(statement), statement)
   }
+  session.constants.set(file, constants)
   for (const [name, node] of checkedBrands) {
     if (constructors.get(name)?.length !== 1) reject(ctx, 'S123', node)
   }
@@ -165,9 +183,8 @@ function sorted(diagnostics: readonly Diagnostic[]): readonly Diagnostic[] {
 function importAll(session: Session, ctx: Context): readonly AstImport[] | undefined {
   const closure = new Map<string, AstImport>()
   const owners = new Map<string, string>()
-  // For S134: what each direct import itself imports, and the import declaration that first brought in each module.
+  // What each direct import itself imports.
   const reaches = new Map<string, ReadonlySet<string>>()
-  const introducedBy = new Map<string, ts.Statement>()
   let failed = false
   for (const statement of ctx.checked.sourceFile.statements) {
     const target = ts.isImportDeclaration(statement) ? compileImport(ctx, statement) : undefined
@@ -176,12 +193,13 @@ function importAll(session: Session, ctx: Context): readonly AstImport[] | undef
       reject(ctx, 'S129', statement)
       continue
     }
-    const module = session.done.has(target) ? session.done.get(target) : compileModule(session, target)
+    const module = target === CALENDAR.source ? CALENDAR.ast : session.done.has(target) ? session.done.get(target) : compileModule(session, target)
     if (module === undefined) failed = true
-    else reaches.set(module.source, new Set((module.imports ?? []).map((entry) => entry.source)))
-    for (const entry of module === undefined ? [] : [...(module.imports ?? []), importOf(session, module)]) {
+    const own = module === undefined ? undefined : importOf(session, module)
+    if (module !== undefined && own !== undefined) reaches.set(own.source, new Set((module.imports ?? []).map((entry) => entry.source)))
+    importConstants(ctx, statement, session.constants.get(target))
+    for (const entry of module === undefined || own === undefined ? [] : [...(module.imports ?? []), own]) {
       if (closure.has(entry.source)) continue
-      introducedBy.set(entry.source, statement)
       const names = [...entry.types, ...entry.functions].map((decl) => decl.name)
       if (names.some((name) => owners.has(name))) reject(ctx, 'S116', statement)
       for (const name of names) owners.set(name, entry.source)
@@ -190,33 +208,34 @@ function importAll(session: Session, ctx: Context): readonly AstImport[] | undef
     }
   }
   if (failed) return undefined
-  rejectBranching(ctx, { closure: [...closure.keys()], reaches, introducedBy })
-  return [...closure.values()]
+  return joinedUnder([...closure.values()], reaches)
 }
 
-// The Lean call table extends the last import's table, so every other imported module must be one the last import
-// itself imports. Imports that branch (two modules neither of which imports the other) are S134.
-function rejectBranching(
-  ctx: Context,
-  graph: {
-    readonly closure: readonly string[]
-    readonly reaches: ReadonlyMap<string, ReadonlySet<string>>
-    readonly introducedBy: ReadonlyMap<string, ts.Statement>
-  },
-): void {
-  const last = graph.closure.at(-1)
-  if (last === undefined) return
-  const reached = graph.reaches.get(last) ?? new Set<string>()
-  const reported = new Set<ts.Statement>()
-  for (const source of graph.closure) {
-    const statement = graph.introducedBy.get(source)
-    if (source === last || reached.has(source) || statement === undefined || reported.has(statement)) continue
-    reported.add(statement)
-    reject(ctx, 'S134', statement)
+// The module's Lean call table extends the last import's, which holds what that one imports. Any other import is joined to it.
+function joinedUnder(closure: readonly AstImport[], reaches: ReadonlyMap<string, ReadonlySet<string>>): readonly AstImport[] {
+  const last = closure.at(-1)
+  const held = last === undefined ? undefined : reaches.get(last.source)
+  return closure.map(({ source, module, types, functions }) => {
+    const plain = { source, module, types, functions }
+    return source === last?.source || held?.has(source) === true ? plain : { ...plain, joined: true }
+  })
+}
+
+function importConstants(ctx: Context, statement: ts.Statement, constants: ReadonlyMap<string, Typed> | undefined): void {
+  const bindings = ts.isImportDeclaration(statement) ? statement.importClause?.namedBindings : undefined
+  if (bindings === undefined || !ts.isNamedImports(bindings)) return
+  for (const { name } of bindings.elements) {
+    const value = constants?.get(name.text)
+    if (value === undefined) continue
+    ctx.constants.set(name.text, value)
+    ctx.globals.add(name.text)
   }
 }
 
 function importOf(session: Session, module: AstModule): AstImport {
+  if (module === CALENDAR.ast) {
+    return { source: CALENDAR.source, module: CALENDAR.module, types: module.types, functions: module.functions.map(signatureOf) }
+  }
   const lean = session.modules.get(module.source)
   if (lean === undefined) throw new Error(`no Lean module configured for ${module.source}`)
   return { source: module.source, module: lean, types: module.types, functions: module.functions.map(signatureOf) }
@@ -226,7 +245,8 @@ function signatureOf({ name, typeParams, params, result }: AstFunction): AstSign
   return typeParams === undefined ? { name, params, result } : { name, typeParams, params, result }
 }
 
-// The result is the absolute path of the theorem file to compile, for an import of one that passed the checks.
+// The result is the absolute path of the theorem file to compile, for an import of one that passed the checks, or the calendar's
+// source for an import of its names from the standard library.
 export function compileImport(ctx: Context, node: ts.ImportDeclaration): string | undefined {
   const clause = node.importClause
   const bindings = clause?.namedBindings
@@ -237,19 +257,22 @@ export function compileImport(ctx: Context, node: ts.ImportDeclaration): string 
     reject(ctx, 'S113', node)
     return undefined
   }
+  let usesCalendar = false
   for (const element of bindings.elements) {
     const name = element.name.text
+    const isCalendar = fromStdlib && CALENDAR_NAMES.has(name)
     // A renamed import would let a name stand for another export, which Lean, opening the module whole, would not follow.
-    if (element.propertyName !== undefined || (fromStdlib && !STDLIB_NAMES.has(name))) {
+    if (element.propertyName !== undefined || (fromStdlib && !isCalendar && !STDLIB_NAMES.has(name))) {
       reject(ctx, 'S113', element)
       continue
     }
-    if (!fromStdlib) continue
+    usesCalendar ||= isCalendar
+    if (!fromStdlib || isCalendar) continue
     ctx.stdlib.add(name)
     // As a global, no parameter or const can shadow the name and pass for the stdlib function.
     ctx.globals.add(name)
   }
-  return target
+  return usesCalendar ? CALENDAR.source : target
 }
 
 function theoremFile(ctx: Context, specifier: string): string | undefined {
@@ -278,26 +301,6 @@ function serialise(fn: TypedFunction | undefined): AstFunction | undefined {
     ...(lifted === undefined ? {} : { lifted }),
     body: toAst(fn.body),
   }
-}
-
-/** A top-level constant, written as the function that can stand for it. */
-function constantDetail({ checked }: Context, statement: ts.Statement): Detail | undefined {
-  if (!ts.isVariableStatement(statement)) return undefined
-  const reason = 'A theorem file holds only types and functions at the top level.'
-  const example = {
-    reason,
-    rewrite: 'Write a function without parameters and call it where the constant is used, such as function maxAmount(): bigint { return 100n }.',
-  }
-  const [declaration, ...extra] = statement.declarationList.declarations
-  if (declaration?.initializer === undefined || extra.length > 0 || !ts.isIdentifier(declaration.name) || !isName(declaration.name.text)) return example
-  const text = (node: ts.Node) => node.getText(checked.sourceFile)
-  const { initializer } = declaration
-  const plain = checked.isBigInt(initializer) ? 'bigint' : isBooleanLiteral(initializer) ? 'boolean' : undefined
-  const type = declaration.type === undefined ? plain : text(declaration.type)
-  if (type === undefined) return example
-  const modifiers = (statement.modifiers ?? []).map((modifier) => `${text(modifier)} `).join('')
-  const written = `${modifiers}function ${text(declaration.name)}(): ${type} { return ${text(declaration.initializer)} }`
-  return { reason, rewrite: `Write a function without parameters: ${written}` }
 }
 
 function topLevelCode(statement: ts.Statement): DiagnosticCode {

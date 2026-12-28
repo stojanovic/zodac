@@ -8,7 +8,7 @@ export function hashOf(text: string): string {
   return createHash('sha256').update(text).digest('hex').slice(0, 32)
 }
 
-export type Library = 'Ast' | 'Codec' | 'Drt' | 'PropertyCheck' | 'PropertyRun' | 'Semantics' | 'StatementCheck' | 'Translate'
+export type Library = 'Ast' | 'Codec' | 'Drt' | 'PropertyCheck' | 'PropertyRun' | 'Semantics' | 'StatementCheck' | 'Translate' | 'Zodac'
 
 /** One module of each Lean library. */
 export const LIBRARY_ROOTS: Readonly<Record<Library, string>> = {
@@ -20,6 +20,7 @@ export const LIBRARY_ROOTS: Readonly<Record<Library, string>> = {
   Semantics: 'Semantics.Core',
   StatementCheck: 'StatementCheck.Main',
   Translate: 'Translate.Main',
+  Zodac: 'Zodac.Calendar',
 }
 
 /** The npm packages a fingerprint covers. */

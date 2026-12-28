@@ -11,6 +11,8 @@ import Acceptance.NullChecks.Equiv
 import Acceptance.TagChecks.Equiv
 import Acceptance.TextValues.Equiv
 import Acceptance.OrdinaryComparisons.Equiv
+import Acceptance.Everyday.Equiv
+import Acceptance.PayPeriods.Equiv
 
 /-! Fails the build unless the refactored golden example renders to its committed files, its
 equivalence theorems all check, and its property proofs are Golden's with only the module name
@@ -194,6 +196,30 @@ private def ordinaryComparisons : IO Ast.Module := Ast.Module.load "Acceptance/O
   let expected := m.functions.map fun f => ({ name := f.name, status := "proven", reasons := [] } : Verdict)
   unless actual.length == m.functions.length && actual.length > 25 && actual == expected do
     throwError "ordinaryComparisons: every function must be proven, got {repr (actual.filter (·.status != "proven"))}"
+
+#eval show MetaM Unit from do
+  let m ← Ast.Module.load "Acceptance/Everyday.ast.json"
+  let defs ← IO.FS.readFile "Acceptance/Everyday.lean"
+  let equiv ← IO.FS.readFile "Acceptance/Everyday/Equiv.lean"
+  throwAll (mismatch "Acceptance/Everyday.lean" defs (renderDefs m "Acceptance.Everyday") ++
+    mismatch "Acceptance/Everyday/Equiv.lean" equiv (renderEquiv m "Acceptance.Everyday"))
+  let actual ← checkModule m `Acceptance.Everyday `Acceptance.Everyday
+  let expected := m.functions.map fun f => ({ name := f.name, status := "proven", reasons := [] } : Verdict)
+  unless actual.length == 8 && actual == expected do
+    throwError "everyday: every function must be proven, got {repr (actual.filter (·.status != "proven"))}"
+
+-- Two imports neither of which imports the other: the module's table joins them, and the checker expects just that table.
+#eval show MetaM Unit from do
+  let m ← Ast.Module.load "Acceptance/PayPeriods.ast.json"
+  let check (imports : List Ast.Import) := checkModule { m with imports } `Acceptance.PayPeriods `Acceptance.PayPeriods
+  unless m.imports.map (fun i => (i.module, i.joined)) == [("Zodac.Calendar", true), ("Acceptance.PayRules", false)] do
+    throwError "payPeriods: the calendar must be joined to the rules, got {repr (m.imports.map (·.module))}"
+  unless (← check m.imports).all (·.status == "proven") do throwError "payPeriods: every function must be proven"
+  let refused (what : String) (imports : List Ast.Import) : MetaM Unit := do
+    unless (← check imports).all (·.status != "proven") do throwError "payPeriods: {what} must be refused"
+  refused "an import that is not joined" (m.imports.map ({ · with joined := false }))
+  refused "the imports in the other order" m.imports.reverse
+  refused "a missing import" (m.imports.drop 1)
 
 private def renamed (line : String) : String :=
   match line with

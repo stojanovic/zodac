@@ -313,6 +313,15 @@ theorem Table.extends_append (t u : Table) : t.Extends (t ++ u) := by
   simp only [Table.find] at h ⊢
   simp [List.find?_append, h]
 
+/-- A table that joins several holds each of them when every name of it is found with the same body. -/
+theorem Table.extends_of {t t' : Table} (h : (t.map fun d => t'.find d.name) = t.map fun d => t.find d.name) : t.Extends t' := by
+  intro f d hd
+  have mem := List.mem_of_find?_eq_some hd
+  have name : d.name = f := by simpa using List.find?_some hd
+  have same := (List.map_inj_left.mp h) d mem
+  rw [name] at same
+  rw [same, hd]
+
 /-- A call that returns under a table returns the same under any table extending it. -/
 theorem run_extend {t t' : Table} (ht : t.Extends t') : ∀ (k : Nat) (f : String) (args : List Value) (v : Value),
     run k t f args = .ok v → ∀ m, k ≤ m → run m t' f args = .ok v

@@ -554,6 +554,17 @@ theorem mapValues_encode {α β : Type} [Encode α] {_ : Encode β} (f : Value �
   show (do pure (.array (← (xs.map encode).foldlM (mapStep f) [])) : Result) = _
   rw [hs]; rfl
 
+/-- For a list the definition writes another way, as `filter` with a `match` where the proof has a decision. -/
+theorem mapValues_encode_of {α β : Type} [Encode α] {_ : Encode β} {f : Value → Result} {g : α → β} {xs ys : List α}
+    (same : xs = ys) (h : ∀ a, f (encode a) = .ok (encode (g a))) :
+    mapValues f (encode xs) = .ok (encode (ys.map g)) :=
+  same ▸ mapValues_encode f g h xs
+
+theorem foldValues_encode_of {α β : Type} [Encode α] [Encode β] {f : Value → Value → Result} {g : β → α → β} {xs ys : List α}
+    {b : β} (same : xs = ys) (h : ∀ b a, f (encode b) (encode a) = .ok (encode (g b a))) :
+    foldValues f (encode xs) (encode b) = .ok (encode (ys.foldl g b)) :=
+  same ▸ foldValues_encode f g h xs b
+
 theorem filterValues_encode {α : Type} [Encode α] (p : Value → Result) (g : α → Bool)
     (h : ∀ a, p (encode a) = .ok (.bool (g a))) (xs : List α) :
     filterValues p (encode xs) = .ok (encode (xs.filter g)) := by

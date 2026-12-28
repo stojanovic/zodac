@@ -65,6 +65,8 @@ export type AstImport = {
   readonly module: string
   readonly types: readonly AstTypeDecl[]
   readonly functions: readonly AstSignature[]
+  /** The last import does not import this module, so its functions are added to the module's table. */
+  readonly joined?: true
 }
 
 export type AstModule = {

@@ -38,6 +38,13 @@ theorem total_nonneg (price discount : Int) : 0 ≤ total price discount := by
 end Shop
 `
 
+const DUE = `import { addMonths, type Day } from '@zodac/stdlib'
+
+export function dueOn(sent: Day): Day {
+  return addMonths(sent, 1n)
+}
+`
+
 const REGISTRY_CONTENT = {
   version: 1,
   module: 'Shop.Properties',
@@ -286,6 +293,15 @@ async function main() {
     const env = { ...ENV, PATH: pathWithOneNode() }
     zodac(['drt', '--runs', '200'], { env, shows: ['there is no node22 on the PATH'] })
     verify({ shows: [/200 cases, Node v\S+$/m] })
+  })
+
+  await check('a file that uses the calendar', () => {
+    write('src/due.theorem.ts', DUE)
+    const config = JSON.parse(read(CONFIG))
+    writeJson(CONFIG, { ...config, modules: [...config.modules, { file: 'src/due.theorem.ts', module: 'Shop.Due', mustProve: true }] })
+    zodac(['compile'])
+    zodac(['drt', '--runs', '200'], { shows: ['Shop.Due'] })
+    verify({ shows: ['Shop.Due'] })
   })
 }
 

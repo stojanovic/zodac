@@ -1,0 +1,1406 @@
+{
+  "version": 6,
+  "source": "examples/golden/fixtures/everyday.theorem.ts",
+  "types": [
+    {
+      "kind": "choice",
+      "name": "State",
+      "values": [
+        "open",
+        "in-progress",
+        "closed"
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "Stock",
+      "tag": "unit",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "unit",
+              "type": {
+                "kind": "literal",
+                "value": "grams"
+              }
+            },
+            {
+              "name": "value",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "unit",
+              "type": {
+                "kind": "literal",
+                "value": "pieces"
+              }
+            },
+            {
+              "name": "value",
+              "type": {
+                "kind": "int"
+              }
+            },
+            {
+              "name": "each",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Crate",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "stock",
+          "type": {
+            "kind": "union",
+            "name": "Stock"
+          }
+        },
+        {
+          "name": "full",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "name": "state",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Packed",
+      "fields": [
+        {
+          "name": "room",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "used",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "crates",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Crate"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "counted__loop1",
+      "fields": [
+        {
+          "name": "started__loop1",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "ids__loop1",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "withValue",
+      "params": [
+        {
+          "name": "stock",
+          "type": {
+            "kind": "union",
+            "name": "Stock"
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "union",
+        "name": "Stock"
+      },
+      "body": {
+        "kind": "match",
+        "on": "stock",
+        "union": "Stock",
+        "arms": [
+          {
+            "tag": "grams",
+            "body": {
+              "kind": "record",
+              "type": "Stock",
+              "fields": [
+                {
+                  "name": "unit",
+                  "value": {
+                    "kind": "str",
+                    "value": "grams"
+                  }
+                },
+                {
+                  "name": "value",
+                  "value": {
+                    "kind": "var",
+                    "name": "value"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "tag": "pieces",
+            "body": {
+              "kind": "record",
+              "type": "Stock",
+              "fields": [
+                {
+                  "name": "unit",
+                  "value": {
+                    "kind": "str",
+                    "value": "pieces"
+                  }
+                },
+                {
+                  "name": "value",
+                  "value": {
+                    "kind": "var",
+                    "name": "value"
+                  }
+                },
+                {
+                  "name": "each",
+                  "value": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "stock"
+                    },
+                    "name": "each"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "default": null
+      }
+    },
+    {
+      "name": "pack",
+      "params": [
+        {
+          "name": "packed",
+          "type": {
+            "kind": "record",
+            "name": "Packed"
+          }
+        },
+        {
+          "name": "crate",
+          "type": {
+            "kind": "record",
+            "name": "Crate"
+          }
+        },
+        {
+          "name": "order",
+          "type": {
+            "kind": "union",
+            "name": "Stock"
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "Packed"
+      },
+      "body": {
+        "kind": "let",
+        "name": "room",
+        "type": {
+          "kind": "int"
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "packed"
+          },
+          "name": "room"
+        },
+        "body": {
+          "kind": "let",
+          "name": "amount",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "let",
+            "name": "union__read",
+            "type": {
+              "kind": "union",
+              "name": "Stock"
+            },
+            "value": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "crate"
+              },
+              "name": "stock"
+            },
+            "body": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "union__read"
+              },
+              "name": "value"
+            }
+          },
+          "body": {
+            "kind": "if",
+            "cond": {
+              "kind": "cmp",
+              "op": "le",
+              "left": {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "packed"
+                  },
+                  "name": "used"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "amount"
+                }
+              },
+              "right": {
+                "kind": "var",
+                "name": "room"
+              }
+            },
+            "then": {
+              "kind": "update",
+              "record": {
+                "kind": "var",
+                "name": "packed"
+              },
+              "type": "Packed",
+              "fields": [
+                {
+                  "name": "used",
+                  "value": {
+                    "kind": "bin",
+                    "op": "add",
+                    "left": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "packed"
+                      },
+                      "name": "used"
+                    },
+                    "right": {
+                      "kind": "var",
+                      "name": "amount"
+                    }
+                  }
+                },
+                {
+                  "name": "crates",
+                  "value": {
+                    "kind": "concat",
+                    "left": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "packed"
+                      },
+                      "name": "crates"
+                    },
+                    "right": {
+                      "kind": "array",
+                      "items": [
+                        {
+                          "kind": "update",
+                          "record": {
+                            "kind": "var",
+                            "name": "crate"
+                          },
+                          "type": "Crate",
+                          "fields": [
+                            {
+                              "name": "full",
+                              "value": {
+                                "kind": "bool",
+                                "value": false
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "else": {
+              "kind": "let",
+              "name": "left",
+              "type": {
+                "kind": "int"
+              },
+              "value": {
+                "kind": "bin",
+                "op": "max",
+                "left": {
+                  "kind": "int",
+                  "value": "0"
+                },
+                "right": {
+                  "kind": "bin",
+                  "op": "sub",
+                  "left": {
+                    "kind": "var",
+                    "name": "room"
+                  },
+                  "right": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "packed"
+                    },
+                    "name": "used"
+                  }
+                }
+              },
+              "body": {
+                "kind": "let",
+                "name": "value",
+                "type": {
+                  "kind": "int"
+                },
+                "value": {
+                  "kind": "if",
+                  "cond": {
+                    "kind": "cmp",
+                    "op": "eq",
+                    "left": {
+                      "kind": "var",
+                      "name": "room"
+                    },
+                    "right": {
+                      "kind": "int",
+                      "value": "0"
+                    }
+                  },
+                  "then": {
+                    "kind": "var",
+                    "name": "left"
+                  },
+                  "else": {
+                    "kind": "bin",
+                    "op": "min",
+                    "left": {
+                      "kind": "var",
+                      "name": "amount"
+                    },
+                    "right": {
+                      "kind": "bin",
+                      "op": "add",
+                      "left": {
+                        "kind": "var",
+                        "name": "left"
+                      },
+                      "right": {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "order"
+                        },
+                        "name": "value"
+                      }
+                    }
+                  }
+                },
+                "body": {
+                  "kind": "record",
+                  "type": "Packed",
+                  "fields": [
+                    {
+                      "name": "room",
+                      "value": {
+                        "kind": "var",
+                        "name": "room"
+                      }
+                    },
+                    {
+                      "name": "used",
+                      "value": {
+                        "kind": "bin",
+                        "op": "add",
+                        "left": {
+                          "kind": "field",
+                          "record": {
+                            "kind": "var",
+                            "name": "packed"
+                          },
+                          "name": "used"
+                        },
+                        "right": {
+                          "kind": "var",
+                          "name": "value"
+                        }
+                      }
+                    },
+                    {
+                      "name": "crates",
+                      "value": {
+                        "kind": "concat",
+                        "left": {
+                          "kind": "field",
+                          "record": {
+                            "kind": "var",
+                            "name": "packed"
+                          },
+                          "name": "crates"
+                        },
+                        "right": {
+                          "kind": "array",
+                          "items": [
+                            {
+                              "kind": "update",
+                              "record": {
+                                "kind": "var",
+                                "name": "crate"
+                              },
+                              "type": "Crate",
+                              "fields": [
+                                {
+                                  "name": "stock",
+                                  "value": {
+                                    "kind": "call",
+                                    "fn": "withValue",
+                                    "args": [
+                                      {
+                                        "kind": "field",
+                                        "record": {
+                                          "kind": "var",
+                                          "name": "crate"
+                                        },
+                                        "name": "stock"
+                                      },
+                                      {
+                                        "kind": "var",
+                                        "name": "value"
+                                      }
+                                    ]
+                                  }
+                                },
+                                {
+                                  "name": "full",
+                                  "value": {
+                                    "kind": "or",
+                                    "left": {
+                                      "kind": "cmp",
+                                      "op": "eq",
+                                      "left": {
+                                        "kind": "var",
+                                        "name": "room"
+                                      },
+                                      "right": {
+                                        "kind": "int",
+                                        "value": "0"
+                                      }
+                                    },
+                                    "right": {
+                                      "kind": "cmp",
+                                      "op": "lt",
+                                      "left": {
+                                        "kind": "var",
+                                        "name": "value"
+                                      },
+                                      "right": {
+                                        "kind": "var",
+                                        "name": "amount"
+                                      }
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "weight",
+      "params": [
+        {
+          "name": "params",
+          "type": {
+            "kind": "record",
+            "name": "Crate"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "stock",
+        "type": {
+          "kind": "union",
+          "name": "Stock"
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "params"
+          },
+          "name": "stock"
+        },
+        "body": {
+          "kind": "let",
+          "name": "id",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "params"
+            },
+            "name": "id"
+          },
+          "body": {
+            "kind": "let",
+            "name": "value",
+            "type": {
+              "kind": "int"
+            },
+            "value": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "stock"
+              },
+              "name": "value"
+            },
+            "body": {
+              "kind": "match",
+              "on": "stock",
+              "union": "Stock",
+              "arms": [
+                {
+                  "tag": "grams",
+                  "body": {
+                    "kind": "var",
+                    "name": "value"
+                  }
+                }
+              ],
+              "default": {
+                "kind": "let",
+                "name": "one",
+                "type": {
+                  "kind": "int"
+                },
+                "value": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "stock"
+                  },
+                  "name": "each"
+                },
+                "body": {
+                  "kind": "let",
+                  "name": "count",
+                  "type": {
+                    "kind": "int"
+                  },
+                  "value": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "stock"
+                    },
+                    "name": "value"
+                  },
+                  "body": {
+                    "kind": "if",
+                    "cond": {
+                      "kind": "cmp",
+                      "op": "eq",
+                      "left": {
+                        "kind": "var",
+                        "name": "id"
+                      },
+                      "right": {
+                        "kind": "int",
+                        "value": "12"
+                      }
+                    },
+                    "then": {
+                      "kind": "int",
+                      "value": "0"
+                    },
+                    "else": {
+                      "kind": "bin",
+                      "op": "mul",
+                      "left": {
+                        "kind": "var",
+                        "name": "one"
+                      },
+                      "right": {
+                        "kind": "var",
+                        "name": "count"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "openWeights",
+      "params": [
+        {
+          "name": "crates",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Crate"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "map",
+        "array": {
+          "kind": "filter",
+          "array": {
+            "kind": "var",
+            "name": "crates"
+          },
+          "item": "item__fields",
+          "body": {
+            "kind": "let",
+            "name": "state",
+            "type": {
+              "kind": "choice",
+              "name": "State"
+            },
+            "value": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "item__fields"
+              },
+              "name": "state"
+            },
+            "body": {
+              "kind": "match",
+              "on": "state",
+              "union": "State",
+              "arms": [
+                {
+                  "tag": "closed",
+                  "body": {
+                    "kind": "bool",
+                    "value": false
+                  }
+                }
+              ],
+              "default": {
+                "kind": "bool",
+                "value": true
+              }
+            }
+          }
+        },
+        "item": "item__fields",
+        "body": {
+          "kind": "let",
+          "name": "id",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "item__fields"
+            },
+            "name": "id"
+          },
+          "body": {
+            "kind": "let",
+            "name": "full",
+            "type": {
+              "kind": "nullable",
+              "inner": {
+                "kind": "bool"
+              }
+            },
+            "value": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "item__fields"
+              },
+              "name": "full"
+            },
+            "body": {
+              "kind": "ifNull",
+              "value": {
+                "kind": "var",
+                "name": "full"
+              },
+              "then": {
+                "kind": "var",
+                "name": "id"
+              },
+              "else": {
+                "kind": "bin",
+                "op": "mul",
+                "left": {
+                  "kind": "var",
+                  "name": "id"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "10000"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "counted",
+      "params": [
+        {
+          "name": "crates",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Crate"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "started",
+        "type": {
+          "kind": "int"
+        },
+        "value": {
+          "kind": "int",
+          "value": "0"
+        },
+        "body": {
+          "kind": "let",
+          "name": "ids",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "int",
+            "value": "0"
+          },
+          "body": {
+            "kind": "let",
+            "name": "loop1__state",
+            "type": {
+              "kind": "record",
+              "name": "counted__loop1"
+            },
+            "value": {
+              "kind": "fold",
+              "array": {
+                "kind": "var",
+                "name": "crates"
+              },
+              "init": {
+                "kind": "record",
+                "type": "counted__loop1",
+                "fields": [
+                  {
+                    "name": "started__loop1",
+                    "value": {
+                      "kind": "var",
+                      "name": "started"
+                    }
+                  },
+                  {
+                    "name": "ids__loop1",
+                    "value": {
+                      "kind": "var",
+                      "name": "ids"
+                    }
+                  }
+                ]
+              },
+              "acc": "loop1__state",
+              "item": "item__fields",
+              "body": {
+                "kind": "let",
+                "name": "id",
+                "type": {
+                  "kind": "int"
+                },
+                "value": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "item__fields"
+                  },
+                  "name": "id"
+                },
+                "body": {
+                  "kind": "let",
+                  "name": "state",
+                  "type": {
+                    "kind": "choice",
+                    "name": "State"
+                  },
+                  "value": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "item__fields"
+                    },
+                    "name": "state"
+                  },
+                  "body": {
+                    "kind": "let",
+                    "name": "loop1__join1",
+                    "type": {
+                      "kind": "record",
+                      "name": "counted__loop1"
+                    },
+                    "value": {
+                      "kind": "if",
+                      "cond": {
+                        "kind": "cmp",
+                        "op": "eq",
+                        "left": {
+                          "kind": "var",
+                          "name": "state"
+                        },
+                        "right": {
+                          "kind": "str",
+                          "value": "open",
+                          "type": "State"
+                        }
+                      },
+                      "then": {
+                        "kind": "record",
+                        "type": "counted__loop1",
+                        "fields": [
+                          {
+                            "name": "started__loop1",
+                            "value": {
+                              "kind": "bin",
+                              "op": "add",
+                              "left": {
+                                "kind": "field",
+                                "record": {
+                                  "kind": "var",
+                                  "name": "loop1__state"
+                                },
+                                "name": "started__loop1"
+                              },
+                              "right": {
+                                "kind": "int",
+                                "value": "1"
+                              }
+                            }
+                          },
+                          {
+                            "name": "ids__loop1",
+                            "value": {
+                              "kind": "field",
+                              "record": {
+                                "kind": "var",
+                                "name": "loop1__state"
+                              },
+                              "name": "ids__loop1"
+                            }
+                          }
+                        ]
+                      },
+                      "else": {
+                        "kind": "record",
+                        "type": "counted__loop1",
+                        "fields": [
+                          {
+                            "name": "started__loop1",
+                            "value": {
+                              "kind": "field",
+                              "record": {
+                                "kind": "var",
+                                "name": "loop1__state"
+                              },
+                              "name": "started__loop1"
+                            }
+                          },
+                          {
+                            "name": "ids__loop1",
+                            "value": {
+                              "kind": "field",
+                              "record": {
+                                "kind": "var",
+                                "name": "loop1__state"
+                              },
+                              "name": "ids__loop1"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "body": {
+                      "kind": "let",
+                      "name": "started",
+                      "type": {
+                        "kind": "int"
+                      },
+                      "value": {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "loop1__join1"
+                        },
+                        "name": "started__loop1"
+                      },
+                      "body": {
+                        "kind": "let",
+                        "name": "ids",
+                        "type": {
+                          "kind": "int"
+                        },
+                        "value": {
+                          "kind": "field",
+                          "record": {
+                            "kind": "var",
+                            "name": "loop1__join1"
+                          },
+                          "name": "ids__loop1"
+                        },
+                        "body": {
+                          "kind": "record",
+                          "type": "counted__loop1",
+                          "fields": [
+                            {
+                              "name": "started__loop1",
+                              "value": {
+                                "kind": "var",
+                                "name": "started"
+                              }
+                            },
+                            {
+                              "name": "ids__loop1",
+                              "value": {
+                                "kind": "bin",
+                                "op": "add",
+                                "left": {
+                                  "kind": "var",
+                                  "name": "ids"
+                                },
+                                "right": {
+                                  "kind": "var",
+                                  "name": "id"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "body": {
+              "kind": "let",
+              "name": "started",
+              "type": {
+                "kind": "int"
+              },
+              "value": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "loop1__state"
+                },
+                "name": "started__loop1"
+              },
+              "body": {
+                "kind": "let",
+                "name": "ids",
+                "type": {
+                  "kind": "int"
+                },
+                "value": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "loop1__state"
+                  },
+                  "name": "ids__loop1"
+                },
+                "body": {
+                  "kind": "bin",
+                  "op": "mul",
+                  "left": {
+                    "kind": "var",
+                    "name": "started"
+                  },
+                  "right": {
+                    "kind": "var",
+                    "name": "ids"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "largest",
+      "params": [
+        {
+          "name": "ns",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "next",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "uncons",
+            "element": {
+              "kind": "int"
+            }
+          }
+        },
+        "value": {
+          "kind": "uncons",
+          "array": {
+            "kind": "var",
+            "name": "ns"
+          }
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "next"
+          },
+          "then": {
+            "kind": "int",
+            "value": "-3"
+          },
+          "else": {
+            "kind": "let",
+            "name": "head",
+            "type": {
+              "kind": "int"
+            },
+            "value": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "next"
+              },
+              "name": "head"
+            },
+            "body": {
+              "kind": "let",
+              "name": "tail",
+              "type": {
+                "kind": "array",
+                "element": {
+                  "kind": "int"
+                }
+              },
+              "value": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "next"
+                },
+                "name": "tail"
+              },
+              "body": {
+                "kind": "fold",
+                "array": {
+                  "kind": "var",
+                  "name": "tail"
+                },
+                "init": {
+                  "kind": "var",
+                  "name": "head"
+                },
+                "acc": "most",
+                "item": "n",
+                "body": {
+                  "kind": "bin",
+                  "op": "max",
+                  "left": {
+                    "kind": "var",
+                    "name": "most"
+                  },
+                  "right": {
+                    "kind": "var",
+                    "name": "n"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "scaled",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "and",
+          "left": {
+            "kind": "bool",
+            "value": true
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "gt",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "12"
+            }
+          }
+        },
+        "then": {
+          "kind": "bin",
+          "op": "div",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "10000"
+          }
+        },
+        "else": {
+          "kind": "bin",
+          "op": "min",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "-3"
+          }
+        }
+      }
+    },
+    {
+      "name": "reopened",
+      "params": [
+        {
+          "name": "crate",
+          "type": {
+            "kind": "record",
+            "name": "Crate"
+          }
+        },
+        {
+          "name": "states",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "choice",
+              "name": "State"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "Crate"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "or",
+          "left": {
+            "kind": "some",
+            "array": {
+              "kind": "var",
+              "name": "states"
+            },
+            "item": "includes__item",
+            "body": {
+              "kind": "cmp",
+              "op": "eq",
+              "left": {
+                "kind": "var",
+                "name": "includes__item"
+              },
+              "right": {
+                "kind": "str",
+                "value": "open",
+                "type": "State"
+              }
+            }
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "crate"
+              },
+              "name": "state"
+            },
+            "right": {
+              "kind": "str",
+              "value": "open",
+              "type": "State"
+            }
+          }
+        },
+        "then": {
+          "kind": "update",
+          "record": {
+            "kind": "var",
+            "name": "crate"
+          },
+          "type": "Crate",
+          "fields": [
+            {
+              "name": "state",
+              "value": {
+                "kind": "str",
+                "value": "open",
+                "type": "State"
+              }
+            }
+          ]
+        },
+        "else": {
+          "kind": "var",
+          "name": "crate"
+        }
+      }
+    }
+  ]
+}

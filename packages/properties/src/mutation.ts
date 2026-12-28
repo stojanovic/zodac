@@ -1,7 +1,8 @@
 import { type AstExpr, type AstModule, type AstTypeDecl, exprChildren } from '@zodac/frontend'
 import { drawRequests, type ModuleInputs } from './inputs.ts'
 import { type CompiledMutant, compileMutants, loadMutant, type SourceMutant } from './mutants.ts'
-import { loadFunctions, sourceModule, type SourceModule, withImports } from './project.ts'
+import { CALENDAR } from '@zodac/frontend/calendar'
+import { loadFunctions, sourceModule, type SourceModule, usesCalendar, withImports } from './project.ts'
 import { describe, mutate, type Mutant, type MutantResult, type Spec } from './runner.ts'
 
 export type Score = {
@@ -294,8 +295,14 @@ function reachable(roots: readonly string[], callees: ReadonlyMap<string, readon
   return found
 }
 
+const SHIPPED: SourceModule = { file: CALENDAR.source, module: CALENDAR.module, ast: CALENDAR.ast }
+
 const calleesByName = (modules: readonly SourceModule[]): ReadonlyMap<string, readonly string[]> =>
-  new Map(modules.flatMap((each) => each.ast.functions.map((fn) => [`${each.module}.${fn.name}`, calleesOf(each, fn.body)] as const)))
+  new Map(
+    [...(modules.some(usesCalendar) ? [SHIPPED] : []), ...modules].flatMap((each) =>
+      each.ast.functions.map((fn) => [`${each.module}.${fn.name}`, calleesOf(each, fn.body)] as const),
+    ),
+  )
 
 function calleesOf({ module, ast }: SourceModule, body: AstExpr): readonly string[] {
   const own = new Set(ast.functions.map((fn) => fn.name))

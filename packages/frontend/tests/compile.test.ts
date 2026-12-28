@@ -275,15 +275,31 @@ test('a three-file chain lists the transitive import first, by its path from the
   expect(module.imports?.[0]?.types.map((decl) => decl.name)).toStrictEqual(['Amount'])
 })
 
-test('imports that branch are S134 at the import the last one does not reach, and a shared module is compiled once', () => {
+/** The Lean modules a file imports, with a plus on each that joins the table of the last. */
+const importedBy = (result: CompileResult): readonly string[] => {
+  if (!result.ok) throw new Error(JSON.stringify(result.diagnostics))
+  return (result.module.imports ?? []).map(({ module, joined }) => (joined === true ? `${module} +` : module))
+}
+
+test('an import the last one does not import is joined to it, and a shared module is compiled once', () => {
   const entry = lines("import { cents } from './b.lean.ts'", "import { total } from './c.lean.ts'", 'export function f(a: bigint): bigint {', '  return a', '}')
   const files = { 'case.theorem.ts': entry, 'b.lean.ts': viaAmount('cents'), 'c.lean.ts': viaAmount('total'), 'lib/d.zodac.ts': amountFile }
-  expect(foundIn(compileFiles('case.theorem.ts', files))).toStrictEqual(['case.theorem.ts:S134:1'])
+  expect(importedBy(compileFiles('case.theorem.ts', files))).toStrictEqual(['M.d', 'M.b +', 'M.c'])
   const broken = { ...files, 'lib/d.zodac.ts': lines(amountFile.trimEnd(), 'function half(a: bigint): bigint {', '  return a / 0n', '}') }
   expect(foundIn(compileFiles('case.theorem.ts', broken))).toStrictEqual(['lib/d.zodac.ts:S110:5'])
 })
 
-test('imports that form a chain through the last one are not S134, in either order of the import lines', () => {
+test('the calendar of the standard library is a module of its own, beside a file that does not use it and once when it does', () => {
+  const uses = "import { addMonths, type Day, min } from '@zodac/stdlib'"
+  const body = ['export function f(day: Day, a: bigint): Day {', '  return addMonths(day, min(a, 1n))', '}']
+  expect(importedBy(compileFiles('case.theorem.ts', { 'case.theorem.ts': lines(uses, ...body) }))).toStrictEqual(['Zodac.Calendar'])
+  const beside = { 'case.theorem.ts': lines("import { cents } from './b.lean.ts'", uses, ...body), 'b.lean.ts': pointFile.replace('double', 'cents') }
+  expect(importedBy(compileFiles('case.theorem.ts', beside))).toStrictEqual(['M.b +', 'Zodac.Calendar'])
+  const only = lines("import { min } from '@zodac/stdlib'", 'export function f(a: bigint): bigint {', '  return min(a, 1n)', '}')
+  expect(importedBy(compileFiles('case.theorem.ts', { 'case.theorem.ts': only }))).toStrictEqual([])
+})
+
+test('imports that form a chain through the last one are not joined, in either order of the import lines', () => {
   const viaCents = lines(
     "import { cents } from './b.lean.ts'",
     "import type { Amount } from './lib/d.zodac.ts'",
@@ -359,8 +375,7 @@ test('a type of a transitive import is S116 when the file declares its name, and
   const both = lines("import { double } from './b.lean.ts'", "import { other } from './c.lean.ts'")
   const clash = lines('export function other(a: bigint): bigint {', '  return a', '}', 'function helper(a: bigint): boolean {', '  return a > 0n', '}')
   const files = { 'case.theorem.ts': both, 'b.lean.ts': pointFile, 'c.lean.ts': clash }
-  // The two imports also branch, which S134 reports at the first.
-  expect(foundIn(compileFiles('case.theorem.ts', files))).toStrictEqual(['case.theorem.ts:S134:1', 'case.theorem.ts:S116:2'])
+  expect(foundIn(compileFiles('case.theorem.ts', files))).toStrictEqual(['case.theorem.ts:S116:2'])
 })
 
 const posFile = lines(

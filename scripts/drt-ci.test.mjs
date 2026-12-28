@@ -60,10 +60,13 @@ test('the CLI accepts the zodac commands, and drt is the project form over every
   expect(verify).toEqual({ command: 'project', action: 'verify', config: CONFIG, base: BASE, json: false })
   const config = await loadConfig(join(root, drt.config))
   expect(config.modules.map((m) => [relative(root, m.file), m.module])).toEqual([
+    ['packages/stdlib/src/calendar.theorem.ts', 'Zodac.Calendar'],
     ['examples/golden/src/purchase.theorem.ts', 'Golden.Purchase'],
     ['examples/golden/src/decision.theorem.ts', 'Golden.Decision'],
     ['examples/golden/src/ledger.theorem.ts', 'Golden.Ledger'],
     ['examples/golden/fixtures/refactored.theorem.ts', 'Acceptance.Refactored'],
+    ['examples/golden/fixtures/pay-rules.theorem.ts', 'Acceptance.PayRules'],
+    ['examples/golden/fixtures/pay-periods.theorem.ts', 'Acceptance.PayPeriods'],
     ['examples/golden/src/credit-wallet/money.lean.ts', 'Golden.CreditWallet.Money'],
     ['examples/golden/src/credit-wallet/rules.lean.ts', 'Golden.CreditWallet.Rules'],
     ['examples/golden/src/credit-wallet/wallet.lean.ts', 'Golden.CreditWallet.Wallet'],

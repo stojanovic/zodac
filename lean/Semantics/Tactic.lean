@@ -102,7 +102,7 @@ macro_rules
         all_goals (try (intros; simp [translation_simp, -List.foldl_append_eq_append, -Bool.forall_bool, Semantics.applyValue, $ts,*, *]; done))
         all_goals (try (intros; simp [translation_simp, translation_def, -List.foldl_append_eq_append, -Bool.forall_bool, Semantics.applyValue, $ts,*, *]; done))
         all_goals (try (intros; simp [translation_simp, translation_def, -List.foldl_append_eq_append, -Bool.forall_bool, Semantics.applyValue, $ts,*, *]; split <;> simp_all; done))))
-      `(tactic| (
+      `(tactic| translation_own_limit (
         translation_calls [$ts,*]
         apply Semantics.limit_call $d (by rfl) (by rfl)
         simp only [List.zip_cons_cons, List.zip_nil_left, List.zip_nil_right, $ts,*]
@@ -112,7 +112,7 @@ macro_rules
 
 set_option hygiene false in
 macro_rules
-  | `(tactic| translation_call $d:ident [$ts,*]) => `(tactic| (
+  | `(tactic| translation_call $d:ident [$ts,*]) => `(tactic| translation_own_limit (
       translation_calls [$ts,*]
       apply Semantics.limit_call $d (by rfl) (by rfl)
       translation_equiv [$ts,*]))
@@ -121,7 +121,7 @@ set_option hygiene false in
 macro_rules
   | `(tactic| translation_call $d:ident [$ts,*] steps [$gs,*]) => do
       let hints ← gs.getElems.mapM fun g => `(tactic| translation_hint [$ts,*] $g)
-      `(tactic| (
+      `(tactic| translation_own_limit (
         translation_calls [$ts,*]
         apply Semantics.limit_call $d (by rfl) (by rfl)
         simp only [List.zip_cons_cons, List.zip_nil_left, List.zip_nil_right, $ts,*]
@@ -175,6 +175,24 @@ macro_rules
         | rfl
         | (simp [Semantics.encode_list, Semantics.concatValues, Semantics.encode_none, Semantics.encode_some, bind, Except.bind, pure, Except.pure]; done)
         | (translation_reads [$ts,*]; done)
+        -- Once the list it runs over is known, a `map` after a `filter` is the whole result too, and its step can branch.
+        | ((first
+            | apply Semantics.foldValues_encode
+            | apply Semantics.mapValues_encode
+            | apply Semantics.filterValues_encode
+            | apply Semantics.sortValues_encode
+            | apply Semantics.everyValues_encode
+            | apply Semantics.anyValues_encode)
+           intros
+           translation_finish [$ts,*]
+           done)
+        | ((first
+            | refine Semantics.mapValues_encode_of ?_ ?_
+            | refine Semantics.foldValues_encode_of ?_ ?_)
+           focus (congr 1; funext _; split <;> simp_all; done)
+           intros
+           translation_finish [$ts,*]
+           done)
         | (translation_close [$ts,*] (repeat' (split <;> try simp_all [translation_simp, -List.foldl_append_eq_append, -Bool.forall_bool]))
            all_goals (try grind)
            -- One side of an `includes` can end as membership and the other as `any`.

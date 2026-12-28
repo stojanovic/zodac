@@ -59,9 +59,13 @@ export function needsVariantsLeft(site: Site, on: string, nodes: readonly ts.Nod
     if (ts.isBlock(node)) return inList(node.statements)
     const joined = ts.isBinaryExpression(node) ? joinedCondition(node) : undefined
     if (joined !== undefined && joined.kind !== 'not') return inNode(joined.left) || (!known(joined.left, joined.kind === 'and') && inNode(joined.right))
-    if (held?.kind === 'union' && decl.kind === 'union' && ts.isPropertyAccessExpression(node) && isOn(node.expression)) {
-      const { text } = node.name
-      return text !== decl.tag && variantFieldType(site.ctx, { name: on, type: held, narrowing: undefined }, text) === undefined
+    if (held?.kind === 'union' && decl.kind === 'union') {
+      const differs = (field: string): boolean =>
+        field !== decl.tag && variantFieldType(site.ctx, { name: on, type: held, narrowing: undefined }, field) === undefined
+      if (ts.isPropertyAccessExpression(node) && isOn(node.expression)) return differs(node.name.text)
+      if (ts.isVariableDeclaration(node) && node.initializer !== undefined && isOn(stripParens(node.initializer)) && ts.isObjectBindingPattern(node.name)) {
+        return node.name.elements.some((element) => differs((element.propertyName ?? element.name).getText()))
+      }
     }
     return ts.forEachChild(node, inNode) === true
   }

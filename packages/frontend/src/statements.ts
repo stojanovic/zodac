@@ -1,12 +1,12 @@
-import type { AstType } from './ast.ts'
 import { ts } from './checker.ts'
 import { compileTest } from './constructs/conditional.ts'
 import { compileLoop, type Lets, loopAssigned } from './constructs/loop.ts'
+import { type Binding, enclose, openValue } from './constructs/pattern.ts'
 import { compileSwitch } from './constructs/union.ts'
 import { bind, declareLocal, reject, type Site } from './context.ts'
 import type { DiagnosticCode } from './diagnostics.ts'
 import { compileExpr } from './expressions.ts'
-import { letIn, type Typed } from './typed.ts'
+import type { Typed } from './typed.ts'
 import { compileType } from './types.ts'
 
 // The statements still to compile, the site they see, the node a missing return is reported at, and the lets a loop may update.
@@ -63,18 +63,12 @@ function compileReturn(statement: ts.ReturnStatement, after: Tail): Typed | unde
   return extra === undefined ? value : undefined
 }
 
-// One `const name: T = value`, or a `let` that `allowsLet` accepts, with the name bound in `site` for the statements after it.
-// `accepted` is false after a reported keyword or name, so the caller still compiles the rest for its own diagnostics.
-export type Declared = {
-  readonly name: string
-  readonly isLet: boolean
-  readonly accepted: boolean
-  readonly value: Typed | undefined
-  readonly type: AstType | undefined
-  readonly site: Site
-}
+// One `const name: T = value`, a `const { a, b } = value`, or a `let` that `allowsLet` accepts, with the names bound in `site` for
+// the statements after it. `accepted` is false after a reported keyword or name, so the caller still compiles the rest for its own
+// diagnostics.
+export type Declared = { readonly isLet: boolean; readonly accepted: boolean; readonly bindings: readonly Binding[]; readonly site: Site }
 
-// Undefined, after its S112, when the statement is not one plain name with an initializer.
+// Undefined, after its S112, when the statement is not one name or pattern with an initializer.
 export function compileDeclared(site: Site, statement: ts.VariableStatement, allowsLet: (name: string) => boolean): Declared | undefined {
   const { ctx, scope, narrowings } = site
   const scoped = statement.declarationList.flags & ts.NodeFlags.BlockScoped
@@ -83,26 +77,33 @@ export function compileDeclared(site: Site, statement: ts.VariableStatement, all
   const isLet = scoped === ts.NodeFlags.Let && target !== undefined && ts.isIdentifier(target) && allowsLet(target.text)
   const allowed = scoped === ts.NodeFlags.Const || isLet
   if (!allowed) reject(ctx, scoped === ts.NodeFlags.Let || scoped === ts.NodeFlags.None ? 'S102' : 'S112', statement)
-  if (declaration === undefined || extra.length > 0 || !ts.isIdentifier(declaration.name) || declaration.initializer === undefined) {
-    return reject(ctx, 'S112', statement)
+  if (declaration === undefined || extra.length > 0 || declaration.initializer === undefined) return reject(ctx, 'S112', statement)
+  const annotated = () => (declaration.type === undefined ? undefined : compileType(ctx, declaration.type))
+  if (!ts.isIdentifier(declaration.name)) {
+    const value = compileExpr({ ctx, scope, narrowings, expected: annotated() }, declaration.initializer)
+    const opened = openValue(site, declaration.name, { value, written: declaration.initializer })
+    return { isLet, ...opened, accepted: allowed && opened.accepted }
   }
   const name = declaration.name.text
   const named = declareLocal(site, declaration.name)
-  const annotated = declaration.type === undefined ? undefined : compileType(ctx, declaration.type)
-  const value = compileExpr({ ctx, scope, narrowings, expected: annotated }, declaration.initializer)
-  const type = declaration.type === undefined ? value?.type : annotated
-  return { name, isLet, accepted: allowed && named, value, type, site: bind(site, name, type) }
+  const expected = annotated()
+  const value = compileExpr({ ctx, scope, narrowings, expected }, declaration.initializer)
+  const type = declaration.type === undefined ? value?.type : expected
+  return { isLet, accepted: allowed && named, bindings: [{ name, type, value }], site: bind(site, name, type) }
 }
 
 function compileConst(statement: ts.VariableStatement, after: Tail): Typed | undefined {
   // A let is a loop accumulator, so a later for…of must update it.
   const declared = compileDeclared(after.site, statement, (name) => loopAssigned(after.statements).has(name))
   if (declared === undefined) return undefined
-  const { name, type, value } = declared
+  const { bindings, isLet } = declared
   const lets = after.lets ?? NO_LETS
-  const body = compileTail({ ...after, site: declared.site, lets: declared.isLet ? new Map(lets).set(name, type) : lets })
-  if (!declared.accepted || type === undefined || value === undefined || body === undefined) return undefined
-  return letIn(type, { name, value, body })
+  const body = compileTail({
+    ...after,
+    site: declared.site,
+    lets: isLet ? new Map([...lets, ...bindings.map(({ name, type }) => [name, type] as const)]) : lets,
+  })
+  return declared.accepted ? enclose(bindings, body) : undefined
 }
 
 function compileForOf(statement: ts.ForOfStatement, after: Tail): Typed | undefined {

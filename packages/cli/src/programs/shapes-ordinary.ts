@@ -19,6 +19,17 @@ function comparable(world: World): Field {
   return local(world, world.random.pick([INT, BOOL, world.idType(), world.choice()]))
 }
 
+/** A pattern that takes the fields of a record, some under another name, and the variables it gives. */
+function pattern(world: World, fields: readonly Field[]): { readonly text: string; readonly taken: readonly Field[] } {
+  const parts = fields.map((field) => (world.random.chance(60) ? { text: field.name, taken: field } : renamed(world, field)))
+  return { text: `{ ${world.random.shuffled(parts.map(({ text }) => text)).join(', ')} }`, taken: parts.map(({ taken }) => taken) }
+}
+
+function renamed(world: World, field: Field): { readonly text: string; readonly taken: Field } {
+  const variable = local(world, field.type)
+  return { text: `${field.name}: ${variable.name}`, taken: variable }
+}
+
 const equality = (world: World): string => world.random.pick(['===', '!=='])
 
 export const ORDINARY_SHAPES: readonly ShapeWriter[] = [
@@ -122,6 +133,43 @@ export const ORDINARY_SHAPES: readonly ShapeWriter[] = [
       result: INT,
       body: [`return ${operation(world, `${divided} ${world.random.pick(['/', '/', '%'])} ${divisor}`, rate.name)}`],
     }
+  }),
+
+  shape('const-destructured', (world) => {
+    const { param, fields } = holding(world, INT, BOOL)
+    const { text, taken } = pattern(world, fields)
+    const [amount, flag] = taken as [Field, Field]
+    const other = local(world, INT)
+    const written = operation(world, amount.name, other.name)
+    return { params: [param, other], result: INT, body: [`const ${text} = ${param.name}`, `return ${flag.name} ? ${written} : ${amount.name}`] }
+  }),
+
+  shape('parameter-destructured', (world) => {
+    const { type, fields } = world.record(INT, BOOL)
+    const { text, taken } = pattern(world, fields)
+    const [amount, flag] = taken as [Field, Field]
+    const other = local(world, INT)
+    if (world.random.chance(40)) {
+      const written = operation(world, amount.name, other.name)
+      return { params: [{ name: text, type }, other], result: INT, body: [`return ${flag.name} ? ${written} : ${other.name}`] }
+    }
+    const items = local(world, { kind: 'array', of: type })
+    const sum = local(world, INT)
+    if (world.random.chance(50)) {
+      const loop = [`for (const ${text} of ${items.name}) {`, `  if (${flag.name}) ${sum.name} += ${amount.name}`, '}']
+      return { params: [items, other], result: INT, body: [`let ${sum.name} = ${other.name}`, ...loop, `return ${sum.name}`] }
+    }
+    const step = `${flag.name} ? ${sum.name} + ${amount.name} : ${sum.name}`
+    return { params: [items, other], result: INT, body: [`return ${items.name}.reduce((${sum.name}, ${text}) => ${step}, ${other.name})`] }
+  }),
+
+  shape('constant', (world) => {
+    const name = world.name('type')
+    const value = `${world.random.pick(['', '', '-'])}${world.random.pick([1, 7, 12, 100, 10_000])}n`
+    world.declareType({ name, text: `const ${name} = ${value}`, uses: [] })
+    const [amount, other] = [local(world, INT), local(world, INT)]
+    const written = `${amount.name} ${world.random.pick(['/', '%', '+', '*'])} ${name}`
+    return { params: [amount, other], result: INT, body: [`return ${comparison(world, other.name, name)} ? ${written} : ${name}`] }
   }),
 
   shape('local-named-as-field', (world) => {

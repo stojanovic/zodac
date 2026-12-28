@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url'
 import type { AstModule } from '@zodac/frontend'
+import { CALENDAR, calendarFunctions } from '@zodac/frontend/calendar'
 import type { Known } from './inputs.ts'
 
 /** A configured module: its TypeScript file, its Lean module name and the AST compiled from the file. */
@@ -27,5 +28,15 @@ export async function loadFunctions(modules: readonly SourceModule[]): Promise<R
       if (typeof run === 'function') known.set(`${module}.${fn.name}`, { run: run as Known['run'], ast: fn })
     }
   }
+  if (!modules.some(usesCalendar)) return known
+  const calendar = await calendarFunctions()
+  for (const fn of CALENDAR.ast.functions) {
+    const run = calendar[fn.name]
+    const name = `${CALENDAR.module}.${fn.name}`
+    if (typeof run === 'function' && !known.has(name)) known.set(name, { run: run as Known['run'], ast: fn })
+  }
   return known
 }
+
+/** Whether a module imports the calendar, which no project configures. */
+export const usesCalendar = ({ ast }: SourceModule): boolean => (ast.imports ?? []).some((each) => each.module === CALENDAR.module)

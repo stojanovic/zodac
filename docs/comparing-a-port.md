@@ -44,8 +44,12 @@ export const comparison = {
     { name: 'a member at the limit', input: { daysLate: 23, isMember: true } },
   ],
   differences: {
-    'floating point': (a: number, b: number) => Math.abs(a - b) < 1e-9,
+    'floating point': {
+      when: (a: number, b: number) => Math.abs(a - b) < 1e-9,
+      because: 'The port is exact, and the old code is off by a rounding error.',
+    },
   },
+  expected: ({ daysLate }: Input) => (daysLate <= 3 ? 0 : undefined),
 }
 ```
 
@@ -57,6 +61,7 @@ $ zodac compare compare-fee.ts --seed 1
 10000 random inputs, seed 1
   equal            8513
   floating point   1198
+    The port is exact, and the old code is off by a rounding error.
     input     { daysLate: 6, isMember: false }
     original  0.30000000000000004
     port      0.3
@@ -64,6 +69,7 @@ $ zodac compare compare-fee.ts --seed 1
     input     { daysLate: 4, isMember: false }
     original  0.1
     port      0
+'expected' knew the right result of 1071 of 10000 random inputs
 The two sides differ. Correct the port, or give the difference a name under 'differences' when it is expected.
 ```
 
@@ -80,14 +86,18 @@ Both fixed cases are equal here, although the port is wrong. That is common, and
 | `original` | The old code, as a function of one input. |
 | `port` | The new code with the conversions around it, as a function of the same input. |
 | `cases` | Optional. Inputs with a name that run every time, before the random ones. |
-| `differences` | Optional. By name, a function of both results and the input that returns `true` when the difference is an expected one. The first name that fits counts. |
+| `differences` | Optional. By name, a function of both results and the input that returns `true` when the difference is an expected one. The first name that fits counts. With `{ when, because }`, `when` is that function and the report prints the text `because`: say which side is right. |
+| `expected` | Optional. The right result of an input, or `undefined` where you don't know it. |
 
+- **`expected` finds what both sides get wrong.** A port that copies a mistake is equal to the old code, so nothing else reports it. The function is asked on every input, and where the port gives another result, the input is `wrong` and the command fails. It need not know every result: a rule for one kind of input is enough.
+- **A name that never occurs** is listed with 0. Perhaps the port now copies the old mistake, or the inputs never reach it.
+- **For a list or a record,** the report also shows the first place where the two differ, such as `[5].value`.
 - **Equal** means equal all the way down. `0` and `-0` are equal, `NaN` equals `NaN`, and a field that is `undefined` is not the same as a missing one.
 - **An exception is a result.** When both sides throw, they agree, whatever the messages say, and the report counts those inputs apart. When one side throws, it is a difference, and a function under `differences` is given the error in place of a result.
 - **Each side gets its own copy** of the input, so a side that sorts a list in place does not change what the other one sees. Objects of your own classes are shared.
 - **Both sides have to be pure.** Pass the clock and anything read from a database as part of the input. A promise is an error.
 
-`--runs` defaults to 10,000. The seed is printed, and `--seed` repeats a run. The command exits with 0 when every difference has a name, 1 when one has none or when both sides threw on every random input, and 2 when the file is wrong.
+`--runs` defaults to 10,000. The seed is printed, and `--seed` repeats a run. The command exits with 0 when every difference has a name, 1 when one has none, when the port is `wrong`, or when nothing was compared because both sides threw on every random input or `expected` knew none, and 2 when the file is wrong.
 
 ## How to do it well
 
@@ -96,7 +106,7 @@ Both fixed cases are equal here, although the port is wrong. That is common, and
 3. **Draw inputs near the edges.** Spread evenly, random numbers rarely hit the place where rules change: exactly the limit, one unit beside it, zero, the first and the last day, a leap day, an empty list, two equal ids. Mix them in with `fc.oneof`.
 4. **Keep the conversion thin.** Nothing proves it. If it has rules of its own, they belong in the theorem file.
 5. **Name a difference only when you know its cause.** A wide tolerance hides mistakes: a difference of a whole cent is no floating point error. Say in the function exactly what is allowed.
-6. **Decide which side is right.** The old code can be the wrong one. Then the difference is a bug you found, and changing the behavior is a decision for whoever owns the rule.
+6. **Decide which side is right,** and write it under `because`. The old code can be the wrong one. Then the difference is a bug you found, and changing the behavior is a decision for whoever owns the rule. Once it is decided, put the right result under `expected`.
 7. **Check that the comparison can fail.** Make a few mistakes in the port on purpose, such as a limit one unit too high or a boundary day left out, and see that each is reported. If one is not, the inputs never reach it.
 
 Keep the file and run it in CI for as long as the old code is still in use.

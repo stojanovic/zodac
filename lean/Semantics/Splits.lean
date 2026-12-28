@@ -7,6 +7,13 @@ namespace Semantics
 
 open Lean Meta Elab Tactic
 
+/-- Runs `t` with Lean's limit of work to itself. `cases p <;> translation_call …` repeats the proof for each case, and
+together they pass a limit that each one is well within. What `t` used is not counted afterwards. -/
+elab "translation_own_limit" "(" t:tacticSeq ")" : tactic => do
+  let start ← IO.getNumHeartbeats
+  withCurrHeartbeats (evalTactic t)
+  IO.setNumHeartbeats start
+
 /-- A value of an inductive type with several constructors (a union, `T | null`, a `Result`), which has to be taken
 apart before a field of its encoding can be read. -/
 private def splits (e : Lean.Expr) : MetaM Bool := do

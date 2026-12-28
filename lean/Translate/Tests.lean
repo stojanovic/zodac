@@ -318,7 +318,10 @@ private def nullableInt : Ast.Ty := .nullable .int
       "(c : Except DivisionByZero (List Int)) (d : Bool) (e : NonZero) : Option (Except Bool Int) :=",
     "  none",
     "  body := .null"] ++
-  missing (renderEquiv m "T") ["  cases b <;> cases c <;> translation_call f__ast [f__ast, f]"]
+  missing (renderEquiv (moduleOf [] [{ f with body := .ifNull (v "b") .null (v "c") }]) "T") [
+    "  cases b <;> cases c <;> translation_call f__ast [f__ast, f]"] ++
+  -- A parameter the body never mentions is not split: that would only repeat the proof.
+  missing (renderEquiv m "T") ["  translation_call f__ast [f__ast, f]"]
 
 -- A boolean tag renders `true__` / `false__`; a variant with no other field has no binders and no parentheses.
 -- A match arm reads the narrowed field through its binder, and the AST term is the erased `if` chain.
@@ -908,6 +911,20 @@ private def stepsModule : Ast.Module :=
   let b : Ast.Module := { moduleOf [] [intFn "cents" ["x"] (v "x")] with imports := [a] }
   missing (renderEquiv b "R.B") [
     "theorem table__extends__A : R.A.table.Extends table := Table.extends_append _ _"]
+
+-- Two imports that end the same: `Leave.Rules` came with `L`, which names it by its last part, and `Pay.Rules` beside it.
+#eval throwAll <|
+  let double : Ast.Signature := { name := "double", params := ints ["x"], result := .int }
+  let importing (module : String) (functions : List Ast.Signature) (joined : Bool) : Ast.Import :=
+    { source := module, module, types := [], functions, joined }
+  let m : Ast.Module := { moduleOf [] [{ intFn "twice" ["x"] (v "x") with body := .call "double" [v "x"] }] with
+    imports := [importing "Leave.Rules" [double] false, importing "Pay.Rules" [] true, importing "L" [] false] }
+  missing (renderEquiv m "M") [
+    "theorem table__extends__L : L.table.Extends table := Table.extends_append _ _",
+    "theorem table__extends__Leave_Rules : Leave.Rules.table.Extends table :=",
+    "theorem table__extends__Pay_Rules : Pay.Rules.table.Extends table :=",
+    "  Table.extends_of rfl",
+    "  limit_extend table__extends__Leave_Rules (Leave.Rules.double__limit x)"]
 
 -- A parameter another function takes whole is not split, though the body may also switch on it. One passed only to the
 -- function itself still is.

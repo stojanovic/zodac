@@ -24,7 +24,7 @@ private def check (session : StatementCheck.Session) (astPath moduleName : Strin
   let ns := moduleName.toName
   let env ← session.importModule (ns ++ `Equiv)
   let context : Core.Context := { fileName := "<check-statements>", fileMap := default }
-  let (verdicts, _) ← (StatementCheck.checkModuleWith session.replayer ast ⟨ns, ns⟩).toIO context { env }
+  let (verdicts, _) ← (StatementCheck.checkModuleWith session.replayer ast { defs := ns, theorems := ns }).toIO context { env }
   return verdicts
 
 private def pairs : List String → Option (List (String × String))

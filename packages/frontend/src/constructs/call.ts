@@ -1,6 +1,7 @@
 import type { AstRecursion, AstType } from '../ast.ts'
 import { ts } from '../checker.ts'
 import { type Context, narrowingOf, type Owner, reject, type Signature, type Site } from '../context.ts'
+import type { Detail } from '../diagnostics.ts'
 import { isText, sameType, substitute, type Typed, typeVars, unify } from '../typed.ts'
 import { compileType } from '../types.ts'
 import {
@@ -121,12 +122,14 @@ function compileSelfCall(site: Site, node: ts.CallExpression, signature: Signatu
 function recordSelfCall(site: Site, call: { readonly node: ts.CallExpression; readonly own: Owner; readonly signature: Signature }): boolean {
   const { node, own, signature } = call
   const declaration = ts.findAncestor(node, ts.isFunctionDeclaration)
-  const names = (declaration?.parameters ?? []).flatMap((param) => (ts.isIdentifier(param.name) && param.name.text !== 'this' ? [param.name.text] : []))
-  const params: readonly Parameter[] = names.map((name, i) => ({ name, type: signature.params[i] }))
-  const candidates = params.flatMap((param, i) => {
+  const passed = (declaration?.parameters ?? []).filter((param) => param.name.getText() !== 'this')
+  const candidates = passed.flatMap((param, i) => {
     const arg = node.arguments[i]
-    const kind = arg === undefined ? undefined : decrease(site, arg, param)
-    return kind === undefined ? [] : [{ kind, param: param.name }]
+    // A parameter that is taken apart has no name to be smaller than.
+    if (arg === undefined || !ts.isIdentifier(param.name)) return []
+    const known: Parameter = { name: param.name.text, type: signature.params[i] }
+    const kind = decrease(site, arg, known)
+    return kind === undefined ? [] : [{ kind, param: known.name }]
   })
   if (candidates.length === 0) return false
   const calls = selfCalls.get(own) ?? []
@@ -142,7 +145,7 @@ function decrease(site: Site, arg: ts.Expression, param: Parameter): AstRecursio
     if (value.expression.text === param.name && isVariantField(site, value.name.text, { name: param.name, type: param.type })) return 'union'
     if (value.name.text === 'tail' && unconsSource(site, value.expression) === param.name) return 'uncons'
   }
-  return param.type.kind === 'int' && isDecrement(value, param.name) && isGuarded(arg, param.name) ? 'countdown' : undefined
+  return param.type.kind === 'int' && isDecrement(site.ctx, value, param.name) && isGuarded(site.ctx, arg, param.name) ? 'countdown' : undefined
 }
 
 // `param.field` after a test on param, where each variant it can still hold has the field with param's own union type.
@@ -184,32 +187,35 @@ function statementsBefore(parent: ts.Node, child: ts.Node): readonly ts.Statemen
   return index < 0 ? [] : statements.slice(0, index)
 }
 
-function isDecrement(value: ts.Expression, param: string): boolean {
+function isDecrement(ctx: Context, value: ts.Expression, param: string): boolean {
   if (!ts.isBinaryExpression(value) || value.operatorToken.kind !== ts.SyntaxKind.MinusToken) return false
   const left = stripParens(value.left)
-  return ts.isIdentifier(left) && left.text === param && literalValue(value.right) === 1n
+  return ts.isIdentifier(left) && left.text === param && literalValue(ctx, value.right) === 1n
 }
 
 // In the else branch of `if (param <= c)` or `param <= c ? … : …`, or after an `if (param <= c)` whose then branch returns, with c ≥ 0:
 // there param ≥ 1, so param - 1n is a smaller natural number.
-function isGuarded(node: ts.Node, param: string): boolean {
+function isGuarded(ctx: Context, node: ts.Node, param: string): boolean {
   for (let child = node, parent = node.parent; parent !== undefined && !ts.isFunctionDeclaration(parent); child = parent, parent = parent.parent) {
-    if (ts.isIfStatement(parent) && parent.elseStatement === child && isGuard(parent.expression, param)) return true
-    if (ts.isConditionalExpression(parent) && parent.whenFalse === child && isGuard(parent.condition, param)) return true
+    if (ts.isIfStatement(parent) && parent.elseStatement === child && isGuard(ctx, parent.expression, param)) return true
+    if (ts.isConditionalExpression(parent) && parent.whenFalse === child && isGuard(ctx, parent.condition, param)) return true
     const guards = statementsBefore(parent, child).filter(
       (statement) =>
-        ts.isIfStatement(statement) && statement.elseStatement === undefined && isGuard(statement.expression, param) && alwaysReturns(statement.thenStatement),
+        ts.isIfStatement(statement) &&
+        statement.elseStatement === undefined &&
+        isGuard(ctx, statement.expression, param) &&
+        alwaysReturns(statement.thenStatement),
     )
     if (guards.length > 0) return true
   }
   return false
 }
 
-function isGuard(condition: ts.Expression, param: string): boolean {
+function isGuard(ctx: Context, condition: ts.Expression, param: string): boolean {
   const test = stripParens(condition)
   if (!ts.isBinaryExpression(test) || test.operatorToken.kind !== ts.SyntaxKind.LessThanEqualsToken) return false
   const left = stripParens(test.left)
-  const bound = literalValue(test.right)
+  const bound = literalValue(ctx, test.right)
   return ts.isIdentifier(left) && left.text === param && bound !== undefined && bound >= 0n
 }
 
@@ -224,8 +230,10 @@ function alwaysReturns(statement: ts.Statement): boolean {
   )
 }
 
-function literalValue(node: ts.Expression): bigint | undefined {
+function literalValue(ctx: Context, node: ts.Expression): bigint | undefined {
   const value = stripParens(node)
+  const constant = ts.isIdentifier(value) ? ctx.constants.get(value.text) : undefined
+  if (constant?.kind === 'int') return BigInt(constant.value)
   return ts.isBigIntLiteral(value) ? BigInt(value.text.slice(0, -1).replaceAll('_', '')) : undefined
 }
 
@@ -283,7 +291,10 @@ function compileApply(site: Site, node: ts.CallExpression): Typed | undefined {
   const callee = node.expression
   const fn = ts.isPropertyAccessExpression(callee) ? compileMemberCallee(site, callee) : ctx.compile.expr({ ctx, scope, narrowings }, callee)
   if (fn === undefined) return undefined
-  if (fn.type.kind !== 'function') return reject(ctx, isText(ctx.types, fn.type) ? 'S115' : 'S108', node)
+  if (fn.type.kind !== 'function') {
+    const method = fn.type.kind === 'array' && ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : undefined
+    return reject(ctx, isText(ctx.types, fn.type) ? 'S115' : { code: 'S108', detail: otherMethod(method, node.arguments) }, node)
+  }
   const { params, result } = fn.type
   if (node.arguments.length !== params.length) return reject(ctx, 'S112', node)
   const args = node.arguments.map((arg, i) => ctx.compile.expr({ ctx, scope, narrowings, expected: params[i] }, arg))
@@ -308,7 +319,8 @@ function compileListed(site: Site, node: ts.CallExpression, { entry, receiver }:
   if (receiver === undefined && !counted) return reject(ctx, 'S112', node)
   const callbacks = callbacksOf(entry.params, node.arguments)
   const takesCallback = entry.params.some((param) => param.kind === 'callback')
-  if (callbacks === undefined || (takesCallback && !counted)) return reject(ctx, 'S108', node)
+  const method = ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : undefined
+  if (callbacks === undefined || (takesCallback && !counted)) return reject(ctx, { code: 'S108', detail: otherMethod(method, node.arguments) }, node)
   const array = receiver === undefined ? undefined : ctx.compile.expr({ ctx, scope, narrowings }, receiver)
   // The same method name on a value that is not an array is not one of these methods.
   if (array !== undefined && array.type.kind !== 'array') return reject(ctx, isText(ctx.types, array.type) ? 'S115' : 'S108', node)
@@ -334,11 +346,35 @@ function callbacksOf(params: readonly Param[], args: readonly ts.Expression[]): 
 function inlineArrow(node: ts.Expression, count: number): Callback | undefined {
   if (!ts.isArrowFunction(node) || node.modifiers !== undefined || node.typeParameters !== undefined) return undefined
   if (node.type !== undefined && ts.isTypePredicateNode(node.type)) return undefined
-  const params = node.parameters.map(plainName).filter((param) => param !== undefined)
+  const params = node.parameters.map(plainTarget).filter((param) => param !== undefined)
   return params.length === count && node.parameters.length === count ? { params, body: node.body } : undefined
 }
 
-function plainName(param: ts.ParameterDeclaration): ts.Identifier | undefined {
+function plainTarget(param: ts.ParameterDeclaration): ts.BindingName | undefined {
   const plain = param.dotDotDotToken === undefined && param.questionToken === undefined && param.initializer === undefined
-  return plain && ts.isIdentifier(param.name) ? param.name : undefined
+  return plain ? param.name : undefined
+}
+
+/** What to write for the methods people reach for that are not in the call table, and for `reduce` with an index. */
+function otherMethod(name: string | undefined, args: readonly ts.Expression[]): Detail | undefined {
+  const [callback] = args
+  if (name === 'sort' || name === 'toSorted') {
+    return {
+      reason: 'A comparison function can put items in an order that depends on the engine.',
+      rewrite:
+        'Sort by a whole number with sortBy(xs, (x) => x.day) from @zodac/stdlib, which keeps the order of equal items. For the other direction, negate it.',
+    }
+  }
+  if (name === 'forEach') {
+    return {
+      reason: 'forEach gives nothing back, and a theorem file only calculates results.',
+      rewrite: 'Use a for...of loop that updates a let, or map or reduce.',
+    }
+  }
+  const takesIndex = callback !== undefined && ts.isArrowFunction(callback) && callback.parameters.length > (name === 'reduce' ? 2 : 1)
+  if (!takesIndex || name === undefined || !['map', 'filter', 'reduce', 'some', 'every'].includes(name)) return undefined
+  return {
+    reason: 'A callback gets the item, and not its place in the list.',
+    rewrite: 'Count in a for...of loop with a let of its own, or go through range(0n, length(xs)) and read each item with elementAt.',
+  }
 }

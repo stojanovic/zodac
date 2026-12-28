@@ -129,3 +129,18 @@ export function size<V>(m: OrderedMap<V>): bigint {
 export function entries<V>(m: OrderedMap<V>): readonly Entry<V>[] {
   return m
 }
+
+export {
+  addDays,
+  addMonths,
+  addYears,
+  type CalendarDate,
+  dateOf,
+  type Day,
+  dayOf,
+  daysInMonth,
+  endOfMonth,
+  isLeapYear,
+  startOfMonth,
+  weekdayOf,
+} from './calendar.theorem.ts'

@@ -146,10 +146,13 @@ test('the repository config lists the CI targets, and each file exists', async (
   const config = await loadConfig(join(root, 'zodac.config.json'))
   expect(config.lean).toBe(join(root, 'lean'))
   expect(config.modules.map((m) => [m.module, m.mustProve])).toEqual([
+    ['Zodac.Calendar', true],
     ['Golden.Purchase', true],
     ['Golden.Decision', true],
     ['Golden.Ledger', true],
     ['Acceptance.Refactored', false],
+    ['Acceptance.PayRules', true],
+    ['Acceptance.PayPeriods', true],
     ['Golden.CreditWallet.Money', true],
     ['Golden.CreditWallet.Rules', true],
     ['Golden.CreditWallet.Wallet', true],

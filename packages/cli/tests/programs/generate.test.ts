@@ -22,8 +22,8 @@ afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
 
 test('SHAPES has every shape once: values, then lists, then texts, then ordinary comparisons', () => {
   expect(SHAPES).toEqual([...VALUE_SHAPES, ...LIST_SHAPES, ...TEXT_SHAPES, ...ORDINARY_SHAPES].map((writer) => writer.shape))
-  expect(SHAPES).toHaveLength(95)
-  expect(new Set(SHAPES).size).toBe(95)
+  expect(SHAPES).toHaveLength(98)
+  expect(new Set(SHAPES).size).toBe(98)
 })
 
 test('the frontend accepts 300 programs of one seed', { timeout: 300_000 }, () => {
@@ -67,8 +67,8 @@ test('a program has the shapes of its six slots in the deck, also where one roun
   }
 })
 
-test('325 programs have every shape at least 20 times', () => {
-  const written = run(SEED, 325).flatMap((program) => program.functions.map((fn) => fn.shape))
+test('350 programs have every shape at least 20 times', () => {
+  const written = run(SEED, 350).flatMap((program) => program.functions.map((fn) => fn.shape))
   const counts = SHAPES.map((shape) => ({ shape, count: written.filter((other) => other === shape).length }))
   expect(counts.filter(({ count }) => count < 20)).toEqual([])
 })

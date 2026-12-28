@@ -88,16 +88,16 @@ test('S107 does not advise equals where it is refused', () => {
 
 test('a constant whose function would not compile gets an example instead', () => {
   const example = 'Write a function without parameters and call it where the constant is used, such as function maxAmount(): bigint { return 100n }.'
-  for (const constant of ['xs = [1n, 2n]', "state = 'open'", 'pair = { a: 1n }', 'max = 100n', '[x, y] = [1n, 2n]', 'rate = 5']) {
+  for (const constant of ['xs = [1n, 2n]', 'pair = { a: 1n }', 'max: bigint = 2n * 3n', '[x, y] = [1n, 2n]', 'rate = 5']) {
     expect(message(`const ${constant}\n`)[2], constant).toBe(example)
   }
 })
 
 test('S112 on a top-level const names the function to write', () => {
-  expect(message('export const maxAmount = 100n\n')).toEqual([
+  expect(message('export const maxAmount: bigint = 10n * 10n\n')).toEqual([
     'S112',
-    'A theorem file holds only types and functions at the top level.',
-    'Write a function without parameters: export function maxAmount(): bigint { return 100n }',
+    'At the top level, a const holds a whole number, a boolean or a fixed text, written as a literal.',
+    'Write a function without parameters: export function maxAmount(): bigint { return 10n * 10n }',
   ])
   expect(message('const held: Box | null = null\n')[2]).toBe('Write a function without parameters: function held(): Box | null { return null }')
 })

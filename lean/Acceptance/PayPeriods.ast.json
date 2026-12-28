@@ -1,0 +1,1386 @@
+{
+  "version": 6,
+  "source": "examples/golden/fixtures/pay-periods.theorem.ts",
+  "imports": [
+    {
+      "source": "@zodac/stdlib/calendar",
+      "module": "Zodac.Calendar",
+      "types": [
+        {
+          "kind": "brand",
+          "name": "Day",
+          "base": {
+            "kind": "int"
+          },
+          "check": null
+        },
+        {
+          "kind": "record",
+          "name": "CalendarDate",
+          "fields": [
+            {
+              "name": "year",
+              "type": {
+                "kind": "int"
+              }
+            },
+            {
+              "name": "month",
+              "type": {
+                "kind": "int"
+              }
+            },
+            {
+              "name": "day",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "isLeapYear",
+          "params": [
+            {
+              "name": "year",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ],
+          "result": {
+            "kind": "bool"
+          }
+        },
+        {
+          "name": "daysInMonth",
+          "params": [
+            {
+              "name": "year",
+              "type": {
+                "kind": "int"
+              }
+            },
+            {
+              "name": "month",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ],
+          "result": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "calendarDay",
+          "params": [
+            {
+              "name": "date",
+              "type": {
+                "kind": "record",
+                "name": "CalendarDate"
+              }
+            }
+          ],
+          "result": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "dayOf",
+          "params": [
+            {
+              "name": "year",
+              "type": {
+                "kind": "int"
+              }
+            },
+            {
+              "name": "month",
+              "type": {
+                "kind": "int"
+              }
+            },
+            {
+              "name": "day",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ],
+          "result": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "brand",
+              "name": "Day"
+            }
+          }
+        },
+        {
+          "name": "dateOf",
+          "params": [
+            {
+              "name": "day",
+              "type": {
+                "kind": "brand",
+                "name": "Day"
+              }
+            }
+          ],
+          "result": {
+            "kind": "record",
+            "name": "CalendarDate"
+          }
+        },
+        {
+          "name": "weekdayOf",
+          "params": [
+            {
+              "name": "day",
+              "type": {
+                "kind": "brand",
+                "name": "Day"
+              }
+            }
+          ],
+          "result": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "addDays",
+          "params": [
+            {
+              "name": "day",
+              "type": {
+                "kind": "brand",
+                "name": "Day"
+              }
+            },
+            {
+              "name": "days",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ],
+          "result": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "startOfMonth",
+          "params": [
+            {
+              "name": "day",
+              "type": {
+                "kind": "brand",
+                "name": "Day"
+              }
+            }
+          ],
+          "result": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "endOfMonth",
+          "params": [
+            {
+              "name": "day",
+              "type": {
+                "kind": "brand",
+                "name": "Day"
+              }
+            }
+          ],
+          "result": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "addMonths",
+          "params": [
+            {
+              "name": "day",
+              "type": {
+                "kind": "brand",
+                "name": "Day"
+              }
+            },
+            {
+              "name": "months",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ],
+          "result": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "addYears",
+          "params": [
+            {
+              "name": "day",
+              "type": {
+                "kind": "brand",
+                "name": "Day"
+              }
+            },
+            {
+              "name": "years",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ],
+          "result": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        }
+      ],
+      "joined": true
+    },
+    {
+      "source": "examples/golden/fixtures/pay-rules.theorem.ts",
+      "module": "Acceptance.PayRules",
+      "types": [
+        {
+          "kind": "choice",
+          "name": "Frequency",
+          "values": [
+            "weekly",
+            "bi-weekly",
+            "half-monthly",
+            "monthly"
+          ]
+        },
+        {
+          "kind": "record",
+          "name": "Contract",
+          "fields": [
+            {
+              "name": "yearly",
+              "type": {
+                "kind": "int"
+              }
+            },
+            {
+              "name": "frequency",
+              "type": {
+                "kind": "choice",
+                "name": "Frequency"
+              }
+            },
+            {
+              "name": "bonus",
+              "type": {
+                "kind": "nullable",
+                "inner": {
+                  "kind": "int"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "perPeriod",
+          "params": [
+            {
+              "name": "params",
+              "type": {
+                "kind": "record",
+                "name": "Contract"
+              }
+            }
+          ],
+          "result": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "firstPayment",
+          "params": [
+            {
+              "name": "contract",
+              "type": {
+                "kind": "record",
+                "name": "Contract"
+              }
+            }
+          ],
+          "result": {
+            "kind": "int"
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "record",
+      "name": "Period",
+      "fields": [
+        {
+          "name": "first",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "last",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Payment",
+      "fields": [
+        {
+          "name": "period",
+          "type": {
+            "kind": "record",
+            "name": "Period"
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "periods__loop1",
+      "fields": [
+        {
+          "name": "next__loop1",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "found__loop1",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Period"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "periodEnd",
+      "params": [
+        {
+          "name": "first",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "frequency",
+          "type": {
+            "kind": "choice",
+            "name": "Frequency"
+          }
+        }
+      ],
+      "result": {
+        "kind": "brand",
+        "name": "Day"
+      },
+      "body": {
+        "kind": "match",
+        "on": "frequency",
+        "union": "Frequency",
+        "arms": [
+          {
+            "tag": "weekly",
+            "body": {
+              "kind": "call",
+              "fn": "addDays",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "first"
+                },
+                {
+                  "kind": "int",
+                  "value": "6"
+                }
+              ]
+            }
+          },
+          {
+            "tag": "bi-weekly",
+            "body": {
+              "kind": "call",
+              "fn": "addDays",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "first"
+                },
+                {
+                  "kind": "int",
+                  "value": "13"
+                }
+              ]
+            }
+          },
+          {
+            "tag": "half-monthly",
+            "body": {
+              "kind": "if",
+              "cond": {
+                "kind": "cmp",
+                "op": "lt",
+                "left": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "call",
+                    "fn": "dateOf",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "first"
+                      }
+                    ]
+                  },
+                  "name": "day"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "16"
+                }
+              },
+              "then": {
+                "kind": "call",
+                "fn": "addDays",
+                "args": [
+                  {
+                    "kind": "call",
+                    "fn": "startOfMonth",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "first"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "int",
+                    "value": "14"
+                  }
+                ]
+              },
+              "else": {
+                "kind": "call",
+                "fn": "endOfMonth",
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "first"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "tag": "monthly",
+            "body": {
+              "kind": "call",
+              "fn": "addDays",
+              "args": [
+                {
+                  "kind": "call",
+                  "fn": "addMonths",
+                  "args": [
+                    {
+                      "kind": "var",
+                      "name": "first"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    }
+                  ]
+                },
+                {
+                  "kind": "int",
+                  "value": "-1"
+                }
+              ]
+            }
+          }
+        ],
+        "default": null
+      }
+    },
+    {
+      "name": "periods",
+      "params": [
+        {
+          "name": "start",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "frequency",
+          "type": {
+            "kind": "choice",
+            "name": "Frequency"
+          }
+        },
+        {
+          "name": "count",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "record",
+          "name": "Period"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "next",
+        "type": {
+          "kind": "brand",
+          "name": "Day"
+        },
+        "value": {
+          "kind": "var",
+          "name": "start"
+        },
+        "body": {
+          "kind": "let",
+          "name": "found",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Period"
+            }
+          },
+          "value": {
+            "kind": "array",
+            "items": []
+          },
+          "body": {
+            "kind": "let",
+            "name": "loop1__state",
+            "type": {
+              "kind": "record",
+              "name": "periods__loop1"
+            },
+            "value": {
+              "kind": "fold",
+              "array": {
+                "kind": "range",
+                "start": {
+                  "kind": "int",
+                  "value": "0"
+                },
+                "end": {
+                  "kind": "bin",
+                  "op": "min",
+                  "left": {
+                    "kind": "var",
+                    "name": "count"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "60"
+                  }
+                }
+              },
+              "init": {
+                "kind": "record",
+                "type": "periods__loop1",
+                "fields": [
+                  {
+                    "name": "next__loop1",
+                    "value": {
+                      "kind": "var",
+                      "name": "next"
+                    }
+                  },
+                  {
+                    "name": "found__loop1",
+                    "value": {
+                      "kind": "var",
+                      "name": "found"
+                    }
+                  }
+                ]
+              },
+              "acc": "loop1__state",
+              "item": "n",
+              "body": {
+                "kind": "let",
+                "name": "last",
+                "type": {
+                  "kind": "brand",
+                  "name": "Day"
+                },
+                "value": {
+                  "kind": "call",
+                  "fn": "periodEnd",
+                  "args": [
+                    {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "loop1__state"
+                      },
+                      "name": "next__loop1"
+                    },
+                    {
+                      "kind": "var",
+                      "name": "frequency"
+                    }
+                  ]
+                },
+                "body": {
+                  "kind": "let",
+                  "name": "found",
+                  "type": {
+                    "kind": "array",
+                    "element": {
+                      "kind": "record",
+                      "name": "Period"
+                    }
+                  },
+                  "value": {
+                    "kind": "if",
+                    "cond": {
+                      "kind": "cmp",
+                      "op": "lt",
+                      "left": {
+                        "kind": "var",
+                        "name": "n"
+                      },
+                      "right": {
+                        "kind": "var",
+                        "name": "count"
+                      }
+                    },
+                    "then": {
+                      "kind": "concat",
+                      "left": {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "loop1__state"
+                        },
+                        "name": "found__loop1"
+                      },
+                      "right": {
+                        "kind": "array",
+                        "items": [
+                          {
+                            "kind": "record",
+                            "type": "Period",
+                            "fields": [
+                              {
+                                "name": "first",
+                                "value": {
+                                  "kind": "field",
+                                  "record": {
+                                    "kind": "var",
+                                    "name": "loop1__state"
+                                  },
+                                  "name": "next__loop1"
+                                }
+                              },
+                              {
+                                "name": "last",
+                                "value": {
+                                  "kind": "var",
+                                  "name": "last"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "else": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "loop1__state"
+                      },
+                      "name": "found__loop1"
+                    }
+                  },
+                  "body": {
+                    "kind": "record",
+                    "type": "periods__loop1",
+                    "fields": [
+                      {
+                        "name": "next__loop1",
+                        "value": {
+                          "kind": "call",
+                          "fn": "addDays",
+                          "args": [
+                            {
+                              "kind": "var",
+                              "name": "last"
+                            },
+                            {
+                              "kind": "int",
+                              "value": "1"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "found__loop1",
+                        "value": {
+                          "kind": "var",
+                          "name": "found"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "body": {
+              "kind": "let",
+              "name": "next",
+              "type": {
+                "kind": "brand",
+                "name": "Day"
+              },
+              "value": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "loop1__state"
+                },
+                "name": "next__loop1"
+              },
+              "body": {
+                "kind": "let",
+                "name": "found",
+                "type": {
+                  "kind": "array",
+                  "element": {
+                    "kind": "record",
+                    "name": "Period"
+                  }
+                },
+                "value": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "loop1__state"
+                  },
+                  "name": "found__loop1"
+                },
+                "body": {
+                  "kind": "var",
+                  "name": "found"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "isWorkday",
+      "params": [
+        {
+          "name": "day",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "holidays",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "brand",
+              "name": "Day"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "let",
+        "name": "weekday",
+        "type": {
+          "kind": "int"
+        },
+        "value": {
+          "kind": "call",
+          "fn": "weekdayOf",
+          "args": [
+            {
+              "kind": "var",
+              "name": "day"
+            }
+          ]
+        },
+        "body": {
+          "kind": "and",
+          "left": {
+            "kind": "and",
+            "left": {
+              "kind": "cmp",
+              "op": "ne",
+              "left": {
+                "kind": "var",
+                "name": "weekday"
+              },
+              "right": {
+                "kind": "int",
+                "value": "6"
+              }
+            },
+            "right": {
+              "kind": "cmp",
+              "op": "ne",
+              "left": {
+                "kind": "var",
+                "name": "weekday"
+              },
+              "right": {
+                "kind": "int",
+                "value": "0"
+              }
+            }
+          },
+          "right": {
+            "kind": "not",
+            "operand": {
+              "kind": "some",
+              "array": {
+                "kind": "var",
+                "name": "holidays"
+              },
+              "item": "includes__item",
+              "body": {
+                "kind": "cmp",
+                "op": "eq",
+                "left": {
+                  "kind": "var",
+                  "name": "includes__item"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "day"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "workdays",
+      "params": [
+        {
+          "name": "params",
+          "type": {
+            "kind": "record",
+            "name": "Period"
+          }
+        },
+        {
+          "name": "holidays",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "brand",
+              "name": "Day"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "first",
+        "type": {
+          "kind": "brand",
+          "name": "Day"
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "params"
+          },
+          "name": "first"
+        },
+        "body": {
+          "kind": "let",
+          "name": "last",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          },
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "params"
+            },
+            "name": "last"
+          },
+          "body": {
+            "kind": "let",
+            "name": "days",
+            "type": {
+              "kind": "int"
+            },
+            "value": {
+              "kind": "bin",
+              "op": "min",
+              "left": {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "bin",
+                  "op": "sub",
+                  "left": {
+                    "kind": "var",
+                    "name": "last"
+                  },
+                  "right": {
+                    "kind": "var",
+                    "name": "first"
+                  }
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              },
+              "right": {
+                "kind": "int",
+                "value": "366"
+              }
+            },
+            "body": {
+              "kind": "length",
+              "array": {
+                "kind": "filter",
+                "array": {
+                  "kind": "range",
+                  "start": {
+                    "kind": "int",
+                    "value": "0"
+                  },
+                  "end": {
+                    "kind": "var",
+                    "name": "days"
+                  }
+                },
+                "item": "n",
+                "body": {
+                  "kind": "call",
+                  "fn": "isWorkday",
+                  "args": [
+                    {
+                      "kind": "call",
+                      "fn": "addDays",
+                      "args": [
+                        {
+                          "kind": "var",
+                          "name": "first"
+                        },
+                        {
+                          "kind": "var",
+                          "name": "n"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "var",
+                      "name": "holidays"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "payment",
+      "params": [
+        {
+          "name": "contract",
+          "type": {
+            "kind": "record",
+            "name": "Contract"
+          }
+        },
+        {
+          "name": "start",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "period",
+          "type": {
+            "kind": "record",
+            "name": "Period"
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "Payment"
+      },
+      "body": {
+        "kind": "record",
+        "type": "Payment",
+        "fields": [
+          {
+            "name": "period",
+            "value": {
+              "kind": "var",
+              "name": "period"
+            }
+          },
+          {
+            "name": "amount",
+            "value": {
+              "kind": "if",
+              "cond": {
+                "kind": "cmp",
+                "op": "eq",
+                "left": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "period"
+                  },
+                  "name": "first"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "start"
+                }
+              },
+              "then": {
+                "kind": "call",
+                "fn": "firstPayment",
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "contract"
+                  }
+                ]
+              },
+              "else": {
+                "kind": "call",
+                "fn": "perPeriod",
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "contract"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "payments",
+      "params": [
+        {
+          "name": "contract",
+          "type": {
+            "kind": "record",
+            "name": "Contract"
+          }
+        },
+        {
+          "name": "start",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "count",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "record",
+          "name": "Payment"
+        }
+      },
+      "body": {
+        "kind": "filter",
+        "array": {
+          "kind": "map",
+          "array": {
+            "kind": "call",
+            "fn": "periods",
+            "args": [
+              {
+                "kind": "var",
+                "name": "start"
+              },
+              {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "contract"
+                },
+                "name": "frequency"
+              },
+              {
+                "kind": "var",
+                "name": "count"
+              }
+            ]
+          },
+          "item": "period",
+          "body": {
+            "kind": "call",
+            "fn": "payment",
+            "args": [
+              {
+                "kind": "var",
+                "name": "contract"
+              },
+              {
+                "kind": "var",
+                "name": "start"
+              },
+              {
+                "kind": "var",
+                "name": "period"
+              }
+            ]
+          }
+        },
+        "item": "item__fields",
+        "body": {
+          "kind": "let",
+          "name": "amount",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "item__fields"
+            },
+            "name": "amount"
+          },
+          "body": {
+            "kind": "cmp",
+            "op": "ge",
+            "left": {
+              "kind": "var",
+              "name": "amount"
+            },
+            "right": {
+              "kind": "int",
+              "value": "100"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "yearsWorked",
+      "params": [
+        {
+          "name": "hired",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "today",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "years",
+        "type": {
+          "kind": "int"
+        },
+        "value": {
+          "kind": "bin",
+          "op": "sub",
+          "left": {
+            "kind": "field",
+            "record": {
+              "kind": "call",
+              "fn": "dateOf",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "today"
+                }
+              ]
+            },
+            "name": "year"
+          },
+          "right": {
+            "kind": "field",
+            "record": {
+              "kind": "call",
+              "fn": "dateOf",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "hired"
+                }
+              ]
+            },
+            "name": "year"
+          }
+        },
+        "body": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "gt",
+            "left": {
+              "kind": "call",
+              "fn": "addYears",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "hired"
+                },
+                {
+                  "kind": "var",
+                  "name": "years"
+                }
+              ]
+            },
+            "right": {
+              "kind": "var",
+              "name": "today"
+            }
+          },
+          "then": {
+            "kind": "bin",
+            "op": "sub",
+            "left": {
+              "kind": "var",
+              "name": "years"
+            },
+            "right": {
+              "kind": "int",
+              "value": "1"
+            }
+          },
+          "else": {
+            "kind": "var",
+            "name": "years"
+          }
+        }
+      }
+    },
+    {
+      "name": "firstOfYear",
+      "params": [
+        {
+          "name": "year",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "brand",
+          "name": "Day"
+        }
+      },
+      "body": {
+        "kind": "call",
+        "fn": "dayOf",
+        "args": [
+          {
+            "kind": "var",
+            "name": "year"
+          },
+          {
+            "kind": "int",
+            "value": "1"
+          },
+          {
+            "kind": "int",
+            "value": "1"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -46,6 +46,8 @@ export type Context = {
   readonly globals: Set<string>
   readonly types: Map<string, AstTypeDecl | undefined>
   readonly functions: Map<string, Signature>
+  /** The literal each top-level const stands for, the file's own and those it imports by name. */
+  readonly constants: Map<string, Typed | undefined>
   readonly stdlib: Set<string>
   readonly checkedBrands: Set<string>
   readonly lifting: Lifting

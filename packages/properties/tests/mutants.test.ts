@@ -109,6 +109,37 @@ test('types and imports have no mutants', () => {
   expect(sourceMutants('f.lean.ts', "import { min } from '@zodac/stdlib'\nexport type T = { readonly ok: true; readonly n: 5n }\n")).toEqual([])
 })
 
+test('a constant is changed where a function reads it, and counts for that function', () => {
+  const text = `const MOST = 12n
+const LEAST = -1n
+const ON = true
+const START: State = 'open'
+export function first(a: bigint): boolean {
+  return a < MOST
+}
+export function second(a: bigint): bigint {
+  return ON ? LEAST : a
+}
+`
+  const shown = sourceMutants('f.lean.ts', text)
+    .filter(({ operator }) => operator === 'constant')
+    .map(({ fn, line, label }) => `${fn} ${line} ${label}`)
+  expect(shown).toEqual(['first 6 MOST -> 13n', 'first 6 MOST -> 11n', 'second 9 ON -> false', 'second 9 LEAST -> 0n', 'second 9 LEAST -> (-2n)'])
+})
+
+test('a constant is read as TypeScript reads it: with separators, in hexadecimal and in parentheses', () => {
+  const text = `const MOST = 10_000n
+const MASK = 0x10n
+const LEAST = -(1_000n)
+const OFF = (false)
+export function first(a: bigint): boolean {
+  return a < MOST && a < MASK && a > LEAST && OFF
+}
+`
+  const changed = sourceMutants('f.lean.ts', text).filter(({ operator }) => operator === 'constant')
+  expect(changed.map(({ to }) => to)).toEqual(['10001n', '9999n', '17n', '15n', '(-999n)', '(-1001n)', 'true'])
+})
+
 test('a mutant names its function and the place of the changed code', () => {
   const text = `export function first(a: bigint): boolean {
   return (

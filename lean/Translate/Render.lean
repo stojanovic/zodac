@@ -1197,13 +1197,16 @@ private def astDecl (f : Ast.Function) : String :=
   s!"def {f.name}__ast : FunDecl where\n  name := \"{f.name}\"\n" ++
     s!"  params := [{quoted (f.params.map (·.name))}]\n  body := {term (nameTexts f.body).erase}"
 
-/-- The module's call table: the last import's table, then the module's functions in source order. A module without
-functions still has one, so a module importing it can extend it. -/
+/-- The module's call table: the last import's table, those of the imports it does not hold, then the module's functions in
+source order. A module without functions still has one, so a module importing it can extend it. -/
 private def tableDecl (m : Ast.Module) : List String :=
   let own := s!"[{", ".intercalate (m.functions.map (s!"{·.name}__ast"))}]"
   match m.imports.getLast? with
   | none => [s!"/-- Every function of this module. -/\ndef table : Table := {own}"]
-  | some i => [s!"def table : Table := {i.module}.table ++ {own}"]
+  | some i =>
+    let joined := (m.imports.filter (·.joined)).map (s!"{·.module}.table ++ ")
+    let rest := if joined.isEmpty then own else s!"({String.join joined}{own})"
+    [s!"def table : Table := {i.module}.table ++ {rest}"]
 
 /-- A value of one of these types encodes each case differently, so the proof takes the cases one at a time. -/
 private def caseSplit : Ast.Ty → Bool
@@ -1243,19 +1246,28 @@ private def usedImports (m : Ast.Module) : List Ast.Import :=
   m.imports.filter fun i =>
     last == some i.module || i.types.any (named.contains ·.name) || i.functions.any (named.contains ·.name)
 
-private def extendsName (i : Ast.Import) : String :=
-  s!"table__extends__{(i.module.splitOn ".").getLastD i.module}"
+private def endsAsAnother (imports : List Ast.Import) (i : Ast.Import) : Bool :=
+  let ending (each : Ast.Import) := (each.module.splitOn ".").getLast?
+  imports.any fun other => other.module != i.module && ending other == ending i
 
-/-- `X.table.Extends table` for every import `X`, called or not: the last import's by `Table.extends_append`, any other's
-through the last import's own lemma for `X`. Every module states them all, so that lemma exists whatever the last import
-calls; the imports chain through the last one (S134). -/
+/-- The last part of the import's name, or all of it where two imports end the same. -/
+private def extendsName (imports : List Ast.Import) (i : Ast.Import) : String :=
+  let parts := i.module.splitOn "."
+  s!"table__extends__{if endsAsAnother imports i then "_".intercalate parts else parts.getLastD i.module}"
+
+/-- `X.table.Extends table` for every import `X`, called or not: the last import's by `Table.extends_append`, a joined one's
+by looking up each of its functions, any other's through the last import's own lemma for `X`. Every module states them all,
+so that lemma exists whatever the last import calls. Where two imports end the same, that lemma can have the short name in
+the last import and the whole name here, so `X` is looked up too. -/
 private def extendsLemmas (m : Ast.Module) : List String :=
+  let nameOf := extendsName m.imports
   match m.imports.getLast? with
   | some last =>
-    s!"theorem {extendsName last} : {last.module}.table.Extends table := Table.extends_append _ _" ::
+    s!"theorem {nameOf last} : {last.module}.table.Extends table := Table.extends_append _ _" ::
       (m.imports.filter (·.module != last.module)).map fun i =>
-        s!"theorem {extendsName i} : {i.module}.table.Extends table :=\n" ++
-          s!"  fun f d h => {extendsName last} f d ({last.module}.{extendsName i} f d h)"
+        s!"theorem {nameOf i} : {i.module}.table.Extends table :=\n" ++
+          if i.joined || endsAsAnother m.imports i then "  Table.extends_of rfl" else
+          s!"  fun f d h => {nameOf last} f d ({last.module}.{nameOf i} f d h)"
   | none => []
 
 private def applyTo (g : String) (args : List String) : String :=
@@ -1297,20 +1309,20 @@ private def limitArgs (types : List Ast.TypeDecl) (ps : List Ast.Param) : String
     else if p.type == .bool then s!".bool {p.name}"
     else s!"encode {p.name}")
 
-private def importedLemma (types : List Ast.TypeDecl) (i : Ast.Import) (g : Ast.Signature) : String :=
+private def importedLemma (m : Ast.Module) (i : Ast.Import) (g : Ast.Signature) : String :=
   let (_, applied) := callOf g.name g.params
-  let args := limitArgs types g.params
+  let args := limitArgs (m.imports.flatMap (·.types) ++ m.types) g.params
   let typed := typeBinders g.typeParams true ++ binders (g.params.map fun p => (p.name, p.type))
   s!"theorem {g.name}__imported{typed} :\n" ++
     s!"    limit table \"{g.name}\" [{args}] = .ok (encode {applied}) :=\n" ++
-    s!"  limit_extend {extendsName i} {applyTo s!"{i.module}.{g.name}__limit" (g.params.map (·.name))}"
+    s!"  limit_extend {extendsName m.imports i} {applyTo s!"{i.module}.{g.name}__limit" (g.params.map (·.name))}"
 
 /-- Each imported function the module calls, restated at the module's table, in import order. One with a
 function-typed parameter is used through its `__within` instead, and one returning a function gets none. -/
 private def importedLemmas (m : Ast.Module) : List String :=
   let called := m.functions.flatMap (bodyCalls ·.body.erase)
   let lemmas := m.imports.flatMap fun i =>
-    (i.functions.filter fun g => called.contains g.name && !higherOrder g && !isFunction g.result).map (importedLemma (m.imports.flatMap (·.types) ++ m.types) i)
+    (i.functions.filter fun g => called.contains g.name && !higherOrder g && !isFunction g.result).map (importedLemma m i)
   match lemmas with
   | first :: rest =>
     ("/-- Each imported function this module calls, carried into this module's table without re-proof. -/\n" ++ first) :: rest
@@ -1367,7 +1379,7 @@ private def callHints (m : Ast.Module) (f : Ast.Function) (absent : List (String
     let sig ← signature? m g
     guard (higherOrder sig)
     let extended := match importOf? m g with
-      | some i => extendsName i
+      | some i => extendsName m.imports i
       | none => "(fun _ _ h => h)"
     let fns := (sig.params.zip args).filterMap fun (p, a) => if isFunction p.type then some (given a (argument scope none a)) else none
     pure (s!"{g}__within table {extended}" ++ String.join (sig.params.map fun _ => " _") ++ String.join (fns.map (" " ++ ·)))
@@ -1497,7 +1509,11 @@ private def proofStart (m : Ast.Module) (f : Ast.Function) : ProofStart :=
         | .var x => x == p.name
         | _ => false
       | _ => false
-    caseSplit p.type && !recursiveUnion && !passedWhole && f.recursion.all (·.param != p.name)
+    -- A split nothing reads only repeats the whole proof, which can take it over Lean's limit.
+    let isUsed := (subterms f.body).any fun
+      | .var x | .match_ x .. | .update x .. => x == p.name
+      | _ => false
+    caseSplit p.type && isUsed && !recursiveUnion && !passedWhole && f.recursion.all (·.param != p.name)
   -- A case of `fun_induction` has taken apart what the definition matches on, and the name is gone there.
   let split (n : String) : String := if countdown f then s!"(try cases {n}) <;> " else s!"cases {n} <;> "
   let splits := String.join ((f.params.filter splitting).map (split ·.name))

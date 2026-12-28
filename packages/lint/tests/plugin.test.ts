@@ -15,7 +15,8 @@ import {
   RESERVED_NAMES as FRONTEND_RESERVED,
   STDLIB_NAMES as FRONTEND_STDLIB,
 } from '../../frontend/src/diagnostics.ts'
-import plugin, { LEAN_TOKENS, RESERVED_NAMES, recommended, STDLIB_NAMES, THEOREM_SUFFIXES } from '../src/plugin.mjs'
+import { CALENDAR_NAMES as FRONTEND_CALENDAR } from '../../frontend/src/calendar.ts'
+import plugin, { CALENDAR_NAMES, LEAN_TOKENS, RESERVED_NAMES, recommended, STDLIB_NAMES, THEOREM_SUFFIXES } from '../src/plugin.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const repo = resolve(here, '../../..')
@@ -441,10 +442,14 @@ const STDLIB_IMPORTS = [
   "import * as lib from '@zodac/stdlib'",
   "import '@zodac/stdlib'",
   "import {} from '@zodac/stdlib'",
-  "import { length } from '@zodac/stdlib'",
+  "import { addMonths, type Day, length } from '@zodac/stdlib'",
   '',
   'export function count(xs: readonly bigint[]): bigint {',
   '  return length(xs)',
+  '}',
+  '',
+  'export function next(day: Day): Day {',
+  '  return addMonths(day, 1n)',
   '}',
   '',
 ]
@@ -536,6 +541,37 @@ const BOUNDED = [
   '',
 ]
 
+const TAKEN_APART = [
+  "export type State = 'open' | 'closed'",
+  'export type Line = { readonly price: bigint; readonly count: bigint; readonly until: bigint }',
+  'const MOST = 12n',
+  "export const START: State = 'open'",
+  '',
+  'export function each({ price, count: many }: Line, state: State): bigint {',
+  '  return state === START && price < MOST ? price * many : 0n',
+  '}',
+  '',
+  'export function total(lines: readonly Line[]): bigint {',
+  '  let sum = 0n',
+  '  for (const { price, until: end1 } of lines) {',
+  '    sum += price * end1',
+  '  }',
+  '  for (const line of lines) {',
+  '    const { count } = line',
+  '    sum += count',
+  '  }',
+  '  return lines.map(({ price }) => price).reduce((acc, one) => acc + one, sum)',
+  '}',
+  '',
+  'export function wrong({ until }: Line, line: Line): bigint {',
+  '  const { count: rec } = line',
+  '  return rec',
+  '}',
+  '',
+  'const some = 1n',
+  '',
+]
+
 // matchesFrontend is false only where the sample fails tsc, which the frontend reports as S100 before anything else.
 type Sample = {
   readonly name: string
@@ -546,6 +582,16 @@ type Sample = {
 }
 
 const SAMPLES: readonly Sample[] = [
+  {
+    name: 'S116 at a name a pattern or a top-level const gives, and no report for patterns and constants that compile',
+    source: TAKEN_APART,
+    matchesFrontend: true,
+    expected: [
+      expected('22:25 subset/lean-names', 'S116', 'until'),
+      expected('23:18 subset/lean-names', 'S116', 'rec'),
+      expected('27:7 subset/lean-names', 'S116', 'some'),
+    ],
+  },
   {
     name: 'S116 at an invalid or reserved type, field, function, parameter, const, loop item and callback parameter name, not at a tag',
     source: NAMES,
@@ -830,6 +876,7 @@ test('the reserved and @zodac/stdlib names are the frontend names exactly, each 
   expect(RESERVED_NAMES).toEqual(FRONTEND_RESERVED)
   expect(LEAN_TOKENS).toEqual(FRONTEND_TOKENS)
   expect(STDLIB_NAMES).toEqual(FRONTEND_STDLIB)
+  expect(CALENDAR_NAMES).toEqual(FRONTEND_CALENDAR)
   const listed: unknown = JSON.parse(readFileSync(resolve(here, '../src/reserved-names.json'), 'utf8'))
   expect(Array.isArray(listed) && listed.length).toBe(RESERVED_NAMES.size)
 })

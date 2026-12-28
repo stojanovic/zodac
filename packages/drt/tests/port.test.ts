@@ -31,8 +31,12 @@ test('a difference with a name is counted under the first name that fits, with i
     options,
   )
   expect(report.unexplained).toBeUndefined()
-  expect(report.named.map(({ name }) => name)).toEqual(['floating point'])
-  expect(report.named[0]?.smallest.input).toEqual({ cap: 51, used: 0 })
+  expect(report.named.map(({ name, count }) => [name, count > 0])).toEqual([
+    ['floating point', true],
+    ['other', false],
+  ])
+  expect(report.named[1]).toEqual({ name: 'other', count: 0 })
+  expect(report.named[0]?.smallest?.input).toEqual({ cap: 51, used: 0 })
   expect(report.equal + (report.named[0]?.count ?? 0)).toBe(500)
 })
 
@@ -55,7 +59,51 @@ test('an exception on one side only is a difference, and a named difference is g
   expect(comparePort(comparing({ port }), options).unexplained?.smallest.port).toEqual({ error: new RangeError('too much') })
   const named = comparePort(comparing({ port, differences: { refused: (_, b: unknown) => b instanceof RangeError } }), options)
   expect(named.unexplained).toBeUndefined()
-  expect(named.named[0]?.smallest.input).toEqual({ cap: 0, used: 91 })
+  expect(named.named[0]?.smallest?.input).toEqual({ cap: 0, used: 91 })
+})
+
+const known = ({ cap, used }: Input): number | undefined => (used > cap ? 0 : undefined)
+
+test('a mistake both sides share is found where the right result is known', () => {
+  const both = ({ cap, used }: Input): number => (used > cap ? -1 : cap - used)
+  const { equal, judged, unexplained } = comparePort(comparing({ original: both, port: both, expected: known }), options)
+  expect(unexplained).toBeUndefined()
+  expect(judged?.wrong?.count).toBe(judged?.count)
+  expect(equal + (judged?.count ?? 0)).toBe(500)
+  expect(judged?.wrong?.smallest).toEqual({ input: { cap: 0, used: 1 }, original: { value: -1 }, port: { value: -1 }, expected: { value: 0 } })
+})
+
+test('a right port is not wrong, and a port that throws where the result is known is', () => {
+  expect(comparePort(comparing({ expected: known }), options).judged).toEqual({ count: expect.any(Number) as number, wrong: undefined })
+  const port = ({ cap, used }: Input): number => {
+    if (used > cap) throw new Error('over the cap')
+    return cap - used
+  }
+  expect(comparePort(comparing({ port, expected: known }), options).judged?.wrong?.smallest.port).toEqual({ error: new Error('over the cap') })
+  const cases = [{ name: 'over', input: { cap: 1, used: 2 } }]
+  expect(comparePort(comparing({ port, expected: known, cases }), { runs: 1, seed: 1 }).cases[0]?.verdict).toBe('wrong')
+})
+
+test('a difference can say why it is expected', () => {
+  const report = comparePort(comparing({ port: () => -1, differences: { missing: { when: () => true, because: 'The port is right.' } } }), options)
+  expect(report.named[0]).toMatchObject({ name: 'missing', because: 'The port is right.', count: 500 })
+})
+
+test.each([
+  { original: [1, 2, 3], port: [1, 5, 3], path: '[1]', values: [2, 5] },
+  { original: { a: 1, list: [{ on: 1n, paid: 2 }] }, port: { a: 1, list: [{ on: 1n, paid: 3 }] }, path: '.list[0].paid', values: [2, 3] },
+  { original: [1, 2], port: [1], path: '.length', values: [2, 1] },
+  { original: { a: 1 }, port: { a: 1, b: undefined }, path: '.b', values: [undefined, undefined] },
+  { original: { a: [0] }, port: { a: [-0, 1] }, path: '.a.length', values: [1, 2] },
+])('the first place where two results differ: $path', ({ original, port, path, values }) => {
+  const { unexplained } = comparePort({ inputs: fc.constant(null), original: () => original, port: () => port }, { runs: 1, seed: 1 })
+  expect(unexplained?.smallest.at).toEqual({ path, other: 'original', values })
+})
+
+test('a difference between two plain values has no place, and one with the expected result names it', () => {
+  expect(comparePort(comparing({ port: () => -1 }), options).unexplained?.smallest).not.toHaveProperty('at')
+  const { judged } = comparePort({ inputs: fc.constant(1), original: () => [1], port: () => [1], expected: () => [2] }, { runs: 1, seed: 1 })
+  expect(judged?.wrong?.smallest.at).toEqual({ path: '[0]', other: 'expected', values: [2, 1] })
 })
 
 test('fixed cases are judged on their own, by name and in order', () => {
@@ -132,6 +180,9 @@ test.each([
     "two cases are called 'a'",
   ],
   [{ inputs, original: left, port: left, differences: { rounding: true } }, "the difference 'rounding' has to be a function"],
+  [{ inputs, original: left, port: left, differences: { rounding: { when: () => true } } }, "'because', a text"],
+  [{ inputs, original: left, port: left, differences: { equal: () => true } }, "a difference cannot be called 'equal'"],
+  [{ inputs, original: left, port: left, expected: 3 }, "'expected' has to be a function"],
   [{ inputs, original: left, port: left, difference: {} }, "unknown key 'difference'"],
 ])('a comparison is checked before it runs: %#', (value, message) => {
   expect(() => comparisonOf(value)).toThrow(message)

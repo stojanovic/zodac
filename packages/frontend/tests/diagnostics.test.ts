@@ -1,13 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test } from 'vitest'
+import { CALENDAR, CALENDAR_NAMES } from '../src/calendar.ts'
 import { DIAGNOSTICS, LEAN_KEYWORDS, RESERVED_NAMES, STDLIB_NAMES, diagnostic, formatDiagnostic } from '../src/diagnostics.ts'
 import semanticsNames from '../src/semantics-names.json' with { type: 'json' }
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..')
 
-test('the table has exactly the codes S100 to S140 except the retired S117 and S135, each with reason and rewrite', () => {
-  const expected = Array.from({ length: 41 }, (_, i) => `S${100 + i}`).filter((code) => code !== 'S117' && code !== 'S135')
+test('the table has exactly the codes S100 to S140 except the retired S117, S134 and S135, each with reason and rewrite', () => {
+  const expected = Array.from({ length: 41 }, (_, i) => `S${100 + i}`).filter((code) => !['S117', 'S134', 'S135'].includes(code))
   expect(Object.keys(DIAGNOSTICS).sort()).toEqual(expected)
   for (const entry of Object.values(DIAGNOSTICS)) {
     expect(entry.reason.length).toBeGreaterThan(0)
@@ -41,7 +42,10 @@ test('the codes for unions, brands and switch carry their exact texts', () => {
       rewrite: 'Give every variant a kind field with its own string literal type.',
     },
     S125: { reason: 'Every case of a switch ends in return.', rewrite: 'End each case with return, and put nothing after the switch.' },
-    S126: { reason: 'Each case names a different tag of the union or value of the fixed text type.', rewrite: 'Remove the duplicate case or fix its value.' },
+    S126: {
+      reason: 'Each case names a different tag of the union or value of the fixed text type.',
+      rewrite: "Write each value once and as its text, such as case 'open', not as a constant.",
+    },
   })
 })
 
@@ -72,7 +76,7 @@ test('the reworded codes carry their exact texts', () => {
     },
     S112: {
       reason:
-        'The subset has bigint and boolean values, text ids and fixed text, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, includes, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min and max from @zodac/stdlib.',
+        'The subset has bigint and boolean values, text ids and fixed text, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, a record taken apart as { a, b }, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, includes, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min, max and the calendar from @zodac/stdlib.',
       rewrite: 'Rewrite it with the constructs listed in the reason.',
     },
     S113: {
@@ -114,8 +118,8 @@ test('failure carries its exact reason', () => {
 })
 
 test('the codes for import cycles, suffix clashes, recursion, captured lets and bounded generics carry their exact texts', () => {
-  const { S129, S130, S131, S132, S133, S134, S136, S137, S138 } = DIAGNOSTICS
-  expect({ S129, S130, S131, S132, S133, S134, S136, S137, S138 }).toStrictEqual({
+  const { S129, S130, S131, S132, S133, S136, S137, S138 } = DIAGNOSTICS
+  expect({ S129, S130, S131, S132, S133, S136, S137, S138 }).toStrictEqual({
     S138: {
       construct: 'null checks or tag comparisons joined by && or || that lead to the same code on more than 32 paths',
       reason: 'Each check becomes a case of its own in Lean, and the code several cases lead to is written once for each of them.',
@@ -131,11 +135,6 @@ test('the codes for import cycles, suffix clashes, recursion, captured lets and 
       construct: 'a Checked condition that computes: n % 2n === 0n, n + 1n > 5n, n > 0n && true',
       reason: "A Checked brand's condition becomes part of its Lean type, so it only compares its parameter with literals.",
       rewrite: 'Compare the parameter itself with literals, joined by &&, || and !, or check the rest in a function that returns null or a Result.',
-    },
-    S134: {
-      construct: 'imports of two theorem files neither of which imports the other',
-      reason: "A module's Lean call table extends its last import's table, so every other imported file must be one the last import also imports.",
-      rewrite: 'Import the files in a chain: make the last imported file import the others, or move what this file uses into one of them.',
     },
     S129: {
       construct: 'an import cycle between theorem files',
@@ -246,8 +245,15 @@ test('RESERVED_NAMES holds the Lean and semantics names, not ordinary ones', () 
   expect(RESERVED_NAMES.has('month_totals')).toBe(false)
 })
 
-test('STDLIB_NAMES is exactly what @zodac/stdlib exports', () => {
+test('CALENDAR_NAMES is what @zodac/stdlib exports from the calendar, and its AST is the one the Lean was made from', () => {
   const source = fs.readFileSync(path.join(repoRoot, 'packages/stdlib/src/index.ts'), 'utf8')
+  const [, listed = ''] = source.match(/^export \{([^}]+)\} from '\.\/calendar\.theorem\.ts'$/m) ?? []
+  expect([...CALENDAR_NAMES].sort()).toStrictEqual([...listed.matchAll(/(?:type )?(\w+),/g)].map(([, name]) => name).sort())
+  expect(CALENDAR.ast).toStrictEqual(JSON.parse(fs.readFileSync(path.join(repoRoot, 'lean/Zodac/Calendar.ast.json'), 'utf8')))
+})
+
+test('STDLIB_NAMES is exactly what the rest of @zodac/stdlib exports', () => {
+  const [source = ''] = fs.readFileSync(path.join(repoRoot, 'packages/stdlib/src/index.ts'), 'utf8').split(/^export \{/m)
   const exported = [...source.matchAll(/^export (?:declare )?(?:type|function|const|let|class|interface) (\w+)/gm)].map((m) => m[1])
   expect(source).not.toMatch(/^export (?!(?:declare )?(?:type|function|const|let|class|interface) \w)/m)
   expect([...STDLIB_NAMES].sort()).toStrictEqual(exported.sort())

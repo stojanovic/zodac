@@ -2,6 +2,7 @@ import type { AstParam, AstType } from './ast.ts'
 import { ts } from './checker.ts'
 import { brandConstructor, compileConstructor } from './constructs/brand.ts'
 import { recursionOf } from './constructs/call.ts'
+import { enclose, openParams, patternNames } from './constructs/pattern.ts'
 import { type Context, declareName, EMPTY_NARROWINGS, EMPTY_SCOPE, onlyExported, type Owner, reject } from './context.ts'
 import { compileBlock } from './statements.ts'
 import type { TypedFunction } from './typed.ts'
@@ -18,21 +19,24 @@ export function compileFunction(ctx: Context, node: ts.FunctionDeclaration): Typ
   if (!shaped) reject(ctx, 'S112', node)
   const typeParams = compileTypeParams(ctx, node.typeParameters)
   const scope = new Map<string, AstType | undefined>()
-  const params = node.parameters.map((param) => compileParam(ctx, scope, param))
+  const patterns = patternNames(node, ctx.globals)
+  const params = node.parameters.map((param, i) => compileParam(ctx, scope, { param, name: patterns[i] ?? param.name.getText() }))
   const result = node.type === undefined ? reject(ctx, 'S118', node.name) : compileType(ctx, node.type)
   const defined = params.filter((param) => param !== undefined)
   const signed = defined.length === params.length && result !== undefined
   const site = { ctx, scope, narrowings: EMPTY_NARROWINGS, expected: result }
   const shape = brandConstructor(ctx, node)
   // A `this` parameter takes no argument, so it has no place in the types the arguments are checked against.
-  const passed = node.parameters.filter((param) => !isThis(param))
+  const passed = node.parameters.map((param, i) => ({ param, name: patterns[i] ?? param.name.getText() })).filter(({ param }) => !isThis(param))
   // Read from the scope, which keeps the type of a parameter whose name was rejected: a call is not wrong for that.
-  const passedTypes = passed.map((param) => scope.get(param.name.getText()))
+  const passedTypes = passed.map(({ name: passedName }) => scope.get(passedName))
   ctx.functions.set(name, { typeParams: typeParams ?? [], params: passedTypes, result: signed ? result : undefined })
   const owner: Owner = { name, typeParams: typeParams ?? [], lambdas: 0, callbacks: 0 }
   const liftedBefore = ctx.lifting.lifted.length
   ctx.lifting.owners.push(owner)
-  const body = shape === undefined ? compileBlock(site, node.body) : compileConstructor(site, shape)
+  const opened = openParams(site, node, params)
+  const inside = shape === undefined ? compileBlock({ ...opened.site, expected: result }, node.body) : compileConstructor(site, shape)
+  const body = opened.accepted ? enclose(opened.bindings, inside) : undefined
   ctx.lifting.owners.pop()
   const { ok, recursion } = recursionOf(ctx, owner)
   const asValue = [body, ...ctx.lifting.lifted.slice(liftedBefore).map((fn) => fn.body)].some((typed) => closesOver(typed, name))
@@ -63,15 +67,17 @@ function isThis(param: ts.ParameterDeclaration | undefined): boolean {
   return param !== undefined && ts.isIdentifier(param.name) && param.name.text === 'this'
 }
 
-function compileParam(ctx: Context, scope: Map<string, AstType | undefined>, param: ts.ParameterDeclaration): AstParam | undefined {
+/** `name` is the parameter's own, or the one a pattern gets. */
+type Param = { readonly param: ts.ParameterDeclaration; readonly name: string }
+
+function compileParam(ctx: Context, scope: Map<string, AstType | undefined>, { param, name }: Param): AstParam | undefined {
   const spread = param.dotDotDotToken !== undefined || param.initializer !== undefined
   // A `this` parameter is erased by TypeScript, so keeping it would add an argument Node never passes.
-  if (spread || !ts.isIdentifier(param.name) || param.name.text === 'this') return reject(ctx, 'S112', param)
-  const named = declareName(ctx, scope, param.name)
+  if (spread || isThis(param)) return reject(ctx, 'S112', param)
+  const named = !ts.isIdentifier(param.name) || declareName(ctx, scope, param.name)
   const optional = param.questionToken !== undefined
   if (optional) reject(ctx, 'S105', param)
   const type = param.type === undefined ? reject(ctx, 'S118', param) : compileType(ctx, param.type)
-  scope.set(param.name.text, type)
-  if (!named || optional || type === undefined) return undefined
-  return { name: param.name.text, type }
+  scope.set(name, type)
+  return !named || optional || type === undefined ? undefined : { name, type }
 }

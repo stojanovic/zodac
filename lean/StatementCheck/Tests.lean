@@ -706,12 +706,44 @@ end Imports
 
 -- The control names the module that declares Item; naming another one rejects, so the import's namespace is the one used.
 #eval show MetaM Unit from do
-  expectVerdicts "imports" (← checkModule (← decodeAst (importsJson "FunctionTests")) `ImportTests `StatementCheck.Tests.Imports)
-    [proven "doubledTotal__lambda1", proven "doubledTotal"]
+  let ast ← decodeAst (importsJson "FunctionTests")
+  let check (ast : Ast.Module) := checkModule ast `ImportTests `StatementCheck.Tests.Imports (`Semantics ++ ·.toName)
+  expectVerdicts "imports" (← check ast) [proven "doubledTotal__lambda1", proven "doubledTotal"]
+  -- The table of the import, declared by another module than the import, is one that nobody checked.
+  expectVerdicts "an import's table from elsewhere" (← checkModule ast `ImportTests `StatementCheck.Tests.Imports)
+    (["doubledTotal__lambda1", "doubledTotal"].map (rejected · ["FunctionTests.table is not declared by the module FunctionTests"]))
   let notStructure (n : String) := s!"structure RecursionTests.{n} differs from the AST: it is not a structure"
   expectVerdicts "imported types in another namespace"
     (← checkModule (← decodeAst (importsJson "RecursionTests")) `ImportTests `StatementCheck.Tests.Imports)
     (["doubledTotal__lambda1", "doubledTotal"].map (rejected · [notStructure "Item", notStructure "Rule"]))
+
+/-- The module's own `sumBy` stands behind the one of its import, so every statement would be about the other. -/
+def Hidden.table : Semantics.Table :=
+  FunctionTests.table ++ [{ name := "sumBy", params := ["x"], body := .bin .add (.var "x") (.int 100) }]
+
+-- The AST leaves `sumBy` out of the import's functions, so the reader sees no name twice.
+#eval show MetaM Unit from do
+  let own := literalAst.functions.map ({ · with name := "sumBy" })
+  let ast : Ast.Module := { literalAst with functions := own, imports := [{ source := "f", module := "FunctionTests", types := [], functions := [] }] }
+  expectVerdicts "an import's function in front of the module's own"
+    (← checkModule ast `StatementCheck.Tests.Hidden `StatementCheck.Tests.Hidden (`Semantics ++ ·.toName))
+    [rejected "sumBy" ["StatementCheck.Tests.Hidden.table holds an imported function sumBy in front of the module's own"]]
+
+/-- Two imports that both have a `sumBy`: every call reaches the one of `FunctionTests`. -/
+def Clash.table : Semantics.Table :=
+  FunctionTests.table ++ (Golden.CreditWallet.Money.table ++ literalAst.functions.map (·.toFunDecl))
+
+-- The AST leaves `sumBy` out of the one import and lists it under the other.
+#eval show MetaM Unit from do
+  let sumBy : Ast.Signature := { name := "sumBy", params := [], result := .int }
+  let ast : Ast.Module := { literalAst with imports := [
+    { source := "m", module := "Golden.CreditWallet.Money", types := [], functions := [sumBy], joined := true },
+    { source := "f", module := "FunctionTests", types := [], functions := [] }] }
+  let moduleOf (name : String) := if name == "FunctionTests" then `Semantics.FunctionTests else name.toName
+  expectVerdicts "two imports with one function name"
+    (← checkModule ast `StatementCheck.Tests.Clash `StatementCheck.Tests.Clash moduleOf)
+    (literalAst.functions.map (rejected ·.name
+      ["StatementCheck.Tests.Clash.table holds another function sumBy than the module Golden.CreditWallet.Money"]))
 
 -- A table without the import's functions in front of the module's own is another program.
 #eval show MetaM Unit from do
@@ -842,7 +874,7 @@ private def unchecked := "proof does not pass the kernel"
     for module in modules do
       let env ← session.importModule (`CheckFixtures.SameName ++ module)
       let context : Core.Context := { fileName := "<tests>", fileMap := default }
-      let ns : Namespaces := ⟨`CheckFixtures.SameName, `CheckFixtures.SameName⟩
+      let ns : Namespaces := { defs := `CheckFixtures.SameName, theorems := `CheckFixtures.SameName }
       let (verdicts, _) ← (checkModuleWith session.replayer literalAst ns).toIO context { env }
       expectVerdicts s!"{module}, checked in the order {modules}" verdicts [own module]
 

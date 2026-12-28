@@ -7,18 +7,34 @@ export type Comparison = {
   readonly port: (input: never) => unknown
   /** Inputs that always run, before the random ones. */
   readonly cases?: readonly { readonly name: string; readonly input: unknown }[]
-  /** By name, whether a difference is an expected one. A side that threw is given as its error. */
-  readonly differences?: Readonly<Record<string, (original: never, port: never, input: never) => boolean>>
+  /** By name, whether a difference is an expected one, and optionally why. A side that threw is given as its error. */
+  readonly differences?: Readonly<Record<string, IsExpected | { readonly when: IsExpected; readonly because: string }>>
+  /** The right result, or undefined where it is not known. It is asked on every input, also where both sides agree. */
+  readonly expected?: (input: never) => unknown
 }
+
+type IsExpected = (original: never, port: never, input: never) => boolean
 
 type Outcome = { readonly value: unknown } | { readonly error: unknown }
 
-export type Example = { readonly input: unknown; readonly original: Outcome; readonly port: Outcome }
+/** The first place where two lists or records differ, with what the port has there and what it was compared with. */
+export type Place = { readonly path: string; readonly other: 'original' | 'expected'; readonly values: readonly [other: unknown, port: unknown] }
+
+export type Example = {
+  readonly input: unknown
+  readonly original: Outcome
+  readonly port: Outcome
+  /** The right result, where `expected` knows it. */
+  readonly expected?: Outcome
+  readonly at?: Place
+}
 
 export type Found = { readonly count: number; readonly smallest: Example }
 
-/** `equal`, `refused` when both sides threw, `unexplained`, or the name of an expected difference. */
-type Verdict = { readonly kind: 'equal' | 'refused' | 'unexplained' } | { readonly kind: 'named'; readonly name: string }
+/** `equal`, `refused` when both sides threw, `wrong` when `expected` says so, `unexplained`, or the name of an expected difference. */
+type Verdict = { readonly kind: 'equal' | 'refused' | 'wrong' | 'unexplained' } | { readonly kind: 'named'; readonly name: string }
+
+export type Named = { readonly name: string; readonly because?: string; readonly count: number; readonly smallest?: Example }
 
 export type PortReport = {
   readonly seed: number
@@ -26,8 +42,11 @@ export type PortReport = {
   readonly equal: number
   /** Inputs both sides threw on. */
   readonly refused: Found | undefined
-  readonly named: readonly (Found & { readonly name: string })[]
+  /** Every name, also one that no random input reached. */
+  readonly named: readonly Named[]
   readonly unexplained: Found | undefined
+  /** The random inputs `expected` had a result for, and those on which the port gave another one. */
+  readonly judged?: { readonly count: number; readonly wrong: Found | undefined }
   readonly cases: readonly (Example & { readonly name: string; readonly verdict: string })[]
 }
 
@@ -43,16 +62,18 @@ const EVERY_MS = 10_000
 const SHRINK_MS = 30_000
 // Shrinking starts from one input and can miss a smaller one beside it, so it starts from the shortest of this many.
 const WEIGHED = 1000
-const KEYS = ['inputs', 'original', 'port', 'cases', 'differences']
+const KEYS = ['inputs', 'original', 'port', 'expected', 'cases', 'differences']
+const VERDICTS: ReadonlySet<string> = new Set(['equal', 'refused', 'wrong', 'unexplained'])
 
 /** What a file exports as `comparison`, checked, as a wrong one could compare nothing and seem to agree. */
 export function comparisonOf(value: unknown): Comparison {
   if (typeof value !== 'object' || value === null) throw new Error("the file has to export 'comparison', an object with inputs, original and port")
   const unknown = Object.keys(value).find((key) => !KEYS.includes(key))
   if (unknown !== undefined) throw new Error(`unknown key '${unknown}' in comparison: use ${KEYS.join(', ')}`)
-  const { inputs, original, port, cases = [], differences = {} } = value as Record<string, unknown>
+  const { inputs, original, port, expected, cases = [], differences = {} } = value as Record<string, unknown>
   if (typeof (inputs as { generate?: unknown } | undefined)?.generate !== 'function') throw new Error("'inputs' has to be a fast-check arbitrary")
   for (const [name, side] of Object.entries({ original, port })) if (typeof side !== 'function') throw new Error(`'${name}' has to be a function`)
+  if (expected !== undefined && typeof expected !== 'function') throw new Error("'expected' has to be a function")
   if (!Array.isArray(cases)) throw new Error("'cases' has to be a list")
   const names = new Set<string>()
   for (const each of cases as readonly { name?: unknown; input?: unknown }[]) {
@@ -62,7 +83,13 @@ export function comparisonOf(value: unknown): Comparison {
     names.add(each.name)
   }
   if (typeof differences !== 'object' || differences === null) throw new Error("'differences' has to be an object of functions by name")
-  for (const [name, test] of Object.entries(differences)) if (typeof test !== 'function') throw new Error(`the difference '${name}' has to be a function`)
+  for (const [name, each] of Object.entries(differences as Record<string, unknown>)) {
+    if (VERDICTS.has(name)) throw new Error(`a difference cannot be called '${name}', as the report uses that word itself`)
+    const { when, because } = (typeof each === 'object' && each !== null ? each : { when: each, because: '' }) as Record<string, unknown>
+    if (typeof when !== 'function' || typeof because !== 'string') {
+      throw new Error(`the difference '${name}' has to be a function, or an object with 'when', a function, and 'because', a text`)
+    }
+  }
   return value as Comparison
 }
 
@@ -101,12 +128,58 @@ function outcomeOf(side: 'original' | 'port', comparison: Comparison, input: unk
 
 const given = (outcome: Outcome): unknown => ('error' in outcome ? outcome.error : outcome.value)
 
-function verdictOf(comparison: Comparison, { input, original, port }: Example): Verdict {
-  if ('error' in original && 'error' in port) return { kind: 'refused' }
-  if ('value' in original && 'value' in port && isDeepStrictEqual(withoutNegativeZero(original.value), withoutNegativeZero(port.value))) {
-    return { kind: 'equal' }
+const isSame = (a: unknown, b: unknown): boolean => isDeepStrictEqual(withoutNegativeZero(a), withoutNegativeZero(b))
+
+const isSameOutcome = (a: Outcome, b: Outcome): boolean => 'value' in a && 'value' in b && isSame(a.value, b.value)
+
+/** What `expected` says is right, if it knows. */
+function expectedOf(comparison: Comparison, input: unknown): Outcome | undefined {
+  let value: unknown
+  try {
+    value = comparison.expected?.(copyOf(input) as never)
+  } catch (error) {
+    throw new Error(`'expected' failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
   }
-  for (const [name, isExpected] of Object.entries(comparison.differences ?? {})) {
+  if (typeof (value as { then?: unknown } | null | undefined)?.then === 'function') throw new Error("'expected' returns a promise")
+  return value === undefined ? undefined : { value }
+}
+
+const isPlain = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype
+
+/** The path to the first place two values differ, and what they have there. The path is empty when it is the values themselves. */
+function firstDifference(a: unknown, b: unknown): { readonly path: string; readonly values: readonly [unknown, unknown] } {
+  const inside = (keys: readonly string[], step: (key: string) => string) => {
+    const [x, y] = [a, b] as readonly Readonly<Record<string, unknown>>[]
+    const key = keys.find((each) => !isSame(x?.[each], y?.[each]) || Object.hasOwn(x ?? {}, each) !== Object.hasOwn(y ?? {}, each))
+    if (key === undefined) return undefined
+    const { path, values } = firstDifference(x?.[key], y?.[key])
+    return { path: `${step(key)}${path}`, values }
+  }
+  if (Array.isArray(a) && Array.isArray(b)) {
+    const shared = Array.from({ length: Math.min(a.length, b.length) }, (_, i) => `${i}`)
+    return inside(shared, (key) => `[${key}]`) ?? { path: '.length', values: [a.length, b.length] }
+  }
+  if (isPlain(a) && isPlain(b)) {
+    const found = inside([...new Set([...Object.keys(a), ...Object.keys(b)])], (key) => `.${key}`)
+    if (found !== undefined) return found
+  }
+  return { path: '', values: [a, b] }
+}
+
+function placeOf({ original, port, expected }: Example): Place | undefined {
+  const [name, other] = expected !== undefined && !isSameOutcome(expected, port) ? (['expected', expected] as const) : (['original', original] as const)
+  if ('error' in other || 'error' in port || isSame(other.value, port.value)) return undefined
+  const { path, values } = firstDifference(other.value, port.value)
+  return path === '' ? undefined : { path, other: name, values }
+}
+
+function verdictOf(comparison: Comparison, { input, original, port, expected }: Example): Verdict {
+  if (expected !== undefined && !isSameOutcome(expected, port)) return { kind: 'wrong' }
+  if ('error' in original && 'error' in port) return { kind: 'refused' }
+  if (isSameOutcome(original, port)) return { kind: 'equal' }
+  for (const [name, difference] of Object.entries(comparison.differences ?? {})) {
+    const isExpected = typeof difference === 'function' ? difference : difference.when
     let answer: unknown
     try {
       answer = isExpected(given(original) as never, given(port) as never, copyOf(input) as never)
@@ -120,22 +193,30 @@ function verdictOf(comparison: Comparison, { input, original, port }: Example): 
 }
 
 function judge(comparison: Comparison, input: unknown): { readonly example: Example; readonly key: string } {
-  const example = { input, original: outcomeOf('original', comparison, input), port: outcomeOf('port', comparison, input) }
+  const expected = expectedOf(comparison, input)
+  const sides = { input, original: outcomeOf('original', comparison, input), port: outcomeOf('port', comparison, input) }
+  const example = expected === undefined ? sides : { ...sides, expected }
   const verdict = verdictOf(comparison, example)
   return { example, key: verdict.kind === 'named' ? `named ${verdict.name}` : verdict.kind }
+}
+
+function located(example: Example): Example {
+  const at = placeOf(example)
+  return at === undefined ? example : { ...example, at }
 }
 
 /** Runs both sides on the fixed cases and on random inputs, and sorts what they give. The same seed gives the same report. */
 export function comparePort(comparison: Comparison, { runs, seed, progress, everyMs = EVERY_MS }: PortOptions): PortReport {
   const cases = (comparison.cases ?? []).map(({ name, input }) => {
     const { example, key } = judge(comparison, input)
-    return { name, verdict: key.replace(/^named /, ''), ...example }
+    return { name, verdict: key.replace(/^named /, ''), ...located(example) }
   })
 
   const counts = new Map<string, { count: number; run: number; size: number }>()
-  let [done, told] = [0, performance.now()]
+  let [done, told, judged] = [0, performance.now(), 0]
   const everyInput = fc.property(comparison.inputs, (input) => {
-    const { key } = judge(comparison, input)
+    const { key, example } = judge(comparison, input)
+    if (example.expected !== undefined) judged += 1
     const found = counts.get(key) ?? { count: 0, run: done, size: Number.POSITIVE_INFINITY }
     if (key !== 'equal' && found.count < WEIGHED) {
       const size = inspect(input, { depth: null }).length
@@ -160,18 +241,20 @@ export function comparePort(comparison: Comparison, { runs, seed, progress, ever
     const isOther = fc.property(comparison.inputs, (input) => judge(comparison, input).key !== key)
     const { counterexample } = fc.check(isOther, { seed, path: `${found.run}`, numRuns: 1, interruptAfterTimeLimit: SHRINK_MS })
     if (counterexample === null) throw new Error('an input gave another result the second time: both sides have to depend on their input alone')
-    return { count: found.count, smallest: judge(comparison, counterexample[0]).example }
+    return { count: found.count, smallest: located(judge(comparison, counterexample[0]).example) }
   }
   return {
     seed,
     inputs: runs,
     equal: counts.get('equal')?.count ?? 0,
     refused: smallestOf('refused'),
-    named: Object.keys(comparison.differences ?? {}).flatMap((name) => {
-      const found = smallestOf(`named ${name}`)
-      return found === undefined ? [] : [{ name, ...found }]
-    }),
+    named: Object.entries(comparison.differences ?? {}).map(([name, difference]) => ({
+      name,
+      ...(typeof difference === 'function' ? {} : { because: difference.because }),
+      ...(smallestOf(`named ${name}`) ?? { count: 0 }),
+    })),
     unexplained: smallestOf('unexplained'),
+    ...(comparison.expected === undefined ? {} : { judged: { count: judged, wrong: smallestOf('wrong') } }),
     cases,
   }
 }

@@ -38,7 +38,7 @@ const DIAGNOSTICS = {
   },
   S112: {
     reason:
-      'The subset has bigint and boolean values, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min and max from @zodac/stdlib.',
+      'The subset has bigint and boolean values, text ids and fixed text, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, a record taken apart as { a, b }, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, includes, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min, max and the calendar from @zodac/stdlib.',
     rewrite: 'Rewrite it with the constructs listed in the reason.',
   },
   S113: {
@@ -75,7 +75,10 @@ const DIAGNOSTICS = {
     rewrite: 'End each branch with return, and put nothing after it.',
   },
   S125: { reason: 'Every case of a switch ends in return.', rewrite: 'End each case with return, and put nothing after the switch.' },
-  S126: { reason: 'Each case names a different tag of the union or value of the fixed text type.', rewrite: 'Remove the duplicate case or fix its value.' },
+  S126: {
+    reason: 'Each case names a different tag of the union or value of the fixed text type.',
+    rewrite: "Write each value once and as its text, such as case 'open', not as a constant.",
+  },
   S127: {
     reason: "An array's length and index are number in JavaScript, and xs[i] is undefined past the end.",
     rewrite: 'Use length(xs) or elementAt(xs, i) from @zodac/stdlib.',
@@ -244,6 +247,14 @@ const STDLIB_FUNCTIONS = new Set([
 
 export const STDLIB_NAMES = new Set([...STDLIB_TYPES, ...STDLIB_FUNCTIONS])
 
+const CALENDAR_TYPES = new Set(['CalendarDate', 'Day'])
+
+/** The calendar of @zodac/stdlib is a theorem file, so its names are like those of any other: free unless a file imports them. */
+export const CALENDAR_NAMES = new Set([
+  ...CALENDAR_TYPES,
+  ...'addDays addMonths addYears dateOf dayOf daysInMonth endOfMonth isLeapYear startOfMonth weekdayOf'.split(' '),
+])
+
 const NAME = /^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$/
 const ITERATIONS = new Set(['ForStatement', 'ForInStatement', 'ForOfStatement', 'WhileStatement', 'DoWhileStatement'])
 const METHODS = new Set(['reduce', 'map', 'filter', 'concat', 'every', 'some', 'includes'])
@@ -291,6 +302,21 @@ const checkName = (a, node, text = node.name) => {
   if (!isName(text)) a.out.S116.push({ node, text })
 }
 
+// The properties of `{ a, b: c }` when each takes one field under one name, as the frontend accepts them.
+const takenFields = (target) =>
+  target.type === 'ObjectPattern' && target.properties.every((each) => each.type === 'Property' && each.computed !== true && each.value.type === 'Identifier')
+    ? target.properties
+    : []
+
+const targetNames = (target) => (target.type === 'Identifier' ? [target.name] : takenFields(target).map((each) => each.value.name))
+
+function checkTarget(a, target) {
+  if (target.type === 'Identifier') checkName(a, target)
+  for (const each of takenFields(target)) checkName(a, each.shorthand ? each : each.value, each.value.name)
+}
+
+const isTarget = (node) => node.type === 'Identifier' || node.type === 'ObjectPattern' || node.type === 'ArrayPattern'
+
 const referenceName = (node) =>
   node?.type === 'TSTypeReference' && node.typeName.type === 'Identifier' && absent(node.typeArguments) ? node.typeName.name : undefined
 
@@ -308,7 +334,7 @@ const isCallback = (node, params) =>
   node.async !== true &&
   node.returnType?.typeAnnotation?.type !== 'TSTypePredicate' &&
   node.params.length === params &&
-  node.params.every((param) => param.type === 'Identifier' && param.optional !== true)
+  node.params.every((param) => isTarget(param) && param.optional !== true)
 
 function checkType(a, node) {
   if (absent(node)) return
@@ -419,6 +445,8 @@ function checkImport(a, node) {
     if (startOf(imported) !== startOf(local)) continue
     if (node.source.value === '@zodac/stdlib') {
       if (STDLIB_NAMES.has(local.name)) a.env.stdlib.add(local.name)
+      else if (CALENDAR_TYPES.has(local.name)) a.env.types.add(local.name)
+      else if (CALENDAR_NAMES.has(local.name)) a.env.functions.add(local.name)
       continue
     }
     a.env.types.add(local.name)
@@ -431,8 +459,8 @@ function checkFunction(a, node) {
   checkName(a, node.id)
   const inner = withTypeParameters(a, node)
   for (const param of node.params) {
-    if (param.type !== 'Identifier' || param.name === 'this') continue
-    checkName(a, param, param.name)
+    if (!isTarget(param) || param.name === 'this') continue
+    checkTarget(a, param)
     const type = annotation(param)
     if (type === undefined) flag(a, 'S118', param)
     else checkType(inner, type)
@@ -495,8 +523,8 @@ function checkReturn(a, statement, after) {
 
 function checkDeclarator(a, statement) {
   const [declarator, ...extra] = statement.declarations
-  if (declarator === undefined || extra.length > 0 || declarator.id.type !== 'Identifier' || absent(declarator.init)) return false
-  checkName(a, declarator.id)
+  if (declarator === undefined || extra.length > 0 || absent(declarator.init)) return false
+  checkTarget(a, declarator.id)
   checkType(a, annotation(declarator.id))
   a.roots.add(declarator.init)
   return true
@@ -547,7 +575,7 @@ function checkForOf(a, statement, after) {
   const item = loopItem(statement)
   if (item !== undefined && !isInsideLoop(statement)) {
     a.roots.add(statement.right)
-    checkName(a, item)
+    checkTarget(a, item)
     checkLoopBody(a, statementsOf(statement.body))
   }
   checkTail(a, after)
@@ -572,7 +600,7 @@ function loopItem(statement) {
   const list = statement.left
   if (statement.await === true || list.type !== 'VariableDeclaration' || list.kind !== 'const') return undefined
   const [declaration, ...extra] = list.declarations
-  return declaration !== undefined && extra.length === 0 && declaration.id.type === 'Identifier' ? declaration.id : undefined
+  return declaration !== undefined && extra.length === 0 ? declaration.id : undefined
 }
 
 // A loop body never ends in a return, so it has no S120; each statement is checked once, as the frontend reports it once.
@@ -615,11 +643,14 @@ function callbackFits(a, call) {
 
 const FUNCTION_VALUES = new Set(['FunctionExpression', 'ArrowFunctionExpression'])
 
-const isNamed = (node, name) => node.type === 'Identifier' && node.name === name
+const isNamed = (node, name) => targetNames(node).includes(name)
 
 function declaredIn(scope, child, name) {
   if (FUNCTIONS.has(scope.type)) return scope.params.some((param) => isNamed(param, name)) ? 'param' : undefined
-  if (scope.type === 'ForOfStatement') return scope.body === child && loopItem(scope)?.name === name ? 'const' : undefined
+  if (scope.type === 'ForOfStatement') {
+    const item = scope.body === child ? loopItem(scope) : undefined
+    return item !== undefined && isNamed(item, name) ? 'const' : undefined
+  }
   const statements = scope.type === 'BlockStatement' ? scope.body : scope.type === 'SwitchCase' ? scope.consequent : []
   const declaration = statements.find((s) => s.type === 'VariableDeclaration' && s.declarations.some((d) => isNamed(d.id, name)))
   return declaration?.kind
@@ -695,11 +726,23 @@ function checkCallbacks(a, arrows) {
     if (env === undefined) continue
     const at = withTypeParameters({ ...a, env }, arrow)
     if (!isCompiledCallback(at, arrow) || !isReached(at, arrow)) continue
-    for (const param of arrow.params) checkName(at, param, param.name)
+    for (const param of arrow.params) checkTarget(at, param)
     if (arrow.params.length === 2) checkType(at, typeArguments(arrow.parent)[0])
     if (arrow.body.type === 'BlockStatement') checkTail(at, { statements: arrow.body.body, owner: arrow.body })
     else a.roots.add(arrow.body)
   }
+}
+
+const isLiteral = (node) =>
+  node?.type === 'UnaryExpression' && node.operator === '-' ? isBigInt(node.argument) : isBigInt(node) || (node?.type === 'Literal' && isTag(node.value))
+const isBigInt = (node) => node?.type === 'Literal' && typeof node.bigint === 'string'
+
+/** A top-level const with a literal, which stands for its value. The frontend reads no name of any other. */
+function checkConstant(a, node) {
+  const [declarator, ...extra] = node.declarations
+  if (node.kind !== 'const' || extra.length > 0 || declarator.id.type !== 'Identifier' || !isLiteral(declarator.init)) return
+  checkName(a, declarator.id)
+  checkType(a, annotation(declarator.id))
 }
 
 function declarationOf(statement) {
@@ -721,6 +764,7 @@ function analyse({ program, calls, arrows }) {
     if (node.type === 'TSTypeAliasDeclaration') checkTypeAlias(a, node)
     else if (node.type === 'FunctionDeclaration') checkFunction(a, node)
     else if (node.type === 'ImportDeclaration') checkImport(a, node)
+    else if (node.type === 'VariableDeclaration') checkConstant(a, node)
   }
   checkCallbacks(a, arrows)
   for (const call of calls) {
@@ -735,6 +779,7 @@ const TYPE_EXPRESSIONS = new Set(['TSAsExpression', 'TSSatisfiesExpression', 'TS
 // A value read: not a key, a type name or the target of a plain assignment. A shorthand property reads through its value.
 function isRead(node) {
   const parent = node.parent
+  if (parent.type === 'Property' && parent.parent.type === 'ObjectPattern') return false
   if (parent.type === 'Property' && parent.shorthand) return parent.value === node
   if (isKey(node)) return false
   if (parent.type === 'AssignmentExpression' && parent.left === node && parent.operator === '=') return false

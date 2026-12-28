@@ -51,7 +51,7 @@ test('each tarball has exactly its layout', () => {
   expect(entriesUnder('cli', 'claude/')).toEqual(['agents', 'commands', 'hooks'])
   expect(entriesUnder('cli', 'dist/')).toEqual(expect.arrayContaining(['main.js', 'node-runner.js', 'release.json']))
   expect(entriesUnder('stdlib', '')).toEqual(['LICENSE', 'dist', 'package.json'])
-  expect(entriesUnder('stdlib', 'dist/')).toEqual(expect.arrayContaining(['index.d.ts', 'index.js']))
+  expect(entriesUnder('stdlib', 'dist/')).toEqual(expect.arrayContaining(['index.d.ts', 'index.js', 'calendar.theorem.d.ts', 'edge.d.ts', 'edge.js']))
   expect(entriesUnder('lint', '')).toEqual(['LICENSE', 'README.md', 'package.json', 'src'])
 })
 
@@ -83,7 +83,10 @@ test('the manifests name the entry points and the exact dependencies', async () 
     dependencies: { typescript: frontend.dependencies.typescript, 'fast-check': drt.dependencies['fast-check'] },
     peerDependencies: { '@zodac/stdlib': stdlib.version },
   })
-  expect(stdlib.exports).toEqual({ '.': { types: './dist/index.d.ts', default: './dist/index.js' } })
+  expect(stdlib.exports).toEqual({
+    '.': { types: './dist/index.d.ts', default: './dist/index.js' },
+    './edge': { types: './dist/edge.d.ts', default: './dist/edge.js' },
+  })
   expect(JSON.parse(packedFile('lint', 'package.json')).exports).toEqual({ '.': './src/plugin.mjs' })
 })
 
@@ -94,7 +97,7 @@ test('release.json records the Lean source and every package and library', async
   expect(release.lean).toEqual({ url: LEAN_URL, rev: LEAN_REV, toolchain })
   expect(Object.keys(release.packages).toSorted()).toEqual([...PACKAGES].toSorted())
   expect(Object.keys(release.libraries).toSorted()).toEqual(Object.keys(LIBRARY_ROOTS).toSorted())
-  expect(Object.keys(release.libraries)).toHaveLength(8)
+  expect(Object.keys(release.libraries)).toHaveLength(9)
   for (const lines of [...Object.values(release.packages), ...Object.values(release.libraries)]) expect(lines).not.toEqual([])
   expect(release.lakefile).toMatch(/^[0-9a-f]{32}$/)
 })

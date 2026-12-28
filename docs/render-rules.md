@@ -107,7 +107,9 @@ end M
 def table : Table := [f__ast, g__ast]
 ```
 
-for a module without imports, and `def table : Table := L.table ++ [f__ast, g__ast]` for one whose last import is `L`. A module without functions still has one (`[]`, or the last import's table), so a module importing it can extend it. The last import's table holds every earlier import's functions, because the frontend accepts only imports that chain through the last one (S134).
+for a module without imports, and `def table : Table := L.table ++ [f__ast, g__ast]` for one whose last import is `L`. A module without functions still has one (`[]`, or the last import's table), so a module importing it can extend it.
+
+The last import's table holds the functions of everything `L` imports. An import it does not hold is marked `joined` in the AST, and its table comes between, in import order: `def table : Table := L.table ++ (X.table ++ [f__ast, g__ast])`. A function that `X` shares with `L`, because both import the same module, is then listed twice with the same body, and a lookup finds the first.
 
 ### Type blocks
 
@@ -396,16 +398,19 @@ end M
 
 The used imports are the definitions file's.
 
-**Extends lemmas**, one for every import, called or not. The last import `L` first, then each other import `X`, in import order, derived through `L`'s own lemma for `X`:
+**Extends lemmas**, one for every import, called or not. The last import `L` first, then each other import, in import order: `X`, which `L` imports too, through `L`'s own lemma for it, and a joined `J` by looking up each of its functions in both tables:
 
 ```
 theorem table__extends__L : L.table.Extends table := Table.extends_append _ _
 
 theorem table__extends__X : X.table.Extends table :=
   fun f d h => table__extends__L f d (L.table__extends__X f d h)
+
+theorem table__extends__J : J.table.Extends table :=
+  Table.extends_of rfl
 ```
 
-`L.table__extends__X` always exists: `L` states a lemma for every module it imports, and S134 makes every earlier import one of them.
+`L.table__extends__X` always exists: `L` states a lemma for every module it imports, and an import it does not hold is joined. The lemma's name ends in the last part of the import's module name, as in `table__extends__Money` for `Shop.Money`. Where two imports end the same, both have their whole name, as in `table__extends__Shop_Money`, and are looked up like a joined one, since `L` can know them by the short name.
 
 **Imported lemmas.** Each imported function the module calls or passes, in import order and then in the import's declaration order, restated at this module's table, the first one under the comment below. A function with a function-typed parameter is used through its `__within` instead, and one that returns a function gets none.
 
@@ -443,7 +448,7 @@ With no parameters the statements are `limit table "f" [] = .ok (encode f)` and 
 - `Semantics.encode_emptyMap (V := v)` for each value type `v` of an `emptyMap` in `f`, in order of first appearance. `eval` gives `.array []` with no type, and this names it.
 
 **Prefix**, by the function's shape:
-- **Case splits.** Each parameter whose type is a `union`, a `nullable` or a `result`, in parameter order: `cases p1 <;> cases p2 <;> `. A recursive union is not split: a recursion on it inducts instead, and anything else passes it whole to a callee whose theorem takes it as it is. For the same reason, no parameter is split that the body passes whole, as a variable, to another function of the module or an import. The tactic then splits it itself where the goal reads one of its fields.
+- **Case splits.** Each parameter whose type is a `union`, a `nullable` or a `result`, in parameter order: `cases p1 <;> cases p2 <;> `. A recursive union is not split: a recursion on it inducts instead, and anything else passes it whole to a callee whose theorem takes it as it is. For the same reason, no parameter is split that the body passes whole, as a variable, to another function of the module or an import. The tactic then splits it itself where the goal reads one of its fields. A parameter the body never mentions is not split either: every split repeats the rest of the proof.
 - **`union` or `uncons` recursion** on `p`: `induction p <;> ` before the splits, or `induction p generalizing q1 q2 <;> ` naming each other parameter some self call passes something other than itself. The induction hypothesis rewrites the self call.
 - **`countdown` recursion:** `fun_induction` on the call of the definition. It gives one case per path through the body, each with the definition unfolded once, since `simp` would loop on a well-founded definition, and it leaves out the parameters every self call passes on. `+zetaDelta` then puts in the value of each `const`. Case splits follow as `(try cases p)`, because a case has already taken apart what the definition matches on. The theorem carries a comment:
   ```
@@ -455,6 +460,8 @@ With no parameters the statements are `limit table "f" [] = .ok (encode f)` and 
   ```
 
 **Null checks.** When `f` is not recursive and calls a function with a function-typed parameter or a parameter of a bare type variable, each null check outside a callback becomes a case split, with one `translation_call` on each side: `cases h__x : <value> with | none => … | some x => …` for `const x = <value>`, or `cases x with …` for a parameter. The `some` side can then name `x` in a hint, and the callee's theorem sees the `T` inside. On the `none` side a hint that reads `x` gives it its value first: `(let x := <value>; fun …)`. A value that reads an earlier `const` or holds a combinator is not split.
+
+**Limits.** Lean's `maxHeartbeats` counts for a whole theorem. Inside `translation_call` each case of a split gets that limit for itself, so a function does not fail for its number of cases. `check-statements` counts per function in the same way.
 
 **Higher-order calls.** When `f` calls a function `g` with a function-typed parameter, `translation_call` takes one hint per such call (in pre-order, without repeats) on a line of its own:
 
@@ -545,9 +552,9 @@ The first bullet's lemmas are the plain list without the definition and without 
 
 **A function value that captures a local or a union variable**, passed to a function of the module, as in `const rate = s.value; return apply((x) => rate * x, n)`. One that captures only parameters that are no union proves. Workaround: make the call in a function that takes the value as a parameter.
 
-**Two `T | null` compared twice in one loop body**, as in `if (x === m) t += 1n; if (x !== m && x !== null) t += x`. The null checks written out do not prove either. Workaround: a function that returns what to add, called in the loop.
+**Two `T | null` compared twice in one loop body**, as in `if (x === m) t += 1n; if (x !== m && x !== null) t += x`. Workaround: write the null checks out, or call a function that returns what to add.
 
-**Imports.** The module's table extends its last import's, so a module whose imports do not all reach each other through the last one (two imports that do not import each other) could not build its `table__extends__` lemmas; the frontend rejects such imports (S134) until the table can join them. An imported function that returns a function value has no `__imported` lemma, so a call to one does not prove.
+**Imports.** An imported function that returns a function value has no `__imported` lemma, so a call to one does not prove.
 
 ## Documented mismatches
 

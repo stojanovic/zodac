@@ -5,6 +5,8 @@ export default plugin
 
 export declare const recommended: Readonly<Record<string, 'error'>>
 
+export declare const CALENDAR_NAMES: ReadonlySet<string>
+
 export declare const LEAN_TOKENS: ReadonlySet<string>
 
 export declare const RESERVED_NAMES: ReadonlySet<string>

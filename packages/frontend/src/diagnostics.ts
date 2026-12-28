@@ -53,7 +53,7 @@ export const DIAGNOSTICS = {
   },
   S112: {
     reason:
-      'The subset has bigint and boolean values, text ids and fixed text, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, includes, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min and max from @zodac/stdlib.',
+      'The subset has bigint and boolean values, text ids and fixed text, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, a record taken apart as { a, b }, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, includes, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min, max and the calendar from @zodac/stdlib.',
     rewrite: 'Rewrite it with the constructs listed in the reason.',
   },
   S113: {
@@ -115,7 +115,10 @@ export const DIAGNOSTICS = {
     rewrite: 'Give every variant a kind field with its own string literal type.',
   },
   S125: { reason: 'Every case of a switch ends in return.', rewrite: 'End each case with return, and put nothing after the switch.' },
-  S126: { reason: 'Each case names a different tag of the union or value of the fixed text type.', rewrite: 'Remove the duplicate case or fix its value.' },
+  S126: {
+    reason: 'Each case names a different tag of the union or value of the fixed text type.',
+    rewrite: "Write each value once and as its text, such as case 'open', not as a constant.",
+  },
   S127: {
     reason: "An array's length and index are number in JavaScript, and xs[i] is undefined past the end.",
     rewrite: 'Use length(xs) or elementAt(xs, i) from @zodac/stdlib.',
@@ -129,11 +132,6 @@ export const DIAGNOSTICS = {
     construct: 'an import cycle between theorem files',
     reason: 'Each theorem file becomes a Lean module, and Lean modules cannot import each other in a cycle.',
     rewrite: 'Move the shared declarations into a third file that both import.',
-  },
-  S134: {
-    construct: 'imports of two theorem files neither of which imports the other',
-    reason: "A module's Lean call table extends its last import's table, so every other imported file must be one the last import also imports.",
-    rewrite: 'Import the files in a chain: make the last imported file import the others, or move what this file uses into one of them.',
   },
   S136: {
     construct: 'a Checked condition that computes: n % 2n === 0n, n + 1n > 5n, n > 0n && true',

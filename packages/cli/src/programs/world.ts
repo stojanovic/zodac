@@ -84,8 +84,9 @@ export function createWorld(random: Random, writer: (shape: string) => ShapeWrit
     random,
     name,
     record: (...wanted) => {
-      const isId = (type: Type) => type.kind === 'id'
-      const usable = wanted.some(isId) ? records : records.filter((type) => !type.fields.some((field) => isId(field.type)))
+      // A value of an id, or of a type written by hand, has to be in scope.
+      const isGiven = (type: Type): boolean => type.kind === 'id' || type.kind === 'text' || (type.kind === 'nullable' && isGiven(type.of))
+      const usable = wanted.some(isGiven) ? records : records.filter((type) => !type.fields.some((field) => isGiven(field.type)))
       const found = usable.flatMap((type) => {
         const fields = fieldsFor(random.shuffled(type.fields), wanted)
         return fields === undefined ? [] : [{ type, fields }]

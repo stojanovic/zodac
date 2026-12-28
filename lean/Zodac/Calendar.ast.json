@@ -1,0 +1,1689 @@
+{
+  "version": 6,
+  "source": "packages/stdlib/src/calendar.theorem.ts",
+  "types": [
+    {
+      "kind": "brand",
+      "name": "Day",
+      "base": {
+        "kind": "int"
+      },
+      "check": null
+    },
+    {
+      "kind": "record",
+      "name": "CalendarDate",
+      "fields": [
+        {
+          "name": "year",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "month",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "day",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "isLeapYear",
+      "params": [
+        {
+          "name": "year",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "or",
+        "left": {
+          "kind": "and",
+          "left": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "bin",
+              "op": "mod",
+              "left": {
+                "kind": "var",
+                "name": "year"
+              },
+              "right": {
+                "kind": "int",
+                "value": "4"
+              }
+            },
+            "right": {
+              "kind": "int",
+              "value": "0"
+            }
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "ne",
+            "left": {
+              "kind": "bin",
+              "op": "mod",
+              "left": {
+                "kind": "var",
+                "name": "year"
+              },
+              "right": {
+                "kind": "int",
+                "value": "100"
+              }
+            },
+            "right": {
+              "kind": "int",
+              "value": "0"
+            }
+          }
+        },
+        "right": {
+          "kind": "cmp",
+          "op": "eq",
+          "left": {
+            "kind": "bin",
+            "op": "mod",
+            "left": {
+              "kind": "var",
+              "name": "year"
+            },
+            "right": {
+              "kind": "int",
+              "value": "400"
+            }
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        }
+      }
+    },
+    {
+      "name": "daysInMonth",
+      "params": [
+        {
+          "name": "year",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "month",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "eq",
+          "left": {
+            "kind": "var",
+            "name": "month"
+          },
+          "right": {
+            "kind": "int",
+            "value": "2"
+          }
+        },
+        "then": {
+          "kind": "if",
+          "cond": {
+            "kind": "call",
+            "fn": "isLeapYear",
+            "args": [
+              {
+                "kind": "var",
+                "name": "year"
+              }
+            ]
+          },
+          "then": {
+            "kind": "int",
+            "value": "29"
+          },
+          "else": {
+            "kind": "int",
+            "value": "28"
+          }
+        },
+        "else": {
+          "kind": "if",
+          "cond": {
+            "kind": "or",
+            "left": {
+              "kind": "or",
+              "left": {
+                "kind": "or",
+                "left": {
+                  "kind": "cmp",
+                  "op": "eq",
+                  "left": {
+                    "kind": "var",
+                    "name": "month"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "4"
+                  }
+                },
+                "right": {
+                  "kind": "cmp",
+                  "op": "eq",
+                  "left": {
+                    "kind": "var",
+                    "name": "month"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "6"
+                  }
+                }
+              },
+              "right": {
+                "kind": "cmp",
+                "op": "eq",
+                "left": {
+                  "kind": "var",
+                  "name": "month"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "9"
+                }
+              }
+            },
+            "right": {
+              "kind": "cmp",
+              "op": "eq",
+              "left": {
+                "kind": "var",
+                "name": "month"
+              },
+              "right": {
+                "kind": "int",
+                "value": "11"
+              }
+            }
+          },
+          "then": {
+            "kind": "int",
+            "value": "30"
+          },
+          "else": {
+            "kind": "int",
+            "value": "31"
+          }
+        }
+      }
+    },
+    {
+      "name": "calendarDay",
+      "params": [
+        {
+          "name": "date",
+          "type": {
+            "kind": "record",
+            "name": "CalendarDate"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "year",
+        "type": {
+          "kind": "int"
+        },
+        "value": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "le",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "date"
+              },
+              "name": "month"
+            },
+            "right": {
+              "kind": "int",
+              "value": "2"
+            }
+          },
+          "then": {
+            "kind": "bin",
+            "op": "sub",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "date"
+              },
+              "name": "year"
+            },
+            "right": {
+              "kind": "int",
+              "value": "1"
+            }
+          },
+          "else": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "date"
+            },
+            "name": "year"
+          }
+        },
+        "body": {
+          "kind": "let",
+          "name": "era",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "bin",
+            "op": "div",
+            "left": {
+              "kind": "if",
+              "cond": {
+                "kind": "cmp",
+                "op": "ge",
+                "left": {
+                  "kind": "var",
+                  "name": "year"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "0"
+                }
+              },
+              "then": {
+                "kind": "var",
+                "name": "year"
+              },
+              "else": {
+                "kind": "bin",
+                "op": "sub",
+                "left": {
+                  "kind": "var",
+                  "name": "year"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "399"
+                }
+              }
+            },
+            "right": {
+              "kind": "int",
+              "value": "400"
+            }
+          },
+          "body": {
+            "kind": "let",
+            "name": "yearOfEra",
+            "type": {
+              "kind": "int"
+            },
+            "value": {
+              "kind": "bin",
+              "op": "sub",
+              "left": {
+                "kind": "var",
+                "name": "year"
+              },
+              "right": {
+                "kind": "bin",
+                "op": "mul",
+                "left": {
+                  "kind": "var",
+                  "name": "era"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "400"
+                }
+              }
+            },
+            "body": {
+              "kind": "let",
+              "name": "monthFromMarch",
+              "type": {
+                "kind": "int"
+              },
+              "value": {
+                "kind": "if",
+                "cond": {
+                  "kind": "cmp",
+                  "op": "gt",
+                  "left": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "date"
+                    },
+                    "name": "month"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "2"
+                  }
+                },
+                "then": {
+                  "kind": "bin",
+                  "op": "sub",
+                  "left": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "date"
+                    },
+                    "name": "month"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "3"
+                  }
+                },
+                "else": {
+                  "kind": "bin",
+                  "op": "add",
+                  "left": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "date"
+                    },
+                    "name": "month"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "9"
+                  }
+                }
+              },
+              "body": {
+                "kind": "let",
+                "name": "dayOfYear",
+                "type": {
+                  "kind": "int"
+                },
+                "value": {
+                  "kind": "bin",
+                  "op": "sub",
+                  "left": {
+                    "kind": "bin",
+                    "op": "add",
+                    "left": {
+                      "kind": "bin",
+                      "op": "div",
+                      "left": {
+                        "kind": "bin",
+                        "op": "add",
+                        "left": {
+                          "kind": "bin",
+                          "op": "mul",
+                          "left": {
+                            "kind": "int",
+                            "value": "153"
+                          },
+                          "right": {
+                            "kind": "var",
+                            "name": "monthFromMarch"
+                          }
+                        },
+                        "right": {
+                          "kind": "int",
+                          "value": "2"
+                        }
+                      },
+                      "right": {
+                        "kind": "int",
+                        "value": "5"
+                      }
+                    },
+                    "right": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "date"
+                      },
+                      "name": "day"
+                    }
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "1"
+                  }
+                },
+                "body": {
+                  "kind": "bin",
+                  "op": "sub",
+                  "left": {
+                    "kind": "bin",
+                    "op": "add",
+                    "left": {
+                      "kind": "bin",
+                      "op": "sub",
+                      "left": {
+                        "kind": "bin",
+                        "op": "add",
+                        "left": {
+                          "kind": "bin",
+                          "op": "add",
+                          "left": {
+                            "kind": "bin",
+                            "op": "mul",
+                            "left": {
+                              "kind": "var",
+                              "name": "era"
+                            },
+                            "right": {
+                              "kind": "int",
+                              "value": "146097"
+                            }
+                          },
+                          "right": {
+                            "kind": "bin",
+                            "op": "mul",
+                            "left": {
+                              "kind": "var",
+                              "name": "yearOfEra"
+                            },
+                            "right": {
+                              "kind": "int",
+                              "value": "365"
+                            }
+                          }
+                        },
+                        "right": {
+                          "kind": "bin",
+                          "op": "div",
+                          "left": {
+                            "kind": "var",
+                            "name": "yearOfEra"
+                          },
+                          "right": {
+                            "kind": "int",
+                            "value": "4"
+                          }
+                        }
+                      },
+                      "right": {
+                        "kind": "bin",
+                        "op": "div",
+                        "left": {
+                          "kind": "var",
+                          "name": "yearOfEra"
+                        },
+                        "right": {
+                          "kind": "int",
+                          "value": "100"
+                        }
+                      }
+                    },
+                    "right": {
+                      "kind": "var",
+                      "name": "dayOfYear"
+                    }
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "719468"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "dayOf",
+      "params": [
+        {
+          "name": "year",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "month",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "day",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "brand",
+          "name": "Day"
+        }
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "or",
+          "left": {
+            "kind": "or",
+            "left": {
+              "kind": "or",
+              "left": {
+                "kind": "cmp",
+                "op": "lt",
+                "left": {
+                  "kind": "var",
+                  "name": "month"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              },
+              "right": {
+                "kind": "cmp",
+                "op": "gt",
+                "left": {
+                  "kind": "var",
+                  "name": "month"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "12"
+                }
+              }
+            },
+            "right": {
+              "kind": "cmp",
+              "op": "lt",
+              "left": {
+                "kind": "var",
+                "name": "day"
+              },
+              "right": {
+                "kind": "int",
+                "value": "1"
+              }
+            }
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "gt",
+            "left": {
+              "kind": "var",
+              "name": "day"
+            },
+            "right": {
+              "kind": "call",
+              "fn": "daysInMonth",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "year"
+                },
+                {
+                  "kind": "var",
+                  "name": "month"
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "kind": "null"
+        },
+        "else": {
+          "kind": "cast",
+          "brand": "Day",
+          "value": {
+            "kind": "call",
+            "fn": "calendarDay",
+            "args": [
+              {
+                "kind": "record",
+                "type": "CalendarDate",
+                "fields": [
+                  {
+                    "name": "year",
+                    "value": {
+                      "kind": "var",
+                      "name": "year"
+                    }
+                  },
+                  {
+                    "name": "month",
+                    "value": {
+                      "kind": "var",
+                      "name": "month"
+                    }
+                  },
+                  {
+                    "name": "day",
+                    "value": {
+                      "kind": "var",
+                      "name": "day"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "dateOf",
+      "params": [
+        {
+          "name": "day",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "CalendarDate"
+      },
+      "body": {
+        "kind": "let",
+        "name": "sinceMarch",
+        "type": {
+          "kind": "int"
+        },
+        "value": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "var",
+            "name": "day"
+          },
+          "right": {
+            "kind": "int",
+            "value": "719468"
+          }
+        },
+        "body": {
+          "kind": "let",
+          "name": "era",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "bin",
+            "op": "div",
+            "left": {
+              "kind": "if",
+              "cond": {
+                "kind": "cmp",
+                "op": "ge",
+                "left": {
+                  "kind": "var",
+                  "name": "sinceMarch"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "0"
+                }
+              },
+              "then": {
+                "kind": "var",
+                "name": "sinceMarch"
+              },
+              "else": {
+                "kind": "bin",
+                "op": "sub",
+                "left": {
+                  "kind": "var",
+                  "name": "sinceMarch"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "146096"
+                }
+              }
+            },
+            "right": {
+              "kind": "int",
+              "value": "146097"
+            }
+          },
+          "body": {
+            "kind": "let",
+            "name": "dayOfEra",
+            "type": {
+              "kind": "int"
+            },
+            "value": {
+              "kind": "bin",
+              "op": "sub",
+              "left": {
+                "kind": "var",
+                "name": "sinceMarch"
+              },
+              "right": {
+                "kind": "bin",
+                "op": "mul",
+                "left": {
+                  "kind": "var",
+                  "name": "era"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "146097"
+                }
+              }
+            },
+            "body": {
+              "kind": "let",
+              "name": "yearOfEra",
+              "type": {
+                "kind": "int"
+              },
+              "value": {
+                "kind": "bin",
+                "op": "div",
+                "left": {
+                  "kind": "bin",
+                  "op": "sub",
+                  "left": {
+                    "kind": "bin",
+                    "op": "add",
+                    "left": {
+                      "kind": "bin",
+                      "op": "sub",
+                      "left": {
+                        "kind": "var",
+                        "name": "dayOfEra"
+                      },
+                      "right": {
+                        "kind": "bin",
+                        "op": "div",
+                        "left": {
+                          "kind": "var",
+                          "name": "dayOfEra"
+                        },
+                        "right": {
+                          "kind": "int",
+                          "value": "1460"
+                        }
+                      }
+                    },
+                    "right": {
+                      "kind": "bin",
+                      "op": "div",
+                      "left": {
+                        "kind": "var",
+                        "name": "dayOfEra"
+                      },
+                      "right": {
+                        "kind": "int",
+                        "value": "36524"
+                      }
+                    }
+                  },
+                  "right": {
+                    "kind": "bin",
+                    "op": "div",
+                    "left": {
+                      "kind": "var",
+                      "name": "dayOfEra"
+                    },
+                    "right": {
+                      "kind": "int",
+                      "value": "146096"
+                    }
+                  }
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "365"
+                }
+              },
+              "body": {
+                "kind": "let",
+                "name": "dayOfYear",
+                "type": {
+                  "kind": "int"
+                },
+                "value": {
+                  "kind": "bin",
+                  "op": "sub",
+                  "left": {
+                    "kind": "var",
+                    "name": "dayOfEra"
+                  },
+                  "right": {
+                    "kind": "bin",
+                    "op": "sub",
+                    "left": {
+                      "kind": "bin",
+                      "op": "add",
+                      "left": {
+                        "kind": "bin",
+                        "op": "mul",
+                        "left": {
+                          "kind": "int",
+                          "value": "365"
+                        },
+                        "right": {
+                          "kind": "var",
+                          "name": "yearOfEra"
+                        }
+                      },
+                      "right": {
+                        "kind": "bin",
+                        "op": "div",
+                        "left": {
+                          "kind": "var",
+                          "name": "yearOfEra"
+                        },
+                        "right": {
+                          "kind": "int",
+                          "value": "4"
+                        }
+                      }
+                    },
+                    "right": {
+                      "kind": "bin",
+                      "op": "div",
+                      "left": {
+                        "kind": "var",
+                        "name": "yearOfEra"
+                      },
+                      "right": {
+                        "kind": "int",
+                        "value": "100"
+                      }
+                    }
+                  }
+                },
+                "body": {
+                  "kind": "let",
+                  "name": "monthFromMarch",
+                  "type": {
+                    "kind": "int"
+                  },
+                  "value": {
+                    "kind": "bin",
+                    "op": "div",
+                    "left": {
+                      "kind": "bin",
+                      "op": "add",
+                      "left": {
+                        "kind": "bin",
+                        "op": "mul",
+                        "left": {
+                          "kind": "int",
+                          "value": "5"
+                        },
+                        "right": {
+                          "kind": "var",
+                          "name": "dayOfYear"
+                        }
+                      },
+                      "right": {
+                        "kind": "int",
+                        "value": "2"
+                      }
+                    },
+                    "right": {
+                      "kind": "int",
+                      "value": "153"
+                    }
+                  },
+                  "body": {
+                    "kind": "let",
+                    "name": "month",
+                    "type": {
+                      "kind": "int"
+                    },
+                    "value": {
+                      "kind": "if",
+                      "cond": {
+                        "kind": "cmp",
+                        "op": "lt",
+                        "left": {
+                          "kind": "var",
+                          "name": "monthFromMarch"
+                        },
+                        "right": {
+                          "kind": "int",
+                          "value": "10"
+                        }
+                      },
+                      "then": {
+                        "kind": "bin",
+                        "op": "add",
+                        "left": {
+                          "kind": "var",
+                          "name": "monthFromMarch"
+                        },
+                        "right": {
+                          "kind": "int",
+                          "value": "3"
+                        }
+                      },
+                      "else": {
+                        "kind": "bin",
+                        "op": "sub",
+                        "left": {
+                          "kind": "var",
+                          "name": "monthFromMarch"
+                        },
+                        "right": {
+                          "kind": "int",
+                          "value": "9"
+                        }
+                      }
+                    },
+                    "body": {
+                      "kind": "let",
+                      "name": "year",
+                      "type": {
+                        "kind": "int"
+                      },
+                      "value": {
+                        "kind": "bin",
+                        "op": "add",
+                        "left": {
+                          "kind": "var",
+                          "name": "yearOfEra"
+                        },
+                        "right": {
+                          "kind": "bin",
+                          "op": "mul",
+                          "left": {
+                            "kind": "var",
+                            "name": "era"
+                          },
+                          "right": {
+                            "kind": "int",
+                            "value": "400"
+                          }
+                        }
+                      },
+                      "body": {
+                        "kind": "record",
+                        "type": "CalendarDate",
+                        "fields": [
+                          {
+                            "name": "year",
+                            "value": {
+                              "kind": "if",
+                              "cond": {
+                                "kind": "cmp",
+                                "op": "le",
+                                "left": {
+                                  "kind": "var",
+                                  "name": "month"
+                                },
+                                "right": {
+                                  "kind": "int",
+                                  "value": "2"
+                                }
+                              },
+                              "then": {
+                                "kind": "bin",
+                                "op": "add",
+                                "left": {
+                                  "kind": "var",
+                                  "name": "year"
+                                },
+                                "right": {
+                                  "kind": "int",
+                                  "value": "1"
+                                }
+                              },
+                              "else": {
+                                "kind": "var",
+                                "name": "year"
+                              }
+                            }
+                          },
+                          {
+                            "name": "month",
+                            "value": {
+                              "kind": "var",
+                              "name": "month"
+                            }
+                          },
+                          {
+                            "name": "day",
+                            "value": {
+                              "kind": "bin",
+                              "op": "add",
+                              "left": {
+                                "kind": "bin",
+                                "op": "sub",
+                                "left": {
+                                  "kind": "var",
+                                  "name": "dayOfYear"
+                                },
+                                "right": {
+                                  "kind": "bin",
+                                  "op": "div",
+                                  "left": {
+                                    "kind": "bin",
+                                    "op": "add",
+                                    "left": {
+                                      "kind": "bin",
+                                      "op": "mul",
+                                      "left": {
+                                        "kind": "int",
+                                        "value": "153"
+                                      },
+                                      "right": {
+                                        "kind": "var",
+                                        "name": "monthFromMarch"
+                                      }
+                                    },
+                                    "right": {
+                                      "kind": "int",
+                                      "value": "2"
+                                    }
+                                  },
+                                  "right": {
+                                    "kind": "int",
+                                    "value": "5"
+                                  }
+                                }
+                              },
+                              "right": {
+                                "kind": "int",
+                                "value": "1"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "weekdayOf",
+      "params": [
+        {
+          "name": "day",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "rest",
+        "type": {
+          "kind": "int"
+        },
+        "value": {
+          "kind": "bin",
+          "op": "mod",
+          "left": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "var",
+              "name": "day"
+            },
+            "right": {
+              "kind": "int",
+              "value": "4"
+            }
+          },
+          "right": {
+            "kind": "int",
+            "value": "7"
+          }
+        },
+        "body": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "lt",
+            "left": {
+              "kind": "var",
+              "name": "rest"
+            },
+            "right": {
+              "kind": "int",
+              "value": "0"
+            }
+          },
+          "then": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "var",
+              "name": "rest"
+            },
+            "right": {
+              "kind": "int",
+              "value": "7"
+            }
+          },
+          "else": {
+            "kind": "var",
+            "name": "rest"
+          }
+        }
+      }
+    },
+    {
+      "name": "addDays",
+      "params": [
+        {
+          "name": "day",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "days",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "brand",
+        "name": "Day"
+      },
+      "body": {
+        "kind": "cast",
+        "brand": "Day",
+        "value": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "var",
+            "name": "day"
+          },
+          "right": {
+            "kind": "var",
+            "name": "days"
+          }
+        }
+      }
+    },
+    {
+      "name": "startOfMonth",
+      "params": [
+        {
+          "name": "day",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        }
+      ],
+      "result": {
+        "kind": "brand",
+        "name": "Day"
+      },
+      "body": {
+        "kind": "cast",
+        "brand": "Day",
+        "value": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "bin",
+            "op": "sub",
+            "left": {
+              "kind": "var",
+              "name": "day"
+            },
+            "right": {
+              "kind": "field",
+              "record": {
+                "kind": "call",
+                "fn": "dateOf",
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "day"
+                  }
+                ]
+              },
+              "name": "day"
+            }
+          },
+          "right": {
+            "kind": "int",
+            "value": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "endOfMonth",
+      "params": [
+        {
+          "name": "day",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        }
+      ],
+      "result": {
+        "kind": "brand",
+        "name": "Day"
+      },
+      "body": {
+        "kind": "let",
+        "name": "date",
+        "type": {
+          "kind": "record",
+          "name": "CalendarDate"
+        },
+        "value": {
+          "kind": "call",
+          "fn": "dateOf",
+          "args": [
+            {
+              "kind": "var",
+              "name": "day"
+            }
+          ]
+        },
+        "body": {
+          "kind": "cast",
+          "brand": "Day",
+          "value": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "bin",
+              "op": "sub",
+              "left": {
+                "kind": "var",
+                "name": "day"
+              },
+              "right": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "date"
+                },
+                "name": "day"
+              }
+            },
+            "right": {
+              "kind": "call",
+              "fn": "daysInMonth",
+              "args": [
+                {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "date"
+                  },
+                  "name": "year"
+                },
+                {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "date"
+                  },
+                  "name": "month"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "addMonths",
+      "params": [
+        {
+          "name": "day",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "months",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "brand",
+        "name": "Day"
+      },
+      "body": {
+        "kind": "let",
+        "name": "date",
+        "type": {
+          "kind": "record",
+          "name": "CalendarDate"
+        },
+        "value": {
+          "kind": "call",
+          "fn": "dateOf",
+          "args": [
+            {
+              "kind": "var",
+              "name": "day"
+            }
+          ]
+        },
+        "body": {
+          "kind": "let",
+          "name": "total",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "bin",
+              "op": "sub",
+              "left": {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "bin",
+                  "op": "mul",
+                  "left": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "date"
+                    },
+                    "name": "year"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "12"
+                  }
+                },
+                "right": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "date"
+                  },
+                  "name": "month"
+                }
+              },
+              "right": {
+                "kind": "int",
+                "value": "1"
+              }
+            },
+            "right": {
+              "kind": "var",
+              "name": "months"
+            }
+          },
+          "body": {
+            "kind": "let",
+            "name": "year",
+            "type": {
+              "kind": "int"
+            },
+            "value": {
+              "kind": "bin",
+              "op": "div",
+              "left": {
+                "kind": "if",
+                "cond": {
+                  "kind": "cmp",
+                  "op": "ge",
+                  "left": {
+                    "kind": "var",
+                    "name": "total"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "0"
+                  }
+                },
+                "then": {
+                  "kind": "var",
+                  "name": "total"
+                },
+                "else": {
+                  "kind": "bin",
+                  "op": "sub",
+                  "left": {
+                    "kind": "var",
+                    "name": "total"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "11"
+                  }
+                }
+              },
+              "right": {
+                "kind": "int",
+                "value": "12"
+              }
+            },
+            "body": {
+              "kind": "let",
+              "name": "month",
+              "type": {
+                "kind": "int"
+              },
+              "value": {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "bin",
+                  "op": "sub",
+                  "left": {
+                    "kind": "var",
+                    "name": "total"
+                  },
+                  "right": {
+                    "kind": "bin",
+                    "op": "mul",
+                    "left": {
+                      "kind": "var",
+                      "name": "year"
+                    },
+                    "right": {
+                      "kind": "int",
+                      "value": "12"
+                    }
+                  }
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              },
+              "body": {
+                "kind": "let",
+                "name": "last",
+                "type": {
+                  "kind": "int"
+                },
+                "value": {
+                  "kind": "call",
+                  "fn": "daysInMonth",
+                  "args": [
+                    {
+                      "kind": "var",
+                      "name": "year"
+                    },
+                    {
+                      "kind": "var",
+                      "name": "month"
+                    }
+                  ]
+                },
+                "body": {
+                  "kind": "cast",
+                  "brand": "Day",
+                  "value": {
+                    "kind": "call",
+                    "fn": "calendarDay",
+                    "args": [
+                      {
+                        "kind": "record",
+                        "type": "CalendarDate",
+                        "fields": [
+                          {
+                            "name": "year",
+                            "value": {
+                              "kind": "var",
+                              "name": "year"
+                            }
+                          },
+                          {
+                            "name": "month",
+                            "value": {
+                              "kind": "var",
+                              "name": "month"
+                            }
+                          },
+                          {
+                            "name": "day",
+                            "value": {
+                              "kind": "if",
+                              "cond": {
+                                "kind": "cmp",
+                                "op": "lt",
+                                "left": {
+                                  "kind": "field",
+                                  "record": {
+                                    "kind": "var",
+                                    "name": "date"
+                                  },
+                                  "name": "day"
+                                },
+                                "right": {
+                                  "kind": "var",
+                                  "name": "last"
+                                }
+                              },
+                              "then": {
+                                "kind": "field",
+                                "record": {
+                                  "kind": "var",
+                                  "name": "date"
+                                },
+                                "name": "day"
+                              },
+                              "else": {
+                                "kind": "var",
+                                "name": "last"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "addYears",
+      "params": [
+        {
+          "name": "day",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "years",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "brand",
+        "name": "Day"
+      },
+      "body": {
+        "kind": "call",
+        "fn": "addMonths",
+        "args": [
+          {
+            "kind": "var",
+            "name": "day"
+          },
+          {
+            "kind": "bin",
+            "op": "mul",
+            "left": {
+              "kind": "var",
+              "name": "years"
+            },
+            "right": {
+              "kind": "int",
+              "value": "12"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

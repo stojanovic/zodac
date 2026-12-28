@@ -1,11 +1,12 @@
 import { ts } from '../checker.ts'
-import { bind, declareLocal, reject, type Site } from '../context.ts'
+import { reject, type Site } from '../context.ts'
 import { letIn, sameType, type Type, type Typed } from '../typed.ts'
 import { compileType } from '../types.ts'
+import { bindTarget, enclose } from './pattern.ts'
 
-// An inline arrow whose parameters are plain names, as many as the call table asks for, or any other expression passed as the
-// callback: a function value.
-export type Callback = { readonly params: readonly ts.Identifier[]; readonly body: ts.ConciseBody } | { readonly value: ts.Expression }
+// An inline arrow whose parameters are plain names or patterns, as many as the call table asks for, or any other expression passed
+// as the callback: a function value.
+export type Callback = { readonly params: readonly ts.BindingName[]; readonly body: ts.ConciseBody } | { readonly value: ts.Expression }
 
 // The arguments compileCall has checked against the call table. `receiver` is a method's array, undefined for a library
 // function or for a receiver that failed with its own report.
@@ -45,13 +46,14 @@ export function compileFold(site: Site, node: ts.CallExpression, { receiver: arr
   }
   const [acc, item] = callback.params
   if (acc === undefined || item === undefined) return undefined
-  const accNamed = declareLocal(outer, acc)
-  const withAcc = bind(outer, acc.text, accType)
-  const itemNamed = declareLocal(withAcc, item)
-  const bodySite = { ...bind(withAcc, item.text, element), expected: accType }
-  const body = ts.isBlock(callback.body) ? ctx.compile.block(bodySite, callback.body) : ctx.compile.expr(bodySite, callback.body)
-  if (array === undefined || initial === undefined || accType === undefined || !accNamed || !itemNamed || body === undefined) return undefined
-  return { kind: 'fold', type: accType, array, init: initial, acc: acc.text, item: item.text, body }
+  const accTarget = bindTarget(outer, acc, { type: accType, generated: 'acc__fields' })
+  const itemTarget = bindTarget(accTarget.site, item, { type: element, generated: 'item__fields' })
+  const bodySite = { ...itemTarget.site, expected: accType }
+  const inside = ts.isBlock(callback.body) ? ctx.compile.block(bodySite, callback.body) : ctx.compile.expr(bodySite, callback.body)
+  const body = enclose([...accTarget.bindings, ...itemTarget.bindings], inside)
+  if (array === undefined || initial === undefined || accType === undefined || !accTarget.accepted || !itemTarget.accepted || body === undefined)
+    return undefined
+  return { kind: 'fold', type: accType, array, init: initial, acc: accTarget.name, item: itemTarget.name, body }
 }
 
 // The fold's type is read off its init, so an init of a narrower type is bound at the accumulator's: `reduce<T | null>(f, t)`.

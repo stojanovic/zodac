@@ -14,6 +14,9 @@ const STRUCTURE: Readonly<Record<string, RegExp>> = {
   'nullable-included': /\((\w+): readonly \(\w+ \| null\)\[\], (\w+): \w+( \| null)?, \w+: boolean\)[^]*\b\1\.includes\(\2\)/,
   'union-field-read': /\((\w+): \w+\): bigint \{\n {2}return (\1\.\w+)\.\w+ \? .*\2\.\w+.* : \2\.\w+\n\}$/,
   'keyword-field': /\((\w+): \w+, \w+: bigint\): bigint \{\n {2}return \1\.\w+ \? .*\1\.\w+.* : \1\.\w+\n\}$/,
+  'const-destructured': /\((\w+): \w+, (\w+): bigint\): bigint \{\n {2}const \{ .+ \} = \1\n {2}return \w+ \? .*\b\2\b.* : \w+\n\}$/,
+  'parameter-destructured': /(\(\{ .+ \}: \w+, \w+: bigint\)|for \(const \{ .+ \} of \w+\)|\.reduce\(\(\w+, \{ .+ \}\) => )/,
+  constant: /\((\w+): bigint, (\w+): bigint\): bigint \{\n {2}return \2 [<>]=? (\w+) \? \1 [/%+*] \3 : \3\n\}$/,
   'literal-divisor': /\) [/%] \d+n\b/,
   'local-named-as-field': /if \((\w+)\.kind [!=]== '\w+'\)[^]*const (\w+) = .+\n {2}return .*\b\1\.\2\b/,
 }
@@ -21,8 +24,8 @@ const NAMES = Object.keys(STRUCTURE)
 
 const { writer, worldOf, writtenAlone, expectAccepted } = fixtureFor(ORDINARY_SHAPES, 'ordinary test')
 
-test('ORDINARY_SHAPES has exactly the 10 names, each once, and the reference file has an example of each', () => {
-  expect(NAMES).toHaveLength(10)
+test('ORDINARY_SHAPES has exactly the 13 names, each once, and the reference file has an example of each', () => {
+  expect(NAMES).toHaveLength(13)
   expect(ORDINARY_SHAPES.map(({ shape }) => shape).toSorted()).toEqual(NAMES.toSorted())
   expect(NAMES.filter((shape) => !examples.has(shape))).toEqual([])
 })
@@ -48,6 +51,9 @@ test.each([
   ['nullable-compared', [' === ', ' !== ', 'if (', ': boolean {']],
   ['nullable-included', [': boolean {', '!', ' && ', 'includes(null)']],
   ['literal-divisor', [' / ', ' % ']],
+  ['const-destructured', [' - ', ' + ']],
+  ['parameter-destructured', ['for (const {', '.reduce(', '({ ']],
+  ['constant', [' / ', ' % ']],
   ['local-named-as-field', [' === ', ' !== ']],
 ])('%s: some seeds write each variation and some do not', (shape, variations) => {
   const texts = writtenAlone(shape).map(({ fn }) => fn.text)

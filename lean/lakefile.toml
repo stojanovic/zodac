@@ -1,5 +1,5 @@
 name = "zodac"
-defaultTargets = ["Semantics", "Ast", "Translate", "StatementCheck", "CheckFixtures", "Golden", "Acceptance", "Codec", "Drt", "PropertyCheck", "PropertyFixtures", "PropertyRun", "translate", "check-statements", "drt-eval", "check-properties", "property-run"]
+defaultTargets = ["Semantics", "Ast", "Translate", "StatementCheck", "CheckFixtures", "Zodac", "Golden", "Acceptance", "Codec", "Drt", "PropertyCheck", "PropertyFixtures", "PropertyRun", "translate", "check-statements", "drt-eval", "check-properties", "property-run"]
 
 # Every library builds all of its modules through `globs`, so test modules run in
 # `lake build` without a root module importing them into everything downstream.
@@ -29,6 +29,11 @@ globs = ["StatementCheck.*"]
 [[lean_lib]]
 name = "CheckFixtures"
 globs = ["CheckFixtures.*"]
+
+# What a project imports from @zodac/stdlib and is itself a theorem file: the calendar, its proofs and its properties.
+[[lean_lib]]
+name = "Zodac"
+globs = ["Zodac.*"]
 
 # The golden example: generated definitions, equivalence theorems, business properties.
 [[lean_lib]]

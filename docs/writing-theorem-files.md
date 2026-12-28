@@ -38,6 +38,33 @@ export function withoutDiscount(order: Order): Order {
 - `===` and `!==` also compare a `T | null` with a value: `order.discount === 5n` is false for `null`. Where a variable equals a value, it is known not to be `null`.
 - A record literal names every field, or spreads one value of the same type first.
 - `===` compares `bigint`, `boolean`, text and `null`, and a union's tag as described below. For records and arrays, use `equals` from `@zodac/stdlib`.
+- Take a record apart with braces, in a `const`, a parameter, a callback or a `for...of`. Each name takes one field, without a default and one level at a time. For a list, read each item with `elementAt`.
+- A `const` at the top of a file holds a whole number, a boolean or a fixed text, written as a literal. Lean shows its value and not its name. For anything else, and where the name should show in a property, write a function without parameters.
+
+```ts
+export type Status = 'draft' | 'sent'
+export type Line = { readonly price: bigint; readonly count: bigint; readonly status: Status }
+
+const MOST = 500n
+const FIRST: Status = 'draft'
+
+export function lineTotal({ price, count }: Line): bigint {
+  return price * count
+}
+
+export function drafts(lines: readonly Line[]): bigint {
+  let sum = 0n
+  for (const { status, count: many } of lines) {
+    if (status === FIRST) sum += many
+  }
+  return sum
+}
+
+export function isLarge(line: Line): boolean {
+  const { price } = line
+  return price > MOST || lineTotal(line) > MOST
+}
+```
 
 ## Unions and switch
 
@@ -253,7 +280,7 @@ Give `range` an end that is bounded, such as a length. `range(0n, n)` builds an 
 
 ## Recursion
 
-A recursive call must pass a smaller value, so that Lean accepts that it ends. Three forms count: a field of the union being switched on (`paid` above), the `tail` from `uncons`, and `n - 1n` below a guard.
+A recursive call must pass a smaller value, so that Lean accepts that it ends. Three forms count: a field of the union being switched on (`paid` above), the `tail` from `uncons`, and `n - 1n` below a guard. Write it through the parameter, as `next.tail` and `years - 1n` below: a name taken from a record with braces does not count.
 
 ```ts
 import { max, uncons } from '@zodac/stdlib'
@@ -294,6 +321,56 @@ export function sumAbove(xs: readonly bigint[], floor: bigint): bigint {
 
 A type parameter has no `extends` and no default. An arrow may not read a `let` variable: copy it into a `const` first.
 
+## Dates
+
+A date is a `Day`: the number of days since 1 January 1970, without a time or a time zone. `@zodac/stdlib` has the calendar. Its rules are proven for every day, such as that a date and its day lead to each other.
+
+| Function | Gives |
+| --- | --- |
+| `dayOf(year, month, day)` | The day, or `null` when there is no such date. `month` is 1 for January |
+| `dateOf(day)` | A `CalendarDate`: `{ year, month, day }` |
+| `weekdayOf(day)` | 0 for Sunday to 6 for Saturday, as `getUTCDay` |
+| `startOfMonth(day)`, `endOfMonth(day)` | The first and the last day of its month |
+| `addDays(day, n)` | |
+| `addMonths(day, n)`, `addYears(day, n)` | The same day of another month, or its last day when it is shorter: 31 January plus one month is 28 or 29 February |
+| `daysInMonth(year, month)`, `isLeapYear(year)` | |
+
+```ts
+import { addDays, addMonths, type Day, endOfMonth, length, min, range, weekdayOf } from '@zodac/stdlib'
+
+export type Period = { readonly first: Day; readonly last: Day }
+
+const SUNDAY = 0n
+const SATURDAY = 6n
+
+/** A month from any day: from 31 January to 27 February. */
+export function monthFrom(first: Day): Period {
+  return { first, last: addDays(addMonths(first, 1n), -1n) }
+}
+
+export function isWorkday(day: Day, holidays: readonly Day[]): boolean {
+  const weekday = weekdayOf(day)
+  return weekday !== SATURDAY && weekday !== SUNDAY && !holidays.includes(day)
+}
+
+/** At most a year, so that the range has an end. */
+export function workdays({ first, last }: Period, holidays: readonly Day[]): bigint {
+  const days = min(last - first + 1n, 366n)
+  return length(range(0n, days).filter((n) => isWorkday(addDays(first, n), holidays)))
+}
+
+export function isOverdue(due: Day, today: Day): boolean {
+  return today > endOfMonth(due)
+}
+```
+
+- **Days are whole numbers,** so `<`, `===`, `sortBy` and `last - first` work. A calculation gives a `bigint` again: use `addDays` for a new `Day`.
+- **The time zone is decided outside.** One moment can be two different days in two places, and a rule that forgets it is wrong only for some users. The code around the theorem file turns the moment into a day of the right zone, and passes today's day as a parameter.
+- **For that code,** `@zodac/stdlib/edge` has `dayFromDate(date, timeZone)`, `dateFromDay(day)`, `dayFromText('2026-12-28')` and `textFromDay(day)`. They are tested, not proven, and a theorem file cannot import them.
+- **Adding a month twice is not adding two months:** from 31 January, two steps of one month end on 28 March. Keep the first day, and add the whole number of months to it.
+- **A moment in time** stays a `bigint`, such as milliseconds.
+- **The names are taken** in a file that imports any of them: such a file cannot declare its own `dateOf`.
+
 ## Several files
 
 Import by name, with the real extension.
@@ -314,7 +391,7 @@ export function isTransfer(amount: bigint, fee: bigint): boolean {
 ```
 
 - Files may not import each other in a cycle (S129). Move what both need into a third file.
-- When a file imports several others, the last one must import the rest, directly or through another (S134).
+- A `const` can be imported like a function. Its value takes the place of its name.
 - Two files in one directory may not differ only in their suffix (S130).
 - In `zodac.config.json`, list a file after the ones it imports.
 
@@ -324,7 +401,7 @@ Types, fields, functions, parameters and variables are letters and digits, joine
 
 ## What is rejected
 
-One example per code, except the three codes under "Several files". The comment says what to write instead. Some mistakes also cause a second report, so start with the first.
+One example per code, except the two codes under "Several files". The comment says what to write instead. Some mistakes also cause a second report, so start with the first.
 
 ```ts rejected
 // S100: correct the TypeScript error first

@@ -270,6 +270,8 @@ structure Import where
   module : String
   types : List TypeDecl
   functions : List Signature
+  /-- The last import does not hold this one's functions, so the module's table adds them. -/
+  joined : Bool := false
   deriving Repr
 
 structure Module where
@@ -292,6 +294,11 @@ private def optList (j : Json) (key : String) : Except String (List Json) :=
   match j.getObjVal? key with
   | .ok v => do return (← v.getArr?).toList
   | .error _ => pure []
+
+private def optBool (j : Json) (key : String) : Except String Bool :=
+  match j.getObjVal? key with
+  | .ok v => v.getBool?
+  | .error _ => pure false
 
 private def optNames (j : Json) (key : String) : Except String (List String) := do
   (← optList j key).mapM (·.getStr?)
@@ -648,7 +655,8 @@ private def importFromJson? (earlier : List TypeDecl) (j : Json) : Except String
     source := ← str j "source"
     module := ← str j "module"
     types := ← declsFromJson? earlier (← list j "types")
-    functions := ← (← list j "functions").mapM signatureFromJson? }
+    functions := ← (← list j "functions").mapM signatureFromJson?
+    joined := (← optBool j "joined") }
 
 /-- The frontend declares a top-level name once across a module and its imports (S116). Rejecting a repeat keeps
 the order a name is looked up in from ever deciding what it means. -/

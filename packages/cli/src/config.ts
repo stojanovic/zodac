@@ -4,6 +4,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import type { AstExpr, AstFunction, AstModule } from '@zodac/frontend'
 // The light entry point: the package root loads the TypeScript compiler, which verify never needs.
 import { exprChildren } from '@zodac/frontend/ast'
+import { isShipped } from '@zodac/frontend/calendar'
 import { MODULE_NAME } from './args.ts'
 
 export type ConfigModule = { readonly file: string; readonly module: string; readonly mustProve: boolean }
@@ -167,7 +168,7 @@ export function checkImportOrder(config: Config, module: string, ast: AstModule)
   if (index < 0) throw new ConfigError(`${module} is not listed in the config`)
   const earlier = new Set(config.modules.slice(0, index).map((m) => m.module))
   for (const { module: imported } of ast.imports ?? []) {
-    if (earlier.has(imported)) continue
+    if (earlier.has(imported) || isShipped(imported)) continue
     const listed = config.modules.some((m) => m.module === imported)
     throw new ConfigError(
       listed

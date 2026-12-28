@@ -242,19 +242,35 @@ export function compileVariantField({ ctx }: Site, node: ts.PropertyAccessExpres
   if (ctx.types.get(receiver.type.name)?.kind !== 'union') return undefined
   const name = node.name.text
   const type = variantFieldType(ctx, receiver, name)
-  if (type === undefined) return reject(ctx, { code: 'S112', detail: unreadField(ctx, node, receiver) }, node)
+  if (type === undefined) return reject(ctx, { code: 'S112', detail: unreadField(ctx, { on: node.expression, name, at: node }, receiver) }, node)
   return { kind: 'field', type, record: { kind: 'var', type: receiver.type, name: receiver.name }, name }
 }
 
+/** A field read at `at`. `on` is what it is read from, and missing for a parameter that is taken apart, which has no name. */
+type UnionRead = { readonly on: ts.Expression | undefined; readonly name: string; readonly at: ts.Node }
+
 /** Why a field of a union cannot be read: the check that is missing, or that its type is not the same in every variant. */
-function unreadField(ctx: Context, node: ts.PropertyAccessExpression, { type, narrowing }: Receiver<UnionType>): Detail | undefined {
+export function unreadField(ctx: Context, read: UnionRead, { type, narrowing }: Receiver<UnionType>): Detail | undefined {
   const decl = ctx.types.get(type.name)
-  const name = node.name.text
-  if (decl?.kind !== 'union' || name === decl.tag) return undefined
+  const { name, at } = read
+  if (decl?.kind !== 'union') return undefined
+  if (read.on === undefined) {
+    return {
+      reason: `\`${name}\` is not a field that every variant of \`${decl.name}\` has with the same type.`,
+      rewrite: `Give the parameter one name, and test its \`${decl.tag}\` before you read \`${name}\`.`,
+    }
+  }
+  const on = read.on.getText(ctx.checked.sourceFile)
+  if (name === decl.tag) {
+    const [first] = tagsOf(decl)
+    return {
+      reason: `\`${name}\` is the tag of \`${decl.name}\`, and only a comparison or a switch reads it.`,
+      rewrite: `Compare it where the answer is needed: ${on}.${name} === ${typeof first === 'string' ? `'${first}'` : String(first)}.`,
+    }
+  }
   const tags = tagsOf(decl).filter((_, i) => decl.variants[i]?.fields.some((field) => field.name === name) === true)
   if (tags.length === 0) return undefined
-  const on = node.expression.getText(ctx.checked.sourceFile)
-  const isVariable = ts.isIdentifier(node.expression)
+  const isVariable = ts.isIdentifier(read.on)
   if (tagsLeft(decl, narrowing).every((tag) => tags.includes(tag))) {
     return {
       reason: `\`${name}\` has another type in another variant of \`${decl.name}\`.`,
@@ -263,7 +279,7 @@ function unreadField(ctx: Context, node: ts.PropertyAccessExpression, { type, na
         : `Put \`${on}\` in a const and read it in a switch on the \`${decl.tag}\` of that const, where each case knows the variant.`,
     }
   }
-  const isInValue = ts.findAncestor(node, (parent) => ts.isArrowFunction(parent) || ts.isFunctionExpression(parent)) !== undefined
+  const isInValue = ts.findAncestor(at, (parent) => ts.isArrowFunction(parent) || ts.isFunctionExpression(parent)) !== undefined
   const inVariable = isInValue
     ? `A function value keeps nothing a test outside it found: test \`${on}.${decl.tag}\` inside it, or put \`${on}.${name}\` in a const after the test and read that.`
     : `Test \`${on}.${decl.tag}\` itself where the field is read: a test kept in a const does not count.`

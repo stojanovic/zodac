@@ -1,0 +1,218 @@
+{
+  "version": 6,
+  "source": "examples/golden/fixtures/pay-rules.theorem.ts",
+  "types": [
+    {
+      "kind": "choice",
+      "name": "Frequency",
+      "values": [
+        "weekly",
+        "bi-weekly",
+        "half-monthly",
+        "monthly"
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Contract",
+      "fields": [
+        {
+          "name": "yearly",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "frequency",
+          "type": {
+            "kind": "choice",
+            "name": "Frequency"
+          }
+        },
+        {
+          "name": "bonus",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "perPeriod",
+      "params": [
+        {
+          "name": "params",
+          "type": {
+            "kind": "record",
+            "name": "Contract"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "yearly",
+        "type": {
+          "kind": "int"
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "params"
+          },
+          "name": "yearly"
+        },
+        "body": {
+          "kind": "let",
+          "name": "frequency",
+          "type": {
+            "kind": "choice",
+            "name": "Frequency"
+          },
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "params"
+            },
+            "name": "frequency"
+          },
+          "body": {
+            "kind": "match",
+            "on": "frequency",
+            "union": "Frequency",
+            "arms": [
+              {
+                "tag": "weekly",
+                "body": {
+                  "kind": "bin",
+                  "op": "div",
+                  "left": {
+                    "kind": "var",
+                    "name": "yearly"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "52"
+                  }
+                }
+              },
+              {
+                "tag": "bi-weekly",
+                "body": {
+                  "kind": "bin",
+                  "op": "div",
+                  "left": {
+                    "kind": "var",
+                    "name": "yearly"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "26"
+                  }
+                }
+              },
+              {
+                "tag": "half-monthly",
+                "body": {
+                  "kind": "bin",
+                  "op": "div",
+                  "left": {
+                    "kind": "var",
+                    "name": "yearly"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "24"
+                  }
+                }
+              },
+              {
+                "tag": "monthly",
+                "body": {
+                  "kind": "bin",
+                  "op": "div",
+                  "left": {
+                    "kind": "var",
+                    "name": "yearly"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "12"
+                  }
+                }
+              }
+            ],
+            "default": null
+          }
+        }
+      }
+    },
+    {
+      "name": "firstPayment",
+      "params": [
+        {
+          "name": "contract",
+          "type": {
+            "kind": "record",
+            "name": "Contract"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "bonus",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "int"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "contract"
+          },
+          "name": "bonus"
+        },
+        "body": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "call",
+            "fn": "perPeriod",
+            "args": [
+              {
+                "kind": "var",
+                "name": "contract"
+              }
+            ]
+          },
+          "right": {
+            "kind": "coalesce",
+            "value": {
+              "kind": "var",
+              "name": "bonus"
+            },
+            "fallback": {
+              "kind": "int",
+              "value": "0"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

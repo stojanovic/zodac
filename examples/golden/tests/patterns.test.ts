@@ -14,6 +14,7 @@ test.each([
   { file: 'tag-checks.theorem.ts', module: 'TagChecks' },
   { file: 'text-values.theorem.ts', module: 'TextValues' },
   { file: 'ordinary-comparisons.theorem.ts', module: 'OrdinaryComparisons' },
+  { file: 'everyday.theorem.ts', module: 'Everyday' },
 ])('compiles $file to the committed acceptance AST', ({ file, module }) => {
   const expected = fs.readFileSync(path.join(repoRoot, `lean/Acceptance/${module}.ast.json`), 'utf8')
   const result = compileFile(path.join(repoRoot, 'examples/golden/fixtures', file), { sourceRoot: repoRoot })

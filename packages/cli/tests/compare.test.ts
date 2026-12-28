@@ -76,6 +76,24 @@ test('a run fails on a case or an input without an explanation, and when both si
   expect(compareFailure({ ...report, cases: [{ name: 'a', verdict: 'rounding', ...example }] })).toBeUndefined()
   expect(compareFailure({ ...report, equal: 0, refused: { count: 10, smallest: example } })).toContain('nothing was compared')
   expect(compareFailure({ ...report, equal: 1, refused: { count: 9, smallest: example } })).toBeUndefined()
+  expect(compareFailure({ ...report, equal: 0, named: [{ name: 'x', count: 0 }], refused: { count: 10, smallest: example } })).toContain('nothing was compared')
+  expect(compareFailure({ ...report, judged: { count: 3, wrong: { count: 1, smallest: example } } })).toContain("'expected' says is wrong")
+  expect(compareFailure({ ...report, judged: { count: 0, wrong: undefined } })).toContain('it checked nothing')
+  expect(compareFailure({ ...report, judged: { count: 3, wrong: undefined } })).toBeUndefined()
+})
+
+test('the text shows the reason of a difference, one that no input got, the right result and the first place', () => {
+  const smallest = { input: 1, original: { value: [1] }, port: { value: [2] }, expected: { value: [3] } }
+  const at = { path: '[0]', other: 'expected', values: [3, 2] } as const
+  const named = [{ name: 'rounded', because: 'The port is right.', count: 2, smallest: example }, { name: 'zone', count: 0 }] // prettier-ignore
+  const text = compareText({ ...report, equal: 7, named, judged: { count: 4, wrong: { count: 1, smallest: { ...smallest, at } } } })
+  expect(text).toContain('  rounded   2\n    The port is right.\n    input     1\n')
+  expect(text).toContain('  zone      0\n    no input got this name: remove it, or draw inputs that fit it and no earlier name\n')
+  expect(text).toContain(
+    '  wrong     1\n    input     1\n    expected  [ 3 ]\n    original  [ 1 ]\n    port      [ 2 ]\n    first at  [0]: expected 3, port 2\n',
+  )
+  expect(text).toContain("'expected' knew the right result of 4 of 10 random inputs\n")
+  expect(compareText({ ...report, named, cases: [{ name: 'a', verdict: 'zone', ...example }] })).not.toContain('no input got this name')
 })
 
 test('the text shows an error, a bigint and nested values in full', () => {

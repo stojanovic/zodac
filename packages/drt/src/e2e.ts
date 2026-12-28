@@ -1,7 +1,8 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AstModule } from '@zodac/frontend'
+import { CALENDAR, isShipped } from '@zodac/frontend/calendar'
 import { sampleCalls } from './arbitrary.ts'
 import type { Disagreement } from './compare.ts'
 import { createPool, type Pool, writePoolFiles } from './pool.ts'
@@ -71,12 +72,17 @@ function countPerFunction(module: AstModule, calls: readonly Call[]): Record<str
 
 export async function runEndToEnd(options: E2eOptions): Promise<E2eResult> {
   const module = readModule(options.astFile)
-  const imports = (module.imports ?? []).map((entry) => importFile(options.astRoot ?? options.leanProject, entry.module))
   const pool = createPool()
   const saved = (options.regressions === undefined ? [] : loadRegressions(options.regressions)).map((call) => replayable(call, pool))
   const calls = [...saved, ...sampleCalls(module, { runs: options.runs, seed: options.seed, pool })]
   const dir = mkdtempSync(join(tmpdir(), 'zodac-drt-'))
   try {
+    // The calendar's AST is in Zodac's own Lean project, wherever that is installed.
+    const calendar = join(dir, 'calendar.ast.json')
+    writeFileSync(calendar, JSON.stringify(CALENDAR.ast))
+    const imports = (module.imports ?? []).map((entry) =>
+      isShipped(entry.module) ? calendar : importFile(options.astRoot ?? options.leanProject, entry.module),
+    )
     const files = writePoolFiles(dir, module, pool)
     const disagreements = await runSides({
       leanProject: options.leanProject,

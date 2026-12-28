@@ -51,6 +51,7 @@ function checkedBrandsOf(source: string): ReadonlySet<string> {
       globals: new Set(),
       types: new Map(),
       functions: new Map(),
+      constants: new Map(),
       stdlib: new Set(),
       checkedBrands: new Set(),
       lifting: emptyLifting(),
