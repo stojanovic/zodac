@@ -66,6 +66,7 @@ export function compileCast({ ctx, scope, narrowings }: Site, node: ts.AsExpress
   if (name !== undefined && (ctx.checkedBrands.has(name) || (name === 'NonZero' && ctx.stdlib.has(name)))) return reject(ctx, 'S122', node)
   const decl = name === undefined ? undefined : ctx.types.get(name)
   if (name === undefined || !ctx.types.has(name) || (decl !== undefined && decl.kind !== 'brand')) return reject(ctx, 'S112', node)
+  if (decl?.kind === 'brand' && decl.base.kind === 'text') return reject(ctx, 'S140', node)
   const value = ctx.compile.expr({ ctx, scope, narrowings, expected: INT }, node.expression)
   if (decl === undefined || value === undefined) return undefined
   if (value.type.kind !== 'int') return reject(ctx, 'S112', node)

@@ -20,7 +20,7 @@ const cmp = (op: 'lt' | 'le' | 'gt' | 'ge' | 'eq' | 'ne', left: AstExpr, right: 
 const ite = (cond: AstExpr, then: AstExpr, otherwise: AstExpr): AstExpr => ({ kind: 'if', cond, then, else: otherwise })
 
 const HAND_BUILT: AstModule = {
-  version: 5,
+  version: 6,
   source: 'hand-built',
   types: [
     {
@@ -117,7 +117,7 @@ const tagged = (tag: string, ...fields: { name: string; value: AstExpr }[]): Ast
 })
 
 const PHASE_TWO: AstModule = {
-  version: 5,
+  version: 6,
   source: 'hand-built',
   types: [
     {
@@ -274,7 +274,7 @@ const fn = (name: string, params: readonly [string, AstType][], typed: { readonl
 })
 
 const PHASE_THREE: AstModule = {
-  version: 5,
+  version: 6,
   source: 'hand-built',
   types: [
     {
@@ -404,7 +404,7 @@ const INT_TO_INT: AstType = { kind: 'function', params: [INT], result: INT }
 const bin = (op: 'add' | 'min' | 'max', left: AstExpr, right: AstExpr): AstExpr => ({ kind: 'bin', op, left, right })
 
 const PHASE_FOUR: AstModule = {
-  version: 5,
+  version: 6,
   source: 'hand-built',
   types: PHASE_THREE.types,
   functions: [
@@ -691,12 +691,12 @@ test('a name that would shadow a global or an import the printed forms call is r
 })
 
 test('an empty module prints a single newline', () => {
-  expect(printModule({ version: 5, source: 'empty', types: [], functions: [] })).toBe('\n')
+  expect(printModule({ version: 6, source: 'empty', types: [], functions: [] })).toBe('\n')
 })
 
 test('malformed literals, names and kinds are rejected rather than printed', () => {
   const withBody = (body: AstExpr, name = 'f'): AstModule => ({
-    version: 5,
+    version: 6,
     source: 'bad',
     types: PHASE_TWO.types,
     functions: [{ name, params: [], result: INT, body }],

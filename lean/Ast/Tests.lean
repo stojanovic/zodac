@@ -16,7 +16,7 @@ private def same (a b : Semantics.Expr) : Bool :=
   toString (repr a) == toString (repr b)
 
 private def moduleWith (types body : String) : String :=
-  "{\"version\": 5, \"source\": \"x.ts\", \"types\": [" ++ types ++ "], \"functions\": [" ++
+  "{\"version\": 6, \"source\": \"x.ts\", \"types\": [" ++ types ++ "], \"functions\": [" ++
     "{\"name\": \"f\", \"params\": [], \"result\": {\"kind\": \"int\"}, \"body\": " ++ body ++ "}]}"
 
 private def withBody (body : String) : String := moduleWith "" body
@@ -37,7 +37,7 @@ private def onlyBody (json : String) : IO Semantics.Expr :=
 
 #eval show IO Unit from do
   let m ← Module.load "Golden/Purchase.ast.json"
-  check "version" (m.version == 5)
+  check "version" (m.version == 6)
   check "no imports" m.imports.isEmpty
   check "source" (m.source == "examples/golden/src/purchase.theorem.ts")
   let types := m.types.map fun
@@ -74,7 +74,7 @@ private def decisionFunctions : List (String × List String × Semantics.Expr) :
 
 #eval show IO Unit from do
   let m ← Module.load "Golden/Decision.ast.json"
-  check "decision version" (m.version == 5)
+  check "decision version" (m.version == 6)
   check "decision source" (m.source == "examples/golden/src/decision.theorem.ts")
   check "decision function names" (m.functions.map (·.name) == decisionFunctions.map (·.1))
   for (f, name, params, body) in m.functions.zip decisionFunctions do
@@ -99,7 +99,7 @@ private def decisionFunctions : List (String × List String × Semantics.Expr) :
   | [_, validate, _, apply, _, _, _, _] =>
     check "validate typed tree" (validate matches .let_ "amount" (.nullable (.brand "Cents")) _ (.ifNull _ (.err _) (.ok _)))
     check "apply typed tree"
-      (apply matches .match_ "decision" "Decision" "kind" [(.str "approved", _), (.str "escalated", _)] (some _))
+      (apply matches .match_ "decision" "Decision" (some "kind") [(.str "approved", _), (.str "escalated", _)] (some _))
   | _ => throw (IO.userError "Ast.Tests: expected 8 Decision functions")
 
 private def int1 := "{\"kind\": \"int\", \"value\": \"1\"}"
@@ -125,8 +125,10 @@ private def letType (type : String) : String :=
     "unsupported AST version 3"
   expectError "{\"version\": 4, \"source\": \"x.ts\", \"types\": [], \"functions\": []}"
     "unsupported AST version 4"
-  expectError "{\"version\": 6, \"source\": \"x.ts\", \"types\": [], \"functions\": []}"
-    "unsupported AST version 6"
+  expectError "{\"version\": 5, \"source\": \"x.ts\", \"types\": [], \"functions\": []}"
+    "unsupported AST version 5"
+  expectError "{\"version\": 7, \"source\": \"x.ts\", \"types\": [], \"functions\": []}"
+    "unsupported AST version 7"
   expectError (withBody "{\"kind\": \"push\"}") "unknown expression kind \"push\""
   expectError (withBody (letType "{\"kind\": \"map\", \"value\": {\"kind\": \"int\"}}")) "unknown type kind \"map\""
   expectError (withBody "{\"kind\": \"while\"}") "unknown expression kind \"while\""
@@ -153,9 +155,9 @@ private def letType (type : String) : String :=
   expectError (moduleWith "{\"name\": \"R\", \"fields\": []}" int1) "property not found: kind"
   expectError (moduleWith "{\"kind\": \"enum\", \"name\": \"E\"}" int1) "unknown type declaration kind \"enum\""
   expectError (withBody (matchFlag s!"\{\"tag\": true, \"body\": {int1}}" "null"))
-    "match on \"x\": \"Flag\" is not a union declared before it"
+    "match on \"x\": \"Flag\" is not a union or a choice declared before it"
   expectError (moduleWith "{\"kind\": \"record\", \"name\": \"Flag\", \"fields\": []}" (matchFlag s!"\{\"tag\": true, \"body\": {int1}}" "null"))
-    "match on \"x\": \"Flag\" is not a union declared before it"
+    "match on \"x\": \"Flag\" is not a union or a choice declared before it"
   expectError (moduleWith flagUnion (matchFlag "" "null")) "match on \"x\" has no arms and no default"
   expectError (moduleWith flagUnion (matchFlag s!"\{\"tag\": 1, \"body\": {int1}}" "null"))
     "tag 1 is not a string or a boolean"
@@ -229,7 +231,7 @@ private def ledgerFunctions : List (String × List String × Semantics.Expr) := 
 
 #eval show IO Unit from do
   let m ← Module.load "Golden/Ledger.ast.json"
-  check "ledger version" (m.version == 5)
+  check "ledger version" (m.version == 6)
   check "ledger functions carry no version 5 keys" (m.functions.all fun f =>
     f.typeParams.isEmpty && f.recursion.isNone && f.lifted.isNone)
   check "ledger type names" (m.types.map TypeDecl.name == ["Request", "KindTotals", "kindTotals__loop1"])
@@ -338,7 +340,7 @@ private def intType := "{\"kind\": \"int\"}"
 
 /-- The parts of `Golden/CreditWallet/Wallet` that use the version 5 keys and kinds, with one generic import. -/
 private def walletJson : String :=
-  let template := r#"{"version": 5, "source": "wallet.theorem.ts",
+  let template := r#"{"version": 6, "source": "wallet.theorem.ts",
   "imports": [{"source": "money.theorem.ts", "module": "Golden.Money",
     "types": [{"kind": "record", "name": "Pair", "typeParams": ["A", "B"], "fields": [
       {"name": "first", "type": {"kind": "typeVar", "name": "A"}}, {"name": "second", "type": {"kind": "typeVar", "name": "B"}}]}],
@@ -427,7 +429,7 @@ private def walletFunctions : List (String × List String × Semantics.Expr) := 
   let m ← match decode walletJson with
     | .ok m => pure m
     | .error e => throw (IO.userError s!"Ast.Tests: the wallet did not decode: {e}")
-  check "wallet version" (m.version == 5)
+  check "wallet version" (m.version == 6)
   check "wallet function names" (m.functions.map (·.name) == walletFunctions.map (·.1))
   for (f, name, params, body) in m.functions.zip walletFunctions do
     check s!"wallet {name}" (shape f.toFunDecl == shape ⟨name, params, body⟩)
@@ -578,7 +580,7 @@ private def pairRecord :=
 
 /-- A module whose one function `f (n : Int) (xs : List Int)` carries `keys` before its body. -/
 private def withKeys (keys : String) : String :=
-  "{\"version\": 5, \"source\": \"x.ts\", \"types\": [], \"functions\": [{\"name\": \"f\", \"params\": [" ++
+  "{\"version\": 6, \"source\": \"x.ts\", \"types\": [], \"functions\": [{\"name\": \"f\", \"params\": [" ++
     "{\"name\": \"n\", \"type\": {\"kind\": \"int\"}}, {\"name\": \"xs\", \"type\": {\"kind\": \"array\", \"element\": {\"kind\": \"int\"}}}], " ++
     "\"result\": {\"kind\": \"int\"}, " ++ keys ++ "\"body\": " ++ int1 ++ "}]}"
 
@@ -614,7 +616,7 @@ private def importOf (module types functions : String) : String :=
   s!"\{\"source\": \"{module}.theorem.ts\", \"module\": \"{module}\", \"types\": [{types}], \"functions\": [{functions}]}"
 
 private def withImports (imports types body : String) : String :=
-  "{\"version\": 5, \"source\": \"x.ts\", \"imports\": [" ++ imports ++ "], \"types\": [" ++ types ++ "], \"functions\": [" ++
+  "{\"version\": 6, \"source\": \"x.ts\", \"imports\": [" ++ imports ++ "], \"types\": [" ++ types ++ "], \"functions\": [" ++
     "{\"name\": \"f\", \"params\": [], \"result\": {\"kind\": \"int\"}, \"body\": " ++ body ++ "}]}"
 
 private def recordWith (name field type : String) : String :=
@@ -645,5 +647,35 @@ private def signature (name : String) : String :=
   expectError (withImports (importOf "Lib" "" (signature "f")) "" int1) "function \"f\" is declared more than once"
   expectError (withImports (importOf "Lib" "" s!"{signature "g"}, {signature "g"}") "" int1) "function \"g\" is declared more than once"
   expectError (withImports "{\"source\": \"a.ts\", \"module\": \"A\", \"types\": []}" "" int1) "property not found: functions"
+
+private def choiceOf (values : String) : String := s!"\{\"kind\": \"choice\", \"name\": \"Flag\", \"values\": [{values}]}"
+
+-- A match on a choice compares the variable itself, with the exact text of each value.
+#eval show IO Unit from do
+  let choice := choiceOf "\"all\", \"in-progress\", \"\""
+  let arm (tag : String) := s!"\{\"tag\": {tag}, \"body\": {int1}}"
+  let body ← onlyBody (moduleWith choice (matchFlag (arm "\"in-progress\"") (varJson "y")))
+  check "match on a choice" (same body (.ite (.bin .eq (.var "x") (.str "in-progress")) (.int 1) (.var "y")))
+  let covered ← onlyBody (moduleWith choice (matchFlag s!"{arm "\"all\""}, {arm "\"\""}" "null"))
+  check "match on a choice, no default" (same covered (.ite (.bin .eq (.var "x") (.str "all")) (.int 1) (.int 1)))
+  expectError (moduleWith choice (matchFlag (arm "\"other\"") int1)) "match on \"x\": Ast.Tag.str \"other\" is not a value of \"Flag\""
+  expectError (moduleWith choice (matchFlag (arm "true") int1)) "match on \"x\": Ast.Tag.bool true is not a value of \"Flag\""
+
+#eval show IO Unit from do
+  expectError (moduleWith (choiceOf "") int1) "choice \"Flag\" has fewer than two values"
+  expectError (moduleWith (choiceOf "\"all\"") int1) "choice \"Flag\" has fewer than two values"
+  expectError (moduleWith (choiceOf "\"a\", \"b\", \"a\"") int1) "choice \"Flag\" lists \"a\" more than once"
+  expectError (moduleWith (choiceOf "\"a\", 1") int1) "String expected"
+  expectError (moduleWith "{\"kind\": \"choice\", \"name\": \"Flag\", \"typeParams\": [\"T\"], \"values\": [\"a\", \"b\"]}" int1)
+    "choice \"Flag\" has type parameters"
+  expectError (moduleWith "{\"kind\": \"choice\", \"name\": \"Flag\"}" int1) "property not found: values"
+
+-- Both kinds of text compare by value under `equals`.
+#eval show IO Unit from do
+  let shapeAt (types type : String) : IO Semantics.Expr := onlyBody (moduleWith types (equalsAt type))
+  check "equals at an id" (same (← shapeAt "" "{\"kind\": \"text\"}") (.equals .scalar (.var "x") (.var "y")))
+  check "equals at a choice"
+    (same (← shapeAt (choiceOf "\"a\", \"b\"") "{\"kind\": \"choice\", \"name\": \"Flag\"}") (.equals .scalar (.var "x") (.var "y")))
+  expectError (withBody (equalsAt "{\"kind\": \"choice\", \"name\": \"Flag\"}")) "equals at \"Flag\": not a choice declared before it"
 
 end Ast.Tests

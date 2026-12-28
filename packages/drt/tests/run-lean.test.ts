@@ -56,7 +56,7 @@ const int: AstType = { kind: 'int' }
 const intToInt: AstType = { kind: 'function', params: [int], result: int }
 const x: AstExpr = { kind: 'var', name: 'x' }
 const lib: AstModule = {
-  version: 5,
+  version: 6,
   source: 'lib.theorem.ts',
   types: [],
   functions: [
@@ -64,7 +64,7 @@ const lib: AstModule = {
   ],
 }
 const main: AstModule = {
-  version: 5,
+  version: 6,
   source: 'main.theorem.ts',
   imports: [{ source: 'lib.theorem.ts', module: 'Fixture.Lib', types: [], functions: [{ name: 'double', params: [{ name: 'x', type: int }], result: int }] }],
   types: [],

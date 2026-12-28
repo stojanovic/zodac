@@ -75,7 +75,7 @@ const rejections: readonly { readonly code: string; readonly line: number; reado
     line: 6,
     source: lines(point.trimEnd(), 'export function f(a: bigint): bigint {', '  const p = { x: a, y: a }', '  return p.x', '}'),
   },
-  { code: 'S115', line: 1, source: lines('export function f(a: string): bigint {', '  return 0n', '}') },
+  { code: 'S115', line: 2, source: lines('export function f(a: string): string {', '  return a + a', '}') },
   { code: 'S116', line: 1, source: lines('export function f(a__b: bigint): bigint {', '  return a__b', '}') },
   { code: 'S118', line: 1, source: lines('export function f(a: bigint) {', '  return a', '}') },
   { code: 'S119', line: 1, source: lines('export function f(p: P): bigint {', '  return p.x', '}', 'export type P = {', '  readonly x: bigint', '}') },
@@ -144,13 +144,11 @@ test.each([
   { name: 'a record field named return', source: lines('export type R = {', '  readonly return: bigint', '}'), at: 'S116:2' },
   { name: 'a record field named extends', source: lines('export type R = {', '  readonly extends: bigint', '}'), at: 'S116:2' },
   { name: 'a record field named until, a Lean token', source: lines('export type R = {', '  readonly until: bigint', '}'), at: 'S116:2' },
-  { name: 'a union tag casesOn', source: lines("export type U = { readonly kind: 'casesOn' } | { readonly kind: 'b' }"), at: 'S116:1' },
   { name: 'a function named none', source: lines('export function none(a: bigint): bigint {', '  return a', '}'), at: 'S116:1' },
   { name: 'a type named Option', source: lines('export type Option = {', '  readonly a: bigint', '}'), at: 'S116:1' },
   { name: 'a type named Except', source: lines('export type Except = {', '  readonly a: bigint', '}'), at: 'S116:1' },
   { name: 'a record field named ok, a stdlib export', source: lines('export type R = {', '  readonly ok: boolean', '}'), at: 'S116:2' },
   { name: 'a type named Shape, a Semantics name', source: lines('export type Shape = {', '  readonly a: bigint', '}'), at: 'S116:1' },
-  { name: 'a tag value named range', source: lines("export type U = { readonly kind: 'range' } | { readonly kind: 'b' }"), at: 'S116:1' },
 ])('$name is S116', ({ source, at }) => {
   expect(found(compileSource(source))).toStrictEqual([at])
 })
@@ -393,19 +391,19 @@ test.each([
   },
   {
     rejected: 'a tag',
-    at: 'S116:1:37',
+    at: 'S139:1:37',
     source: [
-      "export type Rule = { readonly kind: 'none' } | { readonly kind: 'paid'; readonly fee: bigint }",
+      "export type Rule = { readonly kind: 'rec' } | { readonly kind: 'paid'; readonly fee: bigint }",
       'export function f(rule: Rule): bigint {',
       '  switch (rule.kind) {',
-      "    case 'none':",
+      "    case 'rec':",
       '      return 0n',
       "    case 'paid':",
       '      return rule.fee',
       '  }',
       '}',
       'export function g(rule: Rule): bigint {',
-      "  if (rule.kind === 'none') return 0n",
+      "  if (rule.kind === 'rec') return 0n",
       '  return 1n',
       '}',
     ],
@@ -1433,7 +1431,7 @@ test.each([
 
 test.each([
   { name: '(s).r in a narrowed arm takes the plain record-field path', value: "s.kind === 'circle' ? (s).r : 0n", diagnostics: ['S112:5:32'] },
-  { name: 's?.kind is not a tag test', value: "s?.kind === 'circle' ? 1n : 0n", diagnostics: ['S105:5:10', 'S115:5:22'] },
+  { name: 's?.kind is not a tag test', value: "s?.kind === 'circle' ? 1n : 0n", diagnostics: ['S105:5:10'] },
 ])('$name', ({ value, diagnostics }) => {
   const source = lines(shape.trimEnd(), 'export function f(s: Figure): bigint {', `  return ${value}`, '}')
   expect(foundAt(compileSource(source))).toStrictEqual(diagnostics)

@@ -1,28 +1,34 @@
 import type { AstType, AstTypeDecl } from '../ast.ts'
 import { ts } from '../checker.ts'
 import { type Receiver, receiverOf, reject, type Site } from '../context.ts'
-import { instantiate, join, letIn, sameType, type Typed } from '../typed.ts'
+import { instantiate, isId, join, letIn, sameType, textsMeet, type Typed, type Types } from '../typed.ts'
 import type { Test } from './conditional.ts'
 import { stripParens, tagLiteral } from './literal.ts'
 
 type UnionDecl = Extract<AstTypeDecl, { readonly kind: 'union' }>
 
+type ChoiceDecl = Extract<AstTypeDecl, { readonly kind: 'choice' }>
+
 type UnionType = Extract<AstType, { readonly kind: 'union' }>
 
-type Subject = { readonly on: string; readonly decl: UnionDecl }
+// What a match tests: the tag of a union variable, or a variable that holds fixed text.
+type Subject = { readonly on: string; readonly decl: UnionDecl | ChoiceDecl }
 
 type CaseBody = { readonly site: Site; readonly statements: readonly ts.Statement[]; readonly owner: ts.Node }
 
 type Arm = { readonly tag: string | boolean; readonly body: Typed }
 
-function tagsOf(decl: UnionDecl): readonly (string | boolean | undefined)[] {
+function tagsOf(decl: UnionDecl | ChoiceDecl): readonly (string | boolean | undefined)[] {
+  if (decl.kind === 'choice') return decl.values
   return decl.variants.map((variant) => {
     const type = variant.fields.find((field) => field.name === decl.tag)?.type
     return type?.kind === 'literal' ? type.value : undefined
   })
 }
 
+// A fixed value has no fields that knowing it would give access to.
 function narrow(site: Site, subject: Subject, variant: string | boolean): Site {
+  if (subject.decl.kind === 'choice') return site
   return { ...site, narrowings: new Map(site.narrowings).set(subject.on, { variant }) }
 }
 
@@ -40,10 +46,20 @@ function subjectOf(site: Site, node: ts.Expression): Subject | null | undefined 
   return { on: receiver.name, decl }
 }
 
-function match(subject: Subject, arms: readonly Arm[], otherwise: Typed | null): Typed | undefined {
+// A variable that holds fixed text. One whose type's declaration failed is `null`: already reported.
+function choiceOf(site: Site, node: ts.Expression): Subject | null | undefined {
+  const variable = stripParens(node)
+  const type = ts.isIdentifier(variable) ? site.scope.get(variable.text) : undefined
+  if (!ts.isIdentifier(variable) || type === undefined || !('name' in type) || !site.ctx.types.has(type.name)) return undefined
+  const decl = site.ctx.types.get(type.name)
+  if (decl === undefined) return null
+  return decl.kind === 'choice' ? { on: variable.text, decl } : undefined
+}
+
+function match(types: Types, subject: Subject, { arms, otherwise }: { readonly arms: readonly Arm[]; readonly otherwise: Typed | null }): Typed | undefined {
   const [first, ...others] = [...arms.map((arm) => arm.body), ...(otherwise === null ? [] : [otherwise])]
   if (first === undefined) return undefined
-  const type = others.reduce<AstType>((joined, body) => join(joined, body.type), first.type)
+  const type = others.reduce<AstType>((joined, body) => join(types, joined, body.type), first.type)
   return { kind: 'match', type, on: subject.on, union: subject.decl.name, arms, default: otherwise }
 }
 
@@ -78,19 +94,40 @@ export function tagTest(site: Site, cond: ts.Expression): Test | undefined {
   if (compared === undefined) return undefined
   const { access, literal, tag, equal } = compared
   const subject = subjectOf(site, access)
-  if (subject === undefined) return readTagTest(site, compared)
+  if (subject === undefined) return readTagTest(site, compared) ?? textTest(site, compared)
   const failed: Test = { then: site, else: site, build: undefined }
   if (subject === null || !isTested(site, subject.decl, { tag, literal })) return failed
   const arm = narrow(site, subject, tag)
-  const build = (body: Typed, otherwise: Typed) => match(subject, [{ tag, body }], otherwise)
+  const build = (body: Typed, otherwise: Typed) => match(site.ctx.types, subject, { arms: [{ tag, body }], otherwise })
   if (equal) return { then: arm, else: site, build }
   return { then: site, else: arm, build: (then, otherwise) => build(otherwise, then) }
 }
 
-function isTested(site: Site, decl: UnionDecl, { tag, literal }: Pick<TagComparison, 'tag' | 'literal'>): boolean {
+/** A value compared with a string that is no union's tag: a match on fixed text, bound first unless it is a variable. */
+function textTest(site: Site, { access, literal, tag, equal }: TagComparison): Test | undefined {
+  if (typeof tag !== 'string') return undefined
+  const { ctx, scope, narrowings } = site
+  const failed: Test = { then: site, else: site, build: undefined }
+  const value = ctx.compile.expr({ ctx, scope, narrowings }, access)
+  if (value === undefined) return failed
+  const decl = value.type.kind === 'choice' ? ctx.types.get(value.type.name) : undefined
+  if (decl?.kind !== 'choice') {
+    reject(ctx, isId(ctx.types, value.type) ? 'S140' : 'S107', literal.parent)
+    return failed
+  }
+  if (!isTested(site, decl, { tag, literal })) return failed
+  const on = value.kind === 'var' ? value.name : 'choice__read'
+  const build = (then: Typed, otherwise: Typed) => {
+    const matched = match(ctx.types, { on, decl }, { arms: [{ tag, body: equal ? then : otherwise }], otherwise: equal ? otherwise : then })
+    return matched === undefined || value.kind === 'var' ? matched : letIn(value.type, { name: on, value, body: matched })
+  }
+  return { then: site, else: site, build }
+}
+
+function isTested(site: Site, decl: UnionDecl | ChoiceDecl, { tag, literal }: Pick<TagComparison, 'tag' | 'literal'>): boolean {
   if (!tagsOf(decl).includes(tag)) reject(site.ctx, 'S126', literal)
   // With one variant the default would cover none, and Lean rejects a redundant alternative.
-  else if (decl.variants.length < 2) reject(site.ctx, 'S112', literal.parent)
+  else if (tagsOf(decl).length < 2) reject(site.ctx, 'S112', literal.parent)
   else return true
   return false
 }
@@ -113,7 +150,7 @@ function readTagTest(site: Site, { access, literal, tag, equal }: TagComparison)
   if (value === undefined) return unnarrowed(undefined)
   return unnarrowed((then, otherwise) => {
     const on = value.kind === 'var' ? value.name : 'union__read'
-    const matched = match({ on, decl }, [{ tag, body: equal ? then : otherwise }], equal ? otherwise : then)
+    const matched = match(ctx.types, { on, decl }, { arms: [{ tag, body: equal ? then : otherwise }], otherwise: equal ? otherwise : then })
     return matched === undefined || value.kind === 'var' ? matched : letIn(value.type, { name: on, value, body: matched })
   })
 }
@@ -160,9 +197,10 @@ function caseStatements(clause: ts.CaseOrDefaultClause): readonly ts.Statement[]
 
 export function compileSwitch(site: Site, node: ts.SwitchStatement, compileCase: (body: CaseBody) => Typed | undefined): Typed | undefined {
   const { ctx } = site
-  const subject = subjectOf(site, node.expression)
+  const tagged = subjectOf(site, node.expression)
+  const subject = tagged === undefined ? choiceOf(site, node.expression) : tagged
   if (subject === null) return undefined
-  if (subject === undefined) return reject(ctx, 'S112', node.expression)
+  if (subject === undefined) return reject(ctx, holdsId(site, node.expression) ? 'S140' : 'S112', node.expression)
   const tags = tagsOf(subject.decl)
   const seen = new Set<string | boolean>()
   const arms: Arm[] = []
@@ -190,7 +228,14 @@ export function compileSwitch(site: Site, node: ts.SwitchStatement, compileCase:
   const redundant = defaultClause !== undefined && missing.length === 0
   if (redundant) reject(ctx, 'S112', defaultClause)
   const [otherwise] = defaults
-  return failed || uncovered || redundant ? undefined : match(subject, arms, otherwise ?? null)
+  const types = [...arms.map((arm) => arm.body.type), ...defaults.map((body) => body.type)]
+  if (types.some((type, i) => types.slice(0, i).some((earlier) => !textsMeet(ctx.types, earlier, type)))) return reject(ctx, 'S140', node)
+  return failed || uncovered || redundant ? undefined : match(ctx.types, subject, { arms, otherwise: otherwise ?? null })
+}
+
+function holdsId(site: Site, node: ts.Expression): boolean {
+  const type = fieldType(site, node)
+  return type !== undefined && isId(site.ctx.types, type)
 }
 
 function caseTag(clause: ts.CaseClause, tags: readonly (string | boolean | undefined)[]): string | boolean | undefined {

@@ -57,6 +57,23 @@ def throwAll (errors : List String) : IO Unit :=
       mismatch s!"{path}/Equiv.lean" equiv (renderEquiv m moduleName))
   throwAll errors.flatten
 
+-- A plain word that is no token of Lean's own table keeps its form, as every tag accepted before quoting did; each token and
+-- each text that is no word is quoted.
+#eval show Lean.MetaM Unit from do
+  let env ← Lean.getEnv
+  let isWord (s : String) : Bool := s.toList.head?.any Char.isAlpha && s.toList.all fun c => c.isAlphanum || c == '_'
+  let tokens := ((Lean.Parser.getTokenTable env).values.filter isWord).toList
+  if tokens.length < 100 then throwError "the token table was read wrong"
+  let kept := tokens.filter fun t => writeName t != s!"«{t}»"
+  unless kept.isEmpty do throwError "tokens written plainly: {kept}"
+  let words := env.constants.fold (init := #[]) fun found n _ => match n with
+    | .str _ s => if isWord s && !tokens.contains s then found.push s else found
+    | _ => found
+  if words.size < 10000 then throwError "only {words.size} names were read from the environment"
+  if let some w := words.find? (fun w => writeName w != w) then throwError "{w} is quoted, and needs no quotes"
+  for text in ["", "2xx", "in-progress", "people:read", "a b", "_x", "é", "🙂", "a.b", "«"] do
+    unless writeName text == s!"«{text}»" do throwError "{repr text} is written {writeName text}"
+
 def v (x : String) : Expr := .var x
 
 def ints (names : List String) : List Ast.Param := names.map (⟨·, .int⟩)
@@ -659,6 +676,27 @@ private def item : Ast.TypeDecl := .record "Item" [⟨"flag", .union "Flag"⟩, 
   (if defs.contains "EncodeNotNull Opt" || defs.contains "EqualsEncode Opt" || defs.contains "EqualsEncode loopy"
     then [s!"instance for a type that is neither nullable nor compared in:\n{defs}"] else []) ++
   missing (renderEquiv m "T") ["  translation_call loopy__ast [loopy__ast, loopy, ← loopy__loop1.encode__mk]"]
+
+-- A choice is an inductive type of its texts. A constructor named like something the lemmas use is protected, a comparison
+-- has one arm for the rest, and the evaluated body names each text by its constant, so equal texts of two types stay apart.
+#eval throwAll <|
+  let types : List Ast.TypeDecl := [.choice "State" ["open", "in-progress", "Kind"], .choice "Kind" ["a\"b", "encode", "open"], .brand "Id" .text none]
+  let f : Ast.Function := {
+    name := "f", params := [⟨"s", .choice "State"⟩, ⟨"id", .brand "Id"⟩, ⟨"other", .text⟩], result := .nullable (.choice "Kind")
+    body := .match_ "s" "State" none [(.str "open", .str "open" (some "Kind"))] (some (.ite (.bin .eq (v "id") (v "other")) (.str "a\"b" (some "Kind")) .null)) }
+  missing (renderDefs (moduleOf types [f]) "T") [
+    "  | «open»", "  | «in-progress»", "  | protected Kind", "  | «a\"b»", "  | protected encode",
+    "abbrev Id := String",
+    "def State.text__open : String := \"open\"",
+    "@[translation_simp] theorem State.encode__open : Value.str State.text__open = encode State.«open» := rfl",
+    "@[translation_simp] theorem Kind.«encode__a\"b» : Value.str Kind.«text__a\"b» = encode Kind.«a\"b» := rfl",
+    "@[translation_def] def f (s : State) (id : Id) (other : String) : Option Kind :=",
+    "  | .«open» => some .«open»",
+    "  | _ =>",
+    "    if id = other then",
+    "      some .«a\"b»",
+    "  body := .ite (.bin .eq (.var \"s\") (.str State.text__open)) (.str Kind.text__open) " ++
+      "(.ite (.bin .eq (.var \"id\") (.var \"other\")) (.str Kind.«text__a\"b») (.null))"]
 
 -- A match arm binds a field read inside a collection form's body or argument; an item named like the subject hides it.
 #eval throwAll <|

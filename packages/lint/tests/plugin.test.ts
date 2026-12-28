@@ -234,6 +234,25 @@ const NAMES = [
   '',
 ]
 
+const TEXTS = [
+  // oxlint counts a column in bytes, so the value with » is the last.
+  "export type State = 'open' | 'in-progress' | 'rec' | 'encode__x' | 'a»b'",
+  "export type Kind = { readonly kind: 'people:read' } | { readonly kind: 'ofNat_ctorIdx' }",
+  "export type Step = 'first' | 'last'",
+  '',
+  'export function next(step: Step, id: string, ids: readonly string[]): Step {',
+  '  switch (step) {',
+  "    case 'first':",
+  "      return ids.includes(id) ? 'last' : step",
+  "    case 'first':",
+  "      return 'first'",
+  '    default:',
+  '      return step',
+  '  }',
+  '}',
+  '',
+]
+
 const READONLY = [
   'export type Point = { x: bigint; readonly ys: bigint[] }',
   '',
@@ -527,12 +546,11 @@ type Sample = {
 
 const SAMPLES: readonly Sample[] = [
   {
-    name: 'S116 at an invalid or reserved type, field, tag, function, parameter, const, loop item and callback parameter name',
+    name: 'S116 at an invalid or reserved type, field, function, parameter, const, loop item and callback parameter name, not at a tag',
     source: NAMES,
     matchesFrontend: true,
     expected: [
       expected('3:13 subset/lean-names', 'S116', 'Two__parts'),
-      expected('3:43 subset/lean-names', 'S116', "'two words'"),
       expected('3:65 subset/lean-names', 'S116', 'match'),
       expected('5:17 subset/lean-names', 'S116', 'encode'),
       expected('5:24 subset/lean-names', 'S116', 'x_'),
@@ -540,6 +558,18 @@ const SAMPLES: readonly Sample[] = [
       expected('10:9 subset/lean-names', 'S116', 'rfl'),
       expected('10:27 subset/lean-names', 'S116', 'some'),
       expected('11:22 subset/lean-names', 'S116', 'Option'),
+    ],
+  },
+  {
+    name: 'S139 at a tag or fixed value Lean cannot name, and S126 at a repeated case of a switch on fixed text',
+    source: TEXTS,
+    matchesFrontend: true,
+    expected: [
+      expected('1:46 subset/lean-values', 'S139', "'rec'"),
+      expected('1:54 subset/lean-values', 'S139', "'encode__x'"),
+      expected('1:68 subset/lean-values', 'S139', "'a»b'"),
+      expected('2:72 subset/lean-values', 'S139', "'ofNat_ctorIdx'"),
+      expected('9:5 subset/distinct-cases', 'S126', "case 'first':\n      return 'first'"),
     ],
   },
   {
@@ -685,7 +715,7 @@ const SAMPLES: readonly Sample[] = [
   },
 ]
 
-const FRONTEND_CODES: ReadonlySet<string> = new Set(['S108', 'S111', 'S113', 'S114', 'S116', 'S118', 'S119', 'S120', 'S125', 'S126', 'S132', 'S133'])
+const FRONTEND_CODES: ReadonlySet<string> = new Set(['S108', 'S111', 'S113', 'S114', 'S116', 'S118', 'S119', 'S120', 'S125', 'S126', 'S132', 'S133', 'S139'])
 
 function frontendDiagnostics(file: string, others: Readonly<Record<string, string>> = {}): readonly Diagnostic[] {
   const modules = Object.fromEntries(Object.keys(others).map((name, i) => [name, `Other${i}`]))

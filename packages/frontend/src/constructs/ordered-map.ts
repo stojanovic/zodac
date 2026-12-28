@@ -30,7 +30,7 @@ export function compileSet(site: Site, node: ts.CallExpression): Typed | undefin
   const keyed = compileKeyed(site, node, expected)
   const value = argument(site, node.arguments[2], keyed?.type.value)
   if (keyed === undefined || value === undefined) return undefined
-  if (!sameType(join(keyed.type.value, value.type), keyed.type.value)) return reject(site.ctx, 'S112', node)
+  if (!sameType(join(site.ctx.types, keyed.type.value, value.type), keyed.type.value)) return reject(site.ctx, 'S112', node)
   return { kind: 'set', type: keyed.type, map: keyed.map, key: keyed.key, value }
 }
 
@@ -61,6 +61,6 @@ function compileKeyed(site: Site, node: ts.CallExpression, expected?: MapType): 
   const map = argument(site, mapNode, expected)
   const key = argument(site, keyNode, INT)
   if (map === undefined || key === undefined) return undefined
-  if (map.type.kind !== 'orderedMap' || !isInt(key.type)) return reject(site.ctx, 'S112', node)
+  if (map.type.kind !== 'orderedMap' || !isInt(site.ctx.types, key.type)) return reject(site.ctx, 'S112', node)
   return { map, type: map.type, key }
 }

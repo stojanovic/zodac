@@ -1,6 +1,6 @@
 import { ts } from '../checker.ts'
 import { bind, type Context, declareLocal, reject, type Site } from '../context.ts'
-import { BOOL, INT, instantiate, isInt, mentions, parts, sameType, type Type, type Typed } from '../typed.ts'
+import { BOOL, INT, instantiate, isInt, isText, letIn, mentions, parts, sameType, type Type, type Typed } from '../typed.ts'
 import { applyCallback, type CallArguments, type Callback } from './fold.ts'
 
 type CallbackBody = { readonly callback: Callback | undefined; readonly element: Type | undefined; readonly expected: Type | undefined }
@@ -17,6 +17,26 @@ export function compileMap(site: Site, _node: ts.CallExpression, args: CallArgum
   const expected = site.expected?.kind === 'array' ? site.expected.element : undefined
   const method = compileItemMethod(site, args, expected)
   return method === undefined ? undefined : { kind: 'map', type: { kind: 'array', element: method.body.type }, ...method }
+}
+
+// `xs.includes(v)` as `xs.some((x) => x === v)`, with v bound before the list is read. JavaScript finds a record by reference and has
+// no null in these lists to find, so the items are the values === compares.
+export function compileIncludes(site: Site, node: ts.CallExpression, { receiver: array }: CallArguments): Typed | undefined {
+  const { types } = site.ctx
+  const element = array === undefined ? undefined : elementOf(array)
+  const value = argument(site, node.arguments[0], element)
+  if (array === undefined || element === undefined || value === undefined) return undefined
+  const ints = isInt(types, element) && isInt(types, value.type)
+  const comparable = ints || element.kind === 'bool' || isText(types, element)
+  if (!comparable) return reject(site.ctx, 'S107', node)
+  if (!ints && !sameType(element, value.type)) return reject(site.ctx, 'S140', node)
+  const item = 'includes__item'
+  const name = 'includes__value'
+  const held = value.kind === 'var' || value.kind === 'int' || value.kind === 'bool' || value.kind === 'str'
+  const right: Typed = held ? value : { kind: 'var', type: value.type, name }
+  const body: Typed = { kind: 'cmp', type: BOOL, op: 'eq', left: { kind: 'var', type: element, name: item }, right }
+  const found: Typed = { kind: 'some', type: BOOL, array, item, body }
+  return held ? found : letIn(value.type, { name, value, body: found })
 }
 
 export function compileFilter(site: Site, node: ts.CallExpression, args: CallArguments): Typed | undefined {
@@ -65,7 +85,8 @@ function compileExtremum(site: Site, node: ts.CallExpression, op: 'min' | 'max')
   const left = argument(site, leftNode, INT)
   const right = argument(site, rightNode, INT)
   if (left === undefined || right === undefined) return undefined
-  return isInt(left.type) && isInt(right.type) ? { kind: 'bin', type: INT, op, left, right } : reject(site.ctx, 'S112', node)
+  const ints = isInt(site.ctx.types, left.type) && isInt(site.ctx.types, right.type)
+  return ints ? { kind: 'bin', type: INT, op, left, right } : reject(site.ctx, 'S112', node)
 }
 
 // Each run of plain items is one `array`, and the runs and spread arrays are joined left to right by `concat`. The element type is
@@ -116,13 +137,16 @@ export function compileConcat(site: Site, node: ts.CallExpression, { receiver: l
 
 // No subset record has a field named length, a reserved name, so a .length that type-checks reads an array's JavaScript length.
 export function compileRawLength(site: Site, node: ts.PropertyAccessExpression): Typed | undefined {
-  return argument(site, node.expression) === undefined ? undefined : reject(site.ctx, 'S127', node)
+  const receiver = argument(site, node.expression)
+  if (receiver === undefined) return undefined
+  return reject(site.ctx, isText(site.ctx.types, receiver.type) ? 'S115' : 'S127', node)
 }
 
 // S127's rewrite names the array wrappers, so it applies only to an array; any other `x[i]` is outside the subset.
 export function compileElementAccess(site: Site, node: ts.ElementAccessExpression): Typed | undefined {
   const receiver = argument(site, node.expression)
   if (receiver === undefined) return undefined
+  if (isText(site.ctx.types, receiver.type)) return reject(site.ctx, 'S115', node)
   return reject(site.ctx, receiver.type.kind === 'array' ? 'S127' : 'S112', node)
 }
 
@@ -139,7 +163,7 @@ export function compileElementAt(site: Site, node: ts.CallExpression): Typed | u
   const index = argument(site, indexNode, INT)
   if (array === undefined || index === undefined) return undefined
   const element = elementOf(array)
-  if (element === undefined || element.kind === 'nullable' || !isInt(index.type)) return reject(site.ctx, 'S112', node)
+  if (element === undefined || element.kind === 'nullable' || !isInt(site.ctx.types, index.type)) return reject(site.ctx, 'S112', node)
   return { kind: 'elementAt', type: { kind: 'nullable', inner: element }, array, index }
 }
 
@@ -149,7 +173,7 @@ export function compileSlice(site: Site, node: ts.CallExpression): Typed | undef
   const start = argument(site, startNode, INT)
   const end = argument(site, endNode, INT)
   if (array === undefined || start === undefined || end === undefined) return undefined
-  if (array.type.kind !== 'array' || !isInt(start.type) || !isInt(end.type)) return reject(site.ctx, 'S112', node)
+  if (array.type.kind !== 'array' || !isInt(site.ctx.types, start.type) || !isInt(site.ctx.types, end.type)) return reject(site.ctx, 'S112', node)
   return { kind: 'slice', type: array.type, array, start, end }
 }
 
@@ -158,7 +182,7 @@ export function compileRange(site: Site, node: ts.CallExpression): Typed | undef
   const start = argument(site, startNode, INT)
   const end = argument(site, endNode, INT)
   if (start === undefined || end === undefined) return undefined
-  if (!isInt(start.type) || !isInt(end.type)) return reject(site.ctx, 'S112', node)
+  if (!isInt(site.ctx.types, start.type) || !isInt(site.ctx.types, end.type)) return reject(site.ctx, 'S112', node)
   return { kind: 'range', type: { kind: 'array', element: INT }, start, end }
 }
 
@@ -167,7 +191,8 @@ export function compileSortBy(site: Site, node: ts.CallExpression, { callbacks }
   if (array !== undefined && array.type.kind !== 'array') return reject(site.ctx, 'S112', node)
   const key = compileCallback(site, { callback: callbacks[0], element: array === undefined ? undefined : elementOf(array), expected: INT })
   if (array === undefined || key === undefined) return undefined
-  return isInt(key.body.type) ? { kind: 'sortBy', type: array.type, array, item: key.item, key: key.body } : reject(site.ctx, 'S112', node)
+  if (!isInt(site.ctx.types, key.body.type)) return reject(site.ctx, 'S112', node)
+  return { kind: 'sortBy', type: array.type, array, item: key.item, key: key.body }
 }
 
 // The right operand takes the left one's type as expected, so equals(x, null) types the null as x's nullable. Lean decides

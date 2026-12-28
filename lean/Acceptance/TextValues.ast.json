@@ -1,0 +1,5221 @@
+{
+  "version": 6,
+  "source": "examples/golden/fixtures/text-values.theorem.ts",
+  "types": [
+    {
+      "kind": "brand",
+      "name": "WorkerId",
+      "base": {
+        "kind": "text"
+      },
+      "check": null
+    },
+    {
+      "kind": "choice",
+      "name": "State",
+      "values": [
+        "open",
+        "in-progress",
+        "people:read",
+        "2xx",
+        "not \"found\"",
+        "done"
+      ]
+    },
+    {
+      "kind": "choice",
+      "name": "Kind",
+      "values": [
+        "medical",
+        "payroll",
+        "encode",
+        "State",
+        "🙂"
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Hold",
+      "fields": [
+        {
+          "name": "owner",
+          "type": {
+            "kind": "text"
+          }
+        },
+        {
+          "name": "worker",
+          "type": {
+            "kind": "brand",
+            "name": "WorkerId"
+          }
+        },
+        {
+          "name": "state",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        },
+        {
+          "name": "kind",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "choice",
+              "name": "Kind"
+            }
+          }
+        },
+        {
+          "name": "days",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "Owner",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "team-lead"
+              }
+            },
+            {
+              "name": "id",
+              "type": {
+                "kind": "brand",
+                "name": "WorkerId"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "end"
+              }
+            },
+            {
+              "name": "state",
+              "type": {
+                "kind": "choice",
+                "name": "State"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "Hold"
+              }
+            },
+            {
+              "name": "hold",
+              "type": {
+                "kind": "record",
+                "name": "Hold"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "choice",
+      "name": "Paid",
+      "values": [
+        "sick",
+        "vacation"
+      ]
+    },
+    {
+      "kind": "choice",
+      "name": "Leave",
+      "values": [
+        "sick",
+        "vacation",
+        "other",
+        "unpaid-leave"
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "Rule",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "sick"
+              }
+            },
+            {
+              "name": "most",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "other"
+              }
+            },
+            {
+              "name": "leave",
+              "type": {
+                "kind": "choice",
+                "name": "Leave"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "choice",
+      "name": "Letter",
+      "values": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h",
+        "i",
+        "j",
+        "k",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "v",
+        "w"
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "loopBoth__loop1",
+      "fields": [
+        {
+          "name": "days__loop1",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "owner__loop1",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "text"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "sameId",
+      "params": [
+        {
+          "name": "a",
+          "type": {
+            "kind": "text"
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "kind": "text"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "cmp",
+        "op": "eq",
+        "left": {
+          "kind": "var",
+          "name": "a"
+        },
+        "right": {
+          "kind": "var",
+          "name": "b"
+        }
+      }
+    },
+    {
+      "name": "otherWorker",
+      "params": [
+        {
+          "name": "a",
+          "type": {
+            "kind": "brand",
+            "name": "WorkerId"
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "kind": "brand",
+            "name": "WorkerId"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "cmp",
+        "op": "ne",
+        "left": {
+          "kind": "var",
+          "name": "a"
+        },
+        "right": {
+          "kind": "var",
+          "name": "b"
+        }
+      }
+    },
+    {
+      "name": "keepWorker",
+      "params": [
+        {
+          "name": "a",
+          "type": {
+            "kind": "brand",
+            "name": "WorkerId"
+          }
+        }
+      ],
+      "result": {
+        "kind": "brand",
+        "name": "WorkerId"
+      },
+      "body": {
+        "kind": "var",
+        "name": "a"
+      }
+    },
+    {
+      "name": "ownerOf",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        }
+      ],
+      "result": {
+        "kind": "text"
+      },
+      "body": {
+        "kind": "field",
+        "record": {
+          "kind": "var",
+          "name": "h"
+        },
+        "name": "owner"
+      }
+    },
+    {
+      "name": "daysOf",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        },
+        {
+          "name": "id",
+          "type": {
+            "kind": "brand",
+            "name": "WorkerId"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "and",
+          "left": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "h"
+              },
+              "name": "worker"
+            },
+            "right": {
+              "kind": "var",
+              "name": "id"
+            }
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "gt",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "h"
+              },
+              "name": "days"
+            },
+            "right": {
+              "kind": "int",
+              "value": "0"
+            }
+          }
+        },
+        "then": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "h"
+          },
+          "name": "days"
+        },
+        "else": {
+          "kind": "int",
+          "value": "0"
+        }
+      }
+    },
+    {
+      "name": "pickId",
+      "params": [
+        {
+          "name": "a",
+          "type": {
+            "kind": "text"
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "kind": "text"
+          }
+        },
+        {
+          "name": "flag",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ],
+      "result": {
+        "kind": "text"
+      },
+      "body": {
+        "kind": "let",
+        "name": "picked",
+        "type": {
+          "kind": "text"
+        },
+        "value": {
+          "kind": "if",
+          "cond": {
+            "kind": "var",
+            "name": "flag"
+          },
+          "then": {
+            "kind": "var",
+            "name": "a"
+          },
+          "else": {
+            "kind": "var",
+            "name": "b"
+          }
+        },
+        "body": {
+          "kind": "var",
+          "name": "picked"
+        }
+      }
+    },
+    {
+      "name": "idOrNull",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        },
+        {
+          "name": "id",
+          "type": {
+            "kind": "text"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "text"
+        }
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "ne",
+          "left": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "h"
+            },
+            "name": "owner"
+          },
+          "right": {
+            "kind": "var",
+            "name": "id"
+          }
+        },
+        "then": {
+          "kind": "null"
+        },
+        "else": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "h"
+          },
+          "name": "owner"
+        }
+      }
+    },
+    {
+      "name": "firstOr",
+      "params": [
+        {
+          "name": "ids",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "text"
+            }
+          }
+        },
+        {
+          "name": "fallback",
+          "type": {
+            "kind": "text"
+          }
+        }
+      ],
+      "result": {
+        "kind": "text"
+      },
+      "body": {
+        "kind": "let",
+        "name": "first",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "text"
+          }
+        },
+        "value": {
+          "kind": "elementAt",
+          "array": {
+            "kind": "var",
+            "name": "ids"
+          },
+          "index": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "body": {
+          "kind": "coalesce",
+          "value": {
+            "kind": "var",
+            "name": "first"
+          },
+          "fallback": {
+            "kind": "var",
+            "name": "fallback"
+          }
+        }
+      }
+    },
+    {
+      "name": "presentId",
+      "params": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "text"
+            }
+          }
+        },
+        {
+          "name": "other",
+          "type": {
+            "kind": "text"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "id"
+        },
+        "then": {
+          "kind": "bool",
+          "value": false
+        },
+        "else": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "var",
+              "name": "id"
+            },
+            "right": {
+              "kind": "var",
+              "name": "other"
+            }
+          },
+          "then": {
+            "kind": "bool",
+            "value": true
+          },
+          "else": {
+            "kind": "bool",
+            "value": false
+          }
+        }
+      }
+    },
+    {
+      "name": "hasId",
+      "params": [
+        {
+          "name": "ids",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "text"
+            }
+          }
+        },
+        {
+          "name": "id",
+          "type": {
+            "kind": "text"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "some",
+        "array": {
+          "kind": "var",
+          "name": "ids"
+        },
+        "item": "includes__item",
+        "body": {
+          "kind": "cmp",
+          "op": "eq",
+          "left": {
+            "kind": "var",
+            "name": "includes__item"
+          },
+          "right": {
+            "kind": "var",
+            "name": "id"
+          }
+        }
+      }
+    },
+    {
+      "name": "hasWorker",
+      "params": [
+        {
+          "name": "ids",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "brand",
+              "name": "WorkerId"
+            }
+          }
+        },
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "let",
+        "name": "includes__value",
+        "type": {
+          "kind": "brand",
+          "name": "WorkerId"
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "h"
+          },
+          "name": "worker"
+        },
+        "body": {
+          "kind": "some",
+          "array": {
+            "kind": "var",
+            "name": "ids"
+          },
+          "item": "includes__item",
+          "body": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "var",
+              "name": "includes__item"
+            },
+            "right": {
+              "kind": "var",
+              "name": "includes__value"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "keptOwner",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        },
+        {
+          "name": "ids",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "text"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "text"
+        }
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "let",
+          "name": "includes__value",
+          "type": {
+            "kind": "text"
+          },
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "h"
+            },
+            "name": "owner"
+          },
+          "body": {
+            "kind": "some",
+            "array": {
+              "kind": "var",
+              "name": "ids"
+            },
+            "item": "includes__item",
+            "body": {
+              "kind": "cmp",
+              "op": "eq",
+              "left": {
+                "kind": "var",
+                "name": "includes__item"
+              },
+              "right": {
+                "kind": "var",
+                "name": "includes__value"
+              }
+            }
+          }
+        },
+        "then": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "h"
+          },
+          "name": "owner"
+        },
+        "else": {
+          "kind": "null"
+        }
+      }
+    },
+    {
+      "name": "hasDays",
+      "params": [
+        {
+          "name": "days",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "or",
+        "left": {
+          "kind": "let",
+          "name": "includes__value",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "1"
+            }
+          },
+          "body": {
+            "kind": "some",
+            "array": {
+              "kind": "var",
+              "name": "days"
+            },
+            "item": "includes__item",
+            "body": {
+              "kind": "cmp",
+              "op": "eq",
+              "left": {
+                "kind": "var",
+                "name": "includes__item"
+              },
+              "right": {
+                "kind": "var",
+                "name": "includes__value"
+              }
+            }
+          }
+        },
+        "right": {
+          "kind": "some",
+          "array": {
+            "kind": "var",
+            "name": "days"
+          },
+          "item": "includes__item",
+          "body": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "var",
+              "name": "includes__item"
+            },
+            "right": {
+              "kind": "int",
+              "value": "7"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "hasFlag",
+      "params": [
+        {
+          "name": "flags",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "name": "flag",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "or",
+        "left": {
+          "kind": "let",
+          "name": "includes__value",
+          "type": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "not",
+            "operand": {
+              "kind": "var",
+              "name": "flag"
+            }
+          },
+          "body": {
+            "kind": "some",
+            "array": {
+              "kind": "var",
+              "name": "flags"
+            },
+            "item": "includes__item",
+            "body": {
+              "kind": "cmp",
+              "op": "eq",
+              "left": {
+                "kind": "var",
+                "name": "includes__item"
+              },
+              "right": {
+                "kind": "var",
+                "name": "includes__value"
+              }
+            }
+          }
+        },
+        "right": {
+          "kind": "some",
+          "array": {
+            "kind": "var",
+            "name": "flags"
+          },
+          "item": "includes__item",
+          "body": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "var",
+              "name": "includes__item"
+            },
+            "right": {
+              "kind": "bool",
+              "value": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "isOpen",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "match",
+        "on": "s",
+        "union": "State",
+        "arms": [
+          {
+            "tag": "open",
+            "body": {
+              "kind": "bool",
+              "value": true
+            }
+          }
+        ],
+        "default": {
+          "kind": "bool",
+          "value": false
+        }
+      }
+    },
+    {
+      "name": "notProgress",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        },
+        {
+          "name": "flag",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "and",
+        "left": {
+          "kind": "match",
+          "on": "s",
+          "union": "State",
+          "arms": [
+            {
+              "tag": "in-progress",
+              "body": {
+                "kind": "bool",
+                "value": false
+              }
+            }
+          ],
+          "default": {
+            "kind": "bool",
+            "value": true
+          }
+        },
+        "right": {
+          "kind": "var",
+          "name": "flag"
+        }
+      }
+    },
+    {
+      "name": "eitherState",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "or",
+        "left": {
+          "kind": "or",
+          "left": {
+            "kind": "match",
+            "on": "s",
+            "union": "State",
+            "arms": [
+              {
+                "tag": "people:read",
+                "body": {
+                  "kind": "bool",
+                  "value": true
+                }
+              }
+            ],
+            "default": {
+              "kind": "bool",
+              "value": false
+            }
+          },
+          "right": {
+            "kind": "match",
+            "on": "s",
+            "union": "State",
+            "arms": [
+              {
+                "tag": "2xx",
+                "body": {
+                  "kind": "bool",
+                  "value": true
+                }
+              }
+            ],
+            "default": {
+              "kind": "bool",
+              "value": false
+            }
+          }
+        },
+        "right": {
+          "kind": "not",
+          "operand": {
+            "kind": "match",
+            "on": "s",
+            "union": "State",
+            "arms": [
+              {
+                "tag": "not \"found\"",
+                "body": {
+                  "kind": "bool",
+                  "value": false
+                }
+              }
+            ],
+            "default": {
+              "kind": "bool",
+              "value": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "stateRank",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "match",
+        "on": "s",
+        "union": "State",
+        "arms": [
+          {
+            "tag": "open",
+            "body": {
+              "kind": "int",
+              "value": "1"
+            }
+          },
+          {
+            "tag": "in-progress",
+            "body": {
+              "kind": "int",
+              "value": "2"
+            }
+          },
+          {
+            "tag": "people:read",
+            "body": {
+              "kind": "int",
+              "value": "3"
+            }
+          },
+          {
+            "tag": "2xx",
+            "body": {
+              "kind": "int",
+              "value": "4"
+            }
+          },
+          {
+            "tag": "not \"found\"",
+            "body": {
+              "kind": "int",
+              "value": "5"
+            }
+          },
+          {
+            "tag": "done",
+            "body": {
+              "kind": "int",
+              "value": "6"
+            }
+          }
+        ],
+        "default": null
+      }
+    },
+    {
+      "name": "nextState",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        }
+      ],
+      "result": {
+        "kind": "choice",
+        "name": "State"
+      },
+      "body": {
+        "kind": "match",
+        "on": "s",
+        "union": "State",
+        "arms": [
+          {
+            "tag": "open",
+            "body": {
+              "kind": "str",
+              "value": "in-progress",
+              "type": "State"
+            }
+          },
+          {
+            "tag": "in-progress",
+            "body": {
+              "kind": "str",
+              "value": "done",
+              "type": "State"
+            }
+          }
+        ],
+        "default": {
+          "kind": "var",
+          "name": "s"
+        }
+      }
+    },
+    {
+      "name": "chained",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "match",
+        "on": "s",
+        "union": "State",
+        "arms": [
+          {
+            "tag": "open",
+            "body": {
+              "kind": "var",
+              "name": "n"
+            }
+          }
+        ],
+        "default": {
+          "kind": "match",
+          "on": "s",
+          "union": "State",
+          "arms": [
+            {
+              "tag": "in-progress",
+              "body": {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "var",
+                  "name": "n"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              }
+            }
+          ],
+          "default": {
+            "kind": "match",
+            "on": "s",
+            "union": "State",
+            "arms": [
+              {
+                "tag": "people:read",
+                "body": {
+                  "kind": "bin",
+                  "op": "add",
+                  "left": {
+                    "kind": "var",
+                    "name": "n"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "2"
+                  }
+                }
+              }
+            ],
+            "default": {
+              "kind": "match",
+              "on": "s",
+              "union": "State",
+              "arms": [
+                {
+                  "tag": "2xx",
+                  "body": {
+                    "kind": "bin",
+                    "op": "add",
+                    "left": {
+                      "kind": "var",
+                      "name": "n"
+                    },
+                    "right": {
+                      "kind": "int",
+                      "value": "3"
+                    }
+                  }
+                }
+              ],
+              "default": {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "var",
+                  "name": "n"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "4"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "sameState",
+      "params": [
+        {
+          "name": "a",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "cmp",
+        "op": "eq",
+        "left": {
+          "kind": "var",
+          "name": "a"
+        },
+        "right": {
+          "kind": "var",
+          "name": "b"
+        }
+      }
+    },
+    {
+      "name": "changed",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        },
+        {
+          "name": "s",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "cmp",
+        "op": "ne",
+        "left": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "h"
+          },
+          "name": "state"
+        },
+        "right": {
+          "kind": "var",
+          "name": "s"
+        }
+      }
+    },
+    {
+      "name": "fieldState",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "and",
+          "left": {
+            "kind": "let",
+            "name": "choice__read",
+            "type": {
+              "kind": "choice",
+              "name": "State"
+            },
+            "value": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "h"
+              },
+              "name": "state"
+            },
+            "body": {
+              "kind": "match",
+              "on": "choice__read",
+              "union": "State",
+              "arms": [
+                {
+                  "tag": "done",
+                  "body": {
+                    "kind": "bool",
+                    "value": true
+                  }
+                }
+              ],
+              "default": {
+                "kind": "bool",
+                "value": false
+              }
+            }
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "gt",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "h"
+              },
+              "name": "days"
+            },
+            "right": {
+              "kind": "var",
+              "name": "n"
+            }
+          }
+        },
+        "then": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "h"
+          },
+          "name": "days"
+        },
+        "else": {
+          "kind": "let",
+          "name": "choice__read",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          },
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "h"
+            },
+            "name": "state"
+          },
+          "body": {
+            "kind": "match",
+            "on": "choice__read",
+            "union": "State",
+            "arms": [
+              {
+                "tag": "open",
+                "body": {
+                  "kind": "var",
+                  "name": "n"
+                }
+              }
+            ],
+            "default": {
+              "kind": "int",
+              "value": "0"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "kindOrNull",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "choice",
+          "name": "Kind"
+        }
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "gt",
+          "left": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "h"
+            },
+            "name": "days"
+          },
+          "right": {
+            "kind": "int",
+            "value": "3"
+          }
+        },
+        "then": {
+          "kind": "str",
+          "value": "medical",
+          "type": "Kind"
+        },
+        "else": {
+          "kind": "let",
+          "name": "choice__read",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          },
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "h"
+            },
+            "name": "state"
+          },
+          "body": {
+            "kind": "match",
+            "on": "choice__read",
+            "union": "State",
+            "arms": [
+              {
+                "tag": "open",
+                "body": {
+                  "kind": "null"
+                }
+              }
+            ],
+            "default": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "h"
+              },
+              "name": "kind"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "kindOr",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        }
+      ],
+      "result": {
+        "kind": "choice",
+        "name": "Kind"
+      },
+      "body": {
+        "kind": "coalesce",
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "h"
+          },
+          "name": "kind"
+        },
+        "fallback": {
+          "kind": "str",
+          "value": "payroll",
+          "type": "Kind"
+        }
+      }
+    },
+    {
+      "name": "nullKind",
+      "params": [
+        {
+          "name": "k",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "choice",
+              "name": "Kind"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "k"
+        },
+        "then": {
+          "kind": "int",
+          "value": "0"
+        },
+        "else": {
+          "kind": "match",
+          "on": "k",
+          "union": "Kind",
+          "arms": [
+            {
+              "tag": "medical",
+              "body": {
+                "kind": "int",
+                "value": "0"
+              }
+            }
+          ],
+          "default": {
+            "kind": "match",
+            "on": "k",
+            "union": "Kind",
+            "arms": [
+              {
+                "tag": "encode",
+                "body": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              }
+            ],
+            "default": {
+              "kind": "int",
+              "value": "2"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "writtenOut",
+      "params": [
+        {
+          "name": "k",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "choice",
+              "name": "Kind"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "cmp",
+        "op": "eq",
+        "left": {
+          "kind": "var",
+          "name": "k"
+        },
+        "right": {
+          "kind": "null"
+        }
+      }
+    },
+    {
+      "name": "nullField",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "let",
+        "name": "kind",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "choice",
+            "name": "Kind"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "h"
+          },
+          "name": "kind"
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "kind"
+          },
+          "then": {
+            "kind": "bool",
+            "value": false
+          },
+          "else": {
+            "kind": "match",
+            "on": "kind",
+            "union": "Kind",
+            "arms": [
+              {
+                "tag": "State",
+                "body": {
+                  "kind": "bool",
+                  "value": true
+                }
+              }
+            ],
+            "default": {
+              "kind": "match",
+              "on": "kind",
+              "union": "Kind",
+              "arms": [
+                {
+                  "tag": "🙂",
+                  "body": {
+                    "kind": "bool",
+                    "value": true
+                  }
+                }
+              ],
+              "default": {
+                "kind": "bool",
+                "value": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "close",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "Hold"
+      },
+      "body": {
+        "kind": "update",
+        "record": {
+          "kind": "var",
+          "name": "h"
+        },
+        "type": "Hold",
+        "fields": [
+          {
+            "name": "state",
+            "value": {
+              "kind": "str",
+              "value": "done",
+              "type": "State"
+            }
+          },
+          {
+            "name": "kind",
+            "value": {
+              "kind": "null"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "newHold",
+      "params": [
+        {
+          "name": "owner",
+          "type": {
+            "kind": "text"
+          }
+        },
+        {
+          "name": "worker",
+          "type": {
+            "kind": "brand",
+            "name": "WorkerId"
+          }
+        },
+        {
+          "name": "days",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "Hold"
+      },
+      "body": {
+        "kind": "record",
+        "type": "Hold",
+        "fields": [
+          {
+            "name": "owner",
+            "value": {
+              "kind": "var",
+              "name": "owner"
+            }
+          },
+          {
+            "name": "worker",
+            "value": {
+              "kind": "var",
+              "name": "worker"
+            }
+          },
+          {
+            "name": "state",
+            "value": {
+              "kind": "str",
+              "value": "open",
+              "type": "State"
+            }
+          },
+          {
+            "name": "kind",
+            "value": {
+              "kind": "str",
+              "value": "payroll",
+              "type": "Kind"
+            }
+          },
+          {
+            "name": "days",
+            "value": {
+              "kind": "var",
+              "name": "days"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ownerState",
+      "params": [
+        {
+          "name": "o",
+          "type": {
+            "kind": "union",
+            "name": "Owner"
+          }
+        }
+      ],
+      "result": {
+        "kind": "choice",
+        "name": "State"
+      },
+      "body": {
+        "kind": "match",
+        "on": "o",
+        "union": "Owner",
+        "arms": [
+          {
+            "tag": "team-lead",
+            "body": {
+              "kind": "str",
+              "value": "open",
+              "type": "State"
+            }
+          },
+          {
+            "tag": "end",
+            "body": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "o"
+              },
+              "name": "state"
+            }
+          },
+          {
+            "tag": "Hold",
+            "body": {
+              "kind": "field",
+              "record": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "o"
+                },
+                "name": "hold"
+              },
+              "name": "state"
+            }
+          }
+        ],
+        "default": null
+      }
+    },
+    {
+      "name": "lead",
+      "params": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "brand",
+            "name": "WorkerId"
+          }
+        }
+      ],
+      "result": {
+        "kind": "union",
+        "name": "Owner"
+      },
+      "body": {
+        "kind": "record",
+        "type": "Owner",
+        "fields": [
+          {
+            "name": "kind",
+            "value": {
+              "kind": "str",
+              "value": "team-lead"
+            }
+          },
+          {
+            "name": "id",
+            "value": {
+              "kind": "var",
+              "name": "id"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ended",
+      "params": [
+        {
+          "name": "flag",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ],
+      "result": {
+        "kind": "union",
+        "name": "Owner"
+      },
+      "body": {
+        "kind": "record",
+        "type": "Owner",
+        "fields": [
+          {
+            "name": "kind",
+            "value": {
+              "kind": "str",
+              "value": "end"
+            }
+          },
+          {
+            "name": "state",
+            "value": {
+              "kind": "if",
+              "cond": {
+                "kind": "var",
+                "name": "flag"
+              },
+              "then": {
+                "kind": "str",
+                "value": "done",
+                "type": "State"
+              },
+              "else": {
+                "kind": "str",
+                "value": "2xx",
+                "type": "State"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "isLead",
+      "params": [
+        {
+          "name": "o",
+          "type": {
+            "kind": "union",
+            "name": "Owner"
+          }
+        },
+        {
+          "name": "id",
+          "type": {
+            "kind": "brand",
+            "name": "WorkerId"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "match",
+        "on": "o",
+        "union": "Owner",
+        "arms": [
+          {
+            "tag": "team-lead",
+            "body": {
+              "kind": "if",
+              "cond": {
+                "kind": "cmp",
+                "op": "eq",
+                "left": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "o"
+                  },
+                  "name": "id"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "id"
+                }
+              },
+              "then": {
+                "kind": "bool",
+                "value": true
+              },
+              "else": {
+                "kind": "bool",
+                "value": false
+              }
+            }
+          }
+        ],
+        "default": {
+          "kind": "bool",
+          "value": false
+        }
+      }
+    },
+    {
+      "name": "countOpen",
+      "params": [
+        {
+          "name": "holds",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Hold"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "length",
+        "array": {
+          "kind": "filter",
+          "array": {
+            "kind": "var",
+            "name": "holds"
+          },
+          "item": "h",
+          "body": {
+            "kind": "let",
+            "name": "choice__read",
+            "type": {
+              "kind": "choice",
+              "name": "State"
+            },
+            "value": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "h"
+              },
+              "name": "state"
+            },
+            "body": {
+              "kind": "match",
+              "on": "choice__read",
+              "union": "State",
+              "arms": [
+                {
+                  "tag": "open",
+                  "body": {
+                    "kind": "bool",
+                    "value": true
+                  }
+                }
+              ],
+              "default": {
+                "kind": "bool",
+                "value": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "owners",
+      "params": [
+        {
+          "name": "holds",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Hold"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "text"
+        }
+      },
+      "body": {
+        "kind": "map",
+        "array": {
+          "kind": "var",
+          "name": "holds"
+        },
+        "item": "h",
+        "body": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "h"
+          },
+          "name": "owner"
+        }
+      }
+    },
+    {
+      "name": "allDone",
+      "params": [
+        {
+          "name": "holds",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Hold"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "choice",
+          "name": "State"
+        }
+      },
+      "body": {
+        "kind": "map",
+        "array": {
+          "kind": "var",
+          "name": "holds"
+        },
+        "item": "h",
+        "body": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "gt",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "h"
+              },
+              "name": "days"
+            },
+            "right": {
+              "kind": "int",
+              "value": "0"
+            }
+          },
+          "then": {
+            "kind": "str",
+            "value": "done",
+            "type": "State"
+          },
+          "else": {
+            "kind": "str",
+            "value": "open",
+            "type": "State"
+          }
+        }
+      }
+    },
+    {
+      "name": "doneOnly",
+      "params": [
+        {
+          "name": "holds",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Hold"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "states",
+        "type": {
+          "kind": "array",
+          "element": {
+            "kind": "choice",
+            "name": "State"
+          }
+        },
+        "value": {
+          "kind": "map",
+          "array": {
+            "kind": "var",
+            "name": "holds"
+          },
+          "item": "h",
+          "body": {
+            "kind": "if",
+            "cond": {
+              "kind": "cmp",
+              "op": "gt",
+              "left": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "h"
+                },
+                "name": "days"
+              },
+              "right": {
+                "kind": "int",
+                "value": "0"
+              }
+            },
+            "then": {
+              "kind": "str",
+              "value": "done",
+              "type": "State"
+            },
+            "else": {
+              "kind": "str",
+              "value": "open",
+              "type": "State"
+            }
+          }
+        },
+        "body": {
+          "kind": "length",
+          "array": {
+            "kind": "filter",
+            "array": {
+              "kind": "var",
+              "name": "states"
+            },
+            "item": "s",
+            "body": {
+              "kind": "match",
+              "on": "s",
+              "union": "State",
+              "arms": [
+                {
+                  "tag": "done",
+                  "body": {
+                    "kind": "bool",
+                    "value": true
+                  }
+                }
+              ],
+              "default": {
+                "kind": "bool",
+                "value": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "anyMine",
+      "params": [
+        {
+          "name": "holds",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Hold"
+            }
+          }
+        },
+        {
+          "name": "id",
+          "type": {
+            "kind": "text"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "some",
+        "array": {
+          "kind": "var",
+          "name": "holds"
+        },
+        "item": "h",
+        "body": {
+          "kind": "and",
+          "left": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "h"
+              },
+              "name": "owner"
+            },
+            "right": {
+              "kind": "var",
+              "name": "id"
+            }
+          },
+          "right": {
+            "kind": "let",
+            "name": "choice__read",
+            "type": {
+              "kind": "choice",
+              "name": "State"
+            },
+            "value": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "h"
+              },
+              "name": "state"
+            },
+            "body": {
+              "kind": "match",
+              "on": "choice__read",
+              "union": "State",
+              "arms": [
+                {
+                  "tag": "done",
+                  "body": {
+                    "kind": "bool",
+                    "value": false
+                  }
+                }
+              ],
+              "default": {
+                "kind": "bool",
+                "value": true
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "everyMine",
+      "params": [
+        {
+          "name": "holds",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Hold"
+            }
+          }
+        },
+        {
+          "name": "id",
+          "type": {
+            "kind": "text"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "every",
+        "array": {
+          "kind": "var",
+          "name": "holds"
+        },
+        "item": "h",
+        "body": {
+          "kind": "cmp",
+          "op": "eq",
+          "left": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "h"
+            },
+            "name": "owner"
+          },
+          "right": {
+            "kind": "var",
+            "name": "id"
+          }
+        }
+      }
+    },
+    {
+      "name": "daysOfWorker",
+      "params": [
+        {
+          "name": "holds",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Hold"
+            }
+          }
+        },
+        {
+          "name": "id",
+          "type": {
+            "kind": "brand",
+            "name": "WorkerId"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "fold",
+        "array": {
+          "kind": "var",
+          "name": "holds"
+        },
+        "init": {
+          "kind": "int",
+          "value": "0"
+        },
+        "acc": "sum",
+        "item": "h",
+        "body": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "h"
+              },
+              "name": "worker"
+            },
+            "right": {
+              "kind": "var",
+              "name": "id"
+            }
+          },
+          "then": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "var",
+              "name": "sum"
+            },
+            "right": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "h"
+              },
+              "name": "days"
+            }
+          },
+          "else": {
+            "kind": "var",
+            "name": "sum"
+          }
+        }
+      }
+    },
+    {
+      "name": "lastState",
+      "params": [
+        {
+          "name": "holds",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Hold"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "choice",
+        "name": "State"
+      },
+      "body": {
+        "kind": "fold",
+        "array": {
+          "kind": "var",
+          "name": "holds"
+        },
+        "init": {
+          "kind": "str",
+          "value": "open",
+          "type": "State"
+        },
+        "acc": "last",
+        "item": "h",
+        "body": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "gt",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "h"
+              },
+              "name": "days"
+            },
+            "right": {
+              "kind": "int",
+              "value": "0"
+            }
+          },
+          "then": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "h"
+            },
+            "name": "state"
+          },
+          "else": {
+            "kind": "var",
+            "name": "last"
+          }
+        }
+      }
+    },
+    {
+      "name": "hasOpen",
+      "params": [
+        {
+          "name": "states",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "choice",
+              "name": "State"
+            }
+          }
+        },
+        {
+          "name": "s",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "or",
+        "left": {
+          "kind": "some",
+          "array": {
+            "kind": "var",
+            "name": "states"
+          },
+          "item": "includes__item",
+          "body": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "var",
+              "name": "includes__item"
+            },
+            "right": {
+              "kind": "str",
+              "value": "open",
+              "type": "State"
+            }
+          }
+        },
+        "right": {
+          "kind": "some",
+          "array": {
+            "kind": "var",
+            "name": "states"
+          },
+          "item": "includes__item",
+          "body": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "var",
+              "name": "includes__item"
+            },
+            "right": {
+              "kind": "var",
+              "name": "s"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "hasNext",
+      "params": [
+        {
+          "name": "states",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "choice",
+              "name": "State"
+            }
+          }
+        },
+        {
+          "name": "s",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "let",
+        "name": "includes__value",
+        "type": {
+          "kind": "choice",
+          "name": "State"
+        },
+        "value": {
+          "kind": "call",
+          "fn": "nextState",
+          "args": [
+            {
+              "kind": "var",
+              "name": "s"
+            }
+          ]
+        },
+        "body": {
+          "kind": "some",
+          "array": {
+            "kind": "var",
+            "name": "states"
+          },
+          "item": "includes__item",
+          "body": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "var",
+              "name": "includes__item"
+            },
+            "right": {
+              "kind": "var",
+              "name": "includes__value"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "addDone",
+      "params": [
+        {
+          "name": "states",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "choice",
+              "name": "State"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "choice",
+          "name": "State"
+        }
+      },
+      "body": {
+        "kind": "concat",
+        "left": {
+          "kind": "var",
+          "name": "states"
+        },
+        "right": {
+          "kind": "array",
+          "items": [
+            {
+              "kind": "str",
+              "value": "done",
+              "type": "State"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "paidDays",
+      "params": [
+        {
+          "name": "holds",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Hold"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "paid",
+        "type": {
+          "kind": "array",
+          "element": {
+            "kind": "choice",
+            "name": "State"
+          }
+        },
+        "value": {
+          "kind": "array",
+          "items": [
+            {
+              "kind": "str",
+              "value": "open",
+              "type": "State"
+            },
+            {
+              "kind": "str",
+              "value": "people:read",
+              "type": "State"
+            }
+          ]
+        },
+        "body": {
+          "kind": "fold",
+          "array": {
+            "kind": "filter",
+            "array": {
+              "kind": "var",
+              "name": "holds"
+            },
+            "item": "h",
+            "body": {
+              "kind": "let",
+              "name": "includes__value",
+              "type": {
+                "kind": "choice",
+                "name": "State"
+              },
+              "value": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "h"
+                },
+                "name": "state"
+              },
+              "body": {
+                "kind": "some",
+                "array": {
+                  "kind": "var",
+                  "name": "paid"
+                },
+                "item": "includes__item",
+                "body": {
+                  "kind": "cmp",
+                  "op": "eq",
+                  "left": {
+                    "kind": "var",
+                    "name": "includes__item"
+                  },
+                  "right": {
+                    "kind": "var",
+                    "name": "includes__value"
+                  }
+                }
+              }
+            }
+          },
+          "init": {
+            "kind": "int",
+            "value": "0"
+          },
+          "acc": "sum",
+          "item": "h",
+          "body": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "var",
+              "name": "sum"
+            },
+            "right": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "h"
+              },
+              "name": "days"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "loopState",
+      "params": [
+        {
+          "name": "holds",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Hold"
+            }
+          }
+        },
+        {
+          "name": "id",
+          "type": {
+            "kind": "text"
+          }
+        }
+      ],
+      "result": {
+        "kind": "choice",
+        "name": "State"
+      },
+      "body": {
+        "kind": "let",
+        "name": "last",
+        "type": {
+          "kind": "choice",
+          "name": "State"
+        },
+        "value": {
+          "kind": "str",
+          "value": "open",
+          "type": "State"
+        },
+        "body": {
+          "kind": "let",
+          "name": "last",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          },
+          "value": {
+            "kind": "fold",
+            "array": {
+              "kind": "var",
+              "name": "holds"
+            },
+            "init": {
+              "kind": "var",
+              "name": "last"
+            },
+            "acc": "last",
+            "item": "h",
+            "body": {
+              "kind": "if",
+              "cond": {
+                "kind": "cmp",
+                "op": "eq",
+                "left": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "h"
+                  },
+                  "name": "owner"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "id"
+                }
+              },
+              "then": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "h"
+                },
+                "name": "state"
+              },
+              "else": {
+                "kind": "var",
+                "name": "last"
+              }
+            }
+          },
+          "body": {
+            "kind": "var",
+            "name": "last"
+          }
+        }
+      }
+    },
+    {
+      "name": "loopBoth",
+      "params": [
+        {
+          "name": "holds",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Hold"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "days",
+        "type": {
+          "kind": "int"
+        },
+        "value": {
+          "kind": "int",
+          "value": "0"
+        },
+        "body": {
+          "kind": "let",
+          "name": "owner",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "text"
+            }
+          },
+          "value": {
+            "kind": "null"
+          },
+          "body": {
+            "kind": "let",
+            "name": "loop1__state",
+            "type": {
+              "kind": "record",
+              "name": "loopBoth__loop1"
+            },
+            "value": {
+              "kind": "fold",
+              "array": {
+                "kind": "var",
+                "name": "holds"
+              },
+              "init": {
+                "kind": "record",
+                "type": "loopBoth__loop1",
+                "fields": [
+                  {
+                    "name": "days__loop1",
+                    "value": {
+                      "kind": "var",
+                      "name": "days"
+                    }
+                  },
+                  {
+                    "name": "owner__loop1",
+                    "value": {
+                      "kind": "var",
+                      "name": "owner"
+                    }
+                  }
+                ]
+              },
+              "acc": "loop1__state",
+              "item": "h",
+              "body": {
+                "kind": "let",
+                "name": "loop1__join1",
+                "type": {
+                  "kind": "record",
+                  "name": "loopBoth__loop1"
+                },
+                "value": {
+                  "kind": "let",
+                  "name": "choice__read",
+                  "type": {
+                    "kind": "choice",
+                    "name": "State"
+                  },
+                  "value": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "h"
+                    },
+                    "name": "state"
+                  },
+                  "body": {
+                    "kind": "match",
+                    "on": "choice__read",
+                    "union": "State",
+                    "arms": [
+                      {
+                        "tag": "in-progress",
+                        "body": {
+                          "kind": "record",
+                          "type": "loopBoth__loop1",
+                          "fields": [
+                            {
+                              "name": "days__loop1",
+                              "value": {
+                                "kind": "bin",
+                                "op": "add",
+                                "left": {
+                                  "kind": "field",
+                                  "record": {
+                                    "kind": "var",
+                                    "name": "loop1__state"
+                                  },
+                                  "name": "days__loop1"
+                                },
+                                "right": {
+                                  "kind": "field",
+                                  "record": {
+                                    "kind": "var",
+                                    "name": "h"
+                                  },
+                                  "name": "days"
+                                }
+                              }
+                            },
+                            {
+                              "name": "owner__loop1",
+                              "value": {
+                                "kind": "field",
+                                "record": {
+                                  "kind": "var",
+                                  "name": "loop1__state"
+                                },
+                                "name": "owner__loop1"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ],
+                    "default": {
+                      "kind": "record",
+                      "type": "loopBoth__loop1",
+                      "fields": [
+                        {
+                          "name": "days__loop1",
+                          "value": {
+                            "kind": "field",
+                            "record": {
+                              "kind": "var",
+                              "name": "loop1__state"
+                            },
+                            "name": "days__loop1"
+                          }
+                        },
+                        {
+                          "name": "owner__loop1",
+                          "value": {
+                            "kind": "field",
+                            "record": {
+                              "kind": "var",
+                              "name": "loop1__state"
+                            },
+                            "name": "owner__loop1"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "body": {
+                  "kind": "let",
+                  "name": "days",
+                  "type": {
+                    "kind": "int"
+                  },
+                  "value": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "loop1__join1"
+                    },
+                    "name": "days__loop1"
+                  },
+                  "body": {
+                    "kind": "let",
+                    "name": "owner",
+                    "type": {
+                      "kind": "nullable",
+                      "inner": {
+                        "kind": "text"
+                      }
+                    },
+                    "value": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "loop1__join1"
+                      },
+                      "name": "owner__loop1"
+                    },
+                    "body": {
+                      "kind": "record",
+                      "type": "loopBoth__loop1",
+                      "fields": [
+                        {
+                          "name": "days__loop1",
+                          "value": {
+                            "kind": "var",
+                            "name": "days"
+                          }
+                        },
+                        {
+                          "name": "owner__loop1",
+                          "value": {
+                            "kind": "field",
+                            "record": {
+                              "kind": "var",
+                              "name": "h"
+                            },
+                            "name": "owner"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "body": {
+              "kind": "let",
+              "name": "days",
+              "type": {
+                "kind": "int"
+              },
+              "value": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "loop1__state"
+                },
+                "name": "days__loop1"
+              },
+              "body": {
+                "kind": "let",
+                "name": "owner",
+                "type": {
+                  "kind": "nullable",
+                  "inner": {
+                    "kind": "text"
+                  }
+                },
+                "value": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "loop1__state"
+                  },
+                  "name": "owner__loop1"
+                },
+                "body": {
+                  "kind": "ifNull",
+                  "value": {
+                    "kind": "var",
+                    "name": "owner"
+                  },
+                  "then": {
+                    "kind": "int",
+                    "value": "0"
+                  },
+                  "else": {
+                    "kind": "var",
+                    "name": "days"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "countFrom",
+      "params": [
+        {
+          "name": "ids",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "text"
+            }
+          }
+        },
+        {
+          "name": "id",
+          "type": {
+            "kind": "text"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "uncons",
+        "param": "ids"
+      },
+      "body": {
+        "kind": "let",
+        "name": "next",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "uncons",
+            "element": {
+              "kind": "text"
+            }
+          }
+        },
+        "value": {
+          "kind": "uncons",
+          "array": {
+            "kind": "var",
+            "name": "ids"
+          }
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "next"
+          },
+          "then": {
+            "kind": "int",
+            "value": "0"
+          },
+          "else": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "if",
+              "cond": {
+                "kind": "cmp",
+                "op": "eq",
+                "left": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "next"
+                  },
+                  "name": "head"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "id"
+                }
+              },
+              "then": {
+                "kind": "int",
+                "value": "1"
+              },
+              "else": {
+                "kind": "int",
+                "value": "0"
+              }
+            },
+            "right": {
+              "kind": "call",
+              "fn": "countFrom",
+              "args": [
+                {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "next"
+                  },
+                  "name": "tail"
+                },
+                {
+                  "kind": "var",
+                  "name": "id"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "countDown",
+      "params": [
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "s",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "countdown",
+        "param": "n"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "le",
+          "left": {
+            "kind": "var",
+            "name": "n"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "then": {
+          "kind": "match",
+          "on": "s",
+          "union": "State",
+          "arms": [
+            {
+              "tag": "open",
+              "body": {
+                "kind": "int",
+                "value": "1"
+              }
+            }
+          ],
+          "default": {
+            "kind": "int",
+            "value": "0"
+          }
+        },
+        "else": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "call",
+            "fn": "countDown",
+            "args": [
+              {
+                "kind": "bin",
+                "op": "sub",
+                "left": {
+                  "kind": "var",
+                  "name": "n"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              },
+              {
+                "kind": "var",
+                "name": "s"
+              }
+            ]
+          },
+          "right": {
+            "kind": "match",
+            "on": "s",
+            "union": "State",
+            "arms": [
+              {
+                "tag": "done",
+                "body": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              }
+            ],
+            "default": {
+              "kind": "int",
+              "value": "2"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "pick",
+      "typeParams": [
+        "T"
+      ],
+      "params": [
+        {
+          "name": "flag",
+          "type": {
+            "kind": "bool"
+          }
+        },
+        {
+          "name": "a",
+          "type": {
+            "kind": "typeVar",
+            "name": "T"
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "kind": "typeVar",
+            "name": "T"
+          }
+        }
+      ],
+      "result": {
+        "kind": "typeVar",
+        "name": "T"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "var",
+          "name": "flag"
+        },
+        "then": {
+          "kind": "var",
+          "name": "a"
+        },
+        "else": {
+          "kind": "var",
+          "name": "b"
+        }
+      }
+    },
+    {
+      "name": "pickOwner",
+      "params": [
+        {
+          "name": "flag",
+          "type": {
+            "kind": "bool"
+          }
+        },
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        },
+        {
+          "name": "id",
+          "type": {
+            "kind": "text"
+          }
+        }
+      ],
+      "result": {
+        "kind": "text"
+      },
+      "body": {
+        "kind": "call",
+        "fn": "pick",
+        "args": [
+          {
+            "kind": "var",
+            "name": "flag"
+          },
+          {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "h"
+            },
+            "name": "owner"
+          },
+          {
+            "kind": "var",
+            "name": "id"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pickState",
+      "params": [
+        {
+          "name": "flag",
+          "type": {
+            "kind": "bool"
+          }
+        },
+        {
+          "name": "a",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        }
+      ],
+      "result": {
+        "kind": "choice",
+        "name": "State"
+      },
+      "body": {
+        "kind": "call",
+        "fn": "pick",
+        "args": [
+          {
+            "kind": "var",
+            "name": "flag"
+          },
+          {
+            "kind": "var",
+            "name": "a"
+          },
+          {
+            "kind": "str",
+            "value": "done",
+            "type": "State"
+          }
+        ]
+      }
+    },
+    {
+      "name": "callsState",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "call",
+            "fn": "stateRank",
+            "args": [
+              {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "h"
+                },
+                "name": "state"
+              }
+            ]
+          },
+          "right": {
+            "kind": "call",
+            "fn": "stateRank",
+            "args": [
+              {
+                "kind": "str",
+                "value": "open",
+                "type": "State"
+              }
+            ]
+          }
+        },
+        "right": {
+          "kind": "if",
+          "cond": {
+            "kind": "call",
+            "fn": "isOpen",
+            "args": [
+              {
+                "kind": "call",
+                "fn": "nextState",
+                "args": [
+                  {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "h"
+                    },
+                    "name": "state"
+                  }
+                ]
+              }
+            ]
+          },
+          "then": {
+            "kind": "int",
+            "value": "1"
+          },
+          "else": {
+            "kind": "int",
+            "value": "0"
+          }
+        }
+      }
+    },
+    {
+      "name": "callsKind",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "call",
+            "fn": "nullKind",
+            "args": [
+              {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "h"
+                },
+                "name": "kind"
+              }
+            ]
+          },
+          "right": {
+            "kind": "call",
+            "fn": "nullKind",
+            "args": [
+              {
+                "kind": "null"
+              }
+            ]
+          }
+        },
+        "right": {
+          "kind": "call",
+          "fn": "nullKind",
+          "args": [
+            {
+              "kind": "str",
+              "value": "payroll",
+              "type": "Kind"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "parse",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        },
+        {
+          "name": "id",
+          "type": {
+            "kind": "text"
+          }
+        }
+      ],
+      "result": {
+        "kind": "result",
+        "value": {
+          "kind": "choice",
+          "name": "State"
+        },
+        "error": {
+          "kind": "choice",
+          "name": "Kind"
+        }
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "cmp",
+          "op": "eq",
+          "left": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "h"
+            },
+            "name": "owner"
+          },
+          "right": {
+            "kind": "var",
+            "name": "id"
+          }
+        },
+        "then": {
+          "kind": "ok",
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "h"
+            },
+            "name": "state"
+          }
+        },
+        "else": {
+          "kind": "err",
+          "error": {
+            "kind": "str",
+            "value": "payroll",
+            "type": "Kind"
+          }
+        }
+      }
+    },
+    {
+      "name": "parsed",
+      "params": [
+        {
+          "name": "h",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        },
+        {
+          "name": "id",
+          "type": {
+            "kind": "text"
+          }
+        }
+      ],
+      "result": {
+        "kind": "choice",
+        "name": "State"
+      },
+      "body": {
+        "kind": "let",
+        "name": "r",
+        "type": {
+          "kind": "result",
+          "value": {
+            "kind": "choice",
+            "name": "State"
+          },
+          "error": {
+            "kind": "choice",
+            "name": "Kind"
+          }
+        },
+        "value": {
+          "kind": "call",
+          "fn": "parse",
+          "args": [
+            {
+              "kind": "var",
+              "name": "h"
+            },
+            {
+              "kind": "var",
+              "name": "id"
+            }
+          ]
+        },
+        "body": {
+          "kind": "matchResult",
+          "on": "r",
+          "ok": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "r"
+            },
+            "name": "value"
+          },
+          "err": {
+            "kind": "str",
+            "value": "done",
+            "type": "State"
+          }
+        }
+      }
+    },
+    {
+      "name": "equalHolds",
+      "params": [
+        {
+          "name": "a",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "and",
+        "left": {
+          "kind": "equals",
+          "type": {
+            "kind": "record",
+            "name": "Hold"
+          },
+          "left": {
+            "kind": "var",
+            "name": "a"
+          },
+          "right": {
+            "kind": "var",
+            "name": "b"
+          }
+        },
+        "right": {
+          "kind": "cmp",
+          "op": "gt",
+          "left": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "a"
+            },
+            "name": "days"
+          },
+          "right": {
+            "kind": "int",
+            "value": "0"
+          }
+        }
+      }
+    },
+    {
+      "name": "equalStates",
+      "params": [
+        {
+          "name": "a",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "choice",
+              "name": "State"
+            }
+          }
+        },
+        {
+          "name": "s",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "equals",
+        "type": {
+          "kind": "array",
+          "element": {
+            "kind": "choice",
+            "name": "State"
+          }
+        },
+        "left": {
+          "kind": "var",
+          "name": "a"
+        },
+        "right": {
+          "kind": "array",
+          "items": [
+            {
+              "kind": "var",
+              "name": "s"
+            },
+            {
+              "kind": "str",
+              "value": "done",
+              "type": "State"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "stateAt",
+      "params": [
+        {
+          "name": "states",
+          "type": {
+            "kind": "orderedMap",
+            "value": {
+              "kind": "choice",
+              "name": "State"
+            }
+          }
+        },
+        {
+          "name": "day",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "choice",
+        "name": "State"
+      },
+      "body": {
+        "kind": "let",
+        "name": "found",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "choice",
+            "name": "State"
+          }
+        },
+        "value": {
+          "kind": "get",
+          "map": {
+            "kind": "var",
+            "name": "states"
+          },
+          "key": {
+            "kind": "var",
+            "name": "day"
+          }
+        },
+        "body": {
+          "kind": "coalesce",
+          "value": {
+            "kind": "var",
+            "name": "found"
+          },
+          "fallback": {
+            "kind": "str",
+            "value": "open",
+            "type": "State"
+          }
+        }
+      }
+    },
+    {
+      "name": "setState",
+      "params": [
+        {
+          "name": "states",
+          "type": {
+            "kind": "orderedMap",
+            "value": {
+              "kind": "choice",
+              "name": "State"
+            }
+          }
+        },
+        {
+          "name": "day",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "orderedMap",
+        "value": {
+          "kind": "choice",
+          "name": "State"
+        }
+      },
+      "body": {
+        "kind": "set",
+        "map": {
+          "kind": "var",
+          "name": "states"
+        },
+        "key": {
+          "kind": "var",
+          "name": "day"
+        },
+        "value": {
+          "kind": "str",
+          "value": "done",
+          "type": "State"
+        }
+      }
+    },
+    {
+      "name": "firstState",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        }
+      ],
+      "result": {
+        "kind": "orderedMap",
+        "value": {
+          "kind": "choice",
+          "name": "State"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "empty",
+        "type": {
+          "kind": "orderedMap",
+          "value": {
+            "kind": "choice",
+            "name": "State"
+          }
+        },
+        "value": {
+          "kind": "emptyMap",
+          "value": {
+            "kind": "choice",
+            "name": "State"
+          }
+        },
+        "body": {
+          "kind": "set",
+          "map": {
+            "kind": "var",
+            "name": "empty"
+          },
+          "key": {
+            "kind": "int",
+            "value": "1"
+          },
+          "value": {
+            "kind": "var",
+            "name": "s"
+          }
+        }
+      }
+    },
+    {
+      "name": "paidOf",
+      "params": [
+        {
+          "name": "l",
+          "type": {
+            "kind": "choice",
+            "name": "Leave"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "choice",
+          "name": "Paid"
+        }
+      },
+      "body": {
+        "kind": "match",
+        "on": "l",
+        "union": "Leave",
+        "arms": [
+          {
+            "tag": "sick",
+            "body": {
+              "kind": "str",
+              "value": "sick",
+              "type": "Paid"
+            }
+          },
+          {
+            "tag": "vacation",
+            "body": {
+              "kind": "str",
+              "value": "vacation",
+              "type": "Paid"
+            }
+          }
+        ],
+        "default": {
+          "kind": "null"
+        }
+      }
+    },
+    {
+      "name": "leaveOf",
+      "params": [
+        {
+          "name": "p",
+          "type": {
+            "kind": "choice",
+            "name": "Paid"
+          }
+        }
+      ],
+      "result": {
+        "kind": "choice",
+        "name": "Leave"
+      },
+      "body": {
+        "kind": "match",
+        "on": "p",
+        "union": "Paid",
+        "arms": [
+          {
+            "tag": "sick",
+            "body": {
+              "kind": "str",
+              "value": "sick",
+              "type": "Leave"
+            }
+          }
+        ],
+        "default": {
+          "kind": "str",
+          "value": "vacation",
+          "type": "Leave"
+        }
+      }
+    },
+    {
+      "name": "rankOf",
+      "params": [
+        {
+          "name": "l",
+          "type": {
+            "kind": "choice",
+            "name": "Leave"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "match",
+        "on": "l",
+        "union": "Leave",
+        "arms": [
+          {
+            "tag": "sick",
+            "body": {
+              "kind": "int",
+              "value": "1"
+            }
+          }
+        ],
+        "default": {
+          "kind": "match",
+          "on": "l",
+          "union": "Leave",
+          "arms": [
+            {
+              "tag": "unpaid-leave",
+              "body": {
+                "kind": "int",
+                "value": "2"
+              }
+            }
+          ],
+          "default": {
+            "kind": "int",
+            "value": "3"
+          }
+        }
+      }
+    },
+    {
+      "name": "callsShared",
+      "params": [
+        {
+          "name": "p",
+          "type": {
+            "kind": "choice",
+            "name": "Paid"
+          }
+        },
+        {
+          "name": "l",
+          "type": {
+            "kind": "choice",
+            "name": "Leave"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "call",
+              "fn": "rankOf",
+              "args": [
+                {
+                  "kind": "str",
+                  "value": "sick",
+                  "type": "Leave"
+                }
+              ]
+            },
+            "right": {
+              "kind": "call",
+              "fn": "rankOf",
+              "args": [
+                {
+                  "kind": "call",
+                  "fn": "leaveOf",
+                  "args": [
+                    {
+                      "kind": "var",
+                      "name": "p"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "right": {
+            "kind": "match",
+            "on": "p",
+            "union": "Paid",
+            "arms": [
+              {
+                "tag": "sick",
+                "body": {
+                  "kind": "call",
+                  "fn": "rankOf",
+                  "args": [
+                    {
+                      "kind": "var",
+                      "name": "l"
+                    }
+                  ]
+                }
+              }
+            ],
+            "default": {
+              "kind": "int",
+              "value": "0"
+            }
+          }
+        },
+        "right": {
+          "kind": "call",
+          "fn": "rankOf",
+          "args": [
+            {
+              "kind": "call",
+              "fn": "leaveOf",
+              "args": [
+                {
+                  "kind": "str",
+                  "value": "sick",
+                  "type": "Paid"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "listShared",
+      "params": [
+        {
+          "name": "leaves",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "choice",
+              "name": "Leave"
+            }
+          }
+        },
+        {
+          "name": "p",
+          "type": {
+            "kind": "choice",
+            "name": "Paid"
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "choice",
+          "name": "Leave"
+        }
+      },
+      "body": {
+        "kind": "match",
+        "on": "p",
+        "union": "Paid",
+        "arms": [
+          {
+            "tag": "sick",
+            "body": {
+              "kind": "concat",
+              "left": {
+                "kind": "var",
+                "name": "leaves"
+              },
+              "right": {
+                "kind": "array",
+                "items": [
+                  {
+                    "kind": "str",
+                    "value": "sick",
+                    "type": "Leave"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "default": {
+          "kind": "var",
+          "name": "leaves"
+        }
+      }
+    },
+    {
+      "name": "paidOr",
+      "params": [
+        {
+          "name": "l",
+          "type": {
+            "kind": "choice",
+            "name": "Leave"
+          }
+        },
+        {
+          "name": "p",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "choice",
+              "name": "Paid"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "choice",
+        "name": "Paid"
+      },
+      "body": {
+        "kind": "match",
+        "on": "l",
+        "union": "Leave",
+        "arms": [
+          {
+            "tag": "sick",
+            "body": {
+              "kind": "str",
+              "value": "sick",
+              "type": "Paid"
+            }
+          }
+        ],
+        "default": {
+          "kind": "coalesce",
+          "value": {
+            "kind": "var",
+            "name": "p"
+          },
+          "fallback": {
+            "kind": "str",
+            "value": "sick",
+            "type": "Paid"
+          }
+        }
+      }
+    },
+    {
+      "name": "allows",
+      "params": [
+        {
+          "name": "r",
+          "type": {
+            "kind": "union",
+            "name": "Rule"
+          }
+        },
+        {
+          "name": "l",
+          "type": {
+            "kind": "choice",
+            "name": "Leave"
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "match",
+        "on": "r",
+        "union": "Rule",
+        "arms": [
+          {
+            "tag": "sick",
+            "body": {
+              "kind": "and",
+              "left": {
+                "kind": "match",
+                "on": "l",
+                "union": "Leave",
+                "arms": [
+                  {
+                    "tag": "sick",
+                    "body": {
+                      "kind": "bool",
+                      "value": true
+                    }
+                  }
+                ],
+                "default": {
+                  "kind": "bool",
+                  "value": false
+                }
+              },
+              "right": {
+                "kind": "cmp",
+                "op": "le",
+                "left": {
+                  "kind": "var",
+                  "name": "n"
+                },
+                "right": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "r"
+                  },
+                  "name": "most"
+                }
+              }
+            }
+          },
+          {
+            "tag": "other",
+            "body": {
+              "kind": "cmp",
+              "op": "eq",
+              "left": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "r"
+                },
+                "name": "leave"
+              },
+              "right": {
+                "kind": "var",
+                "name": "l"
+              }
+            }
+          }
+        ],
+        "default": null
+      }
+    },
+    {
+      "name": "ruleFor",
+      "params": [
+        {
+          "name": "l",
+          "type": {
+            "kind": "choice",
+            "name": "Leave"
+          }
+        }
+      ],
+      "result": {
+        "kind": "union",
+        "name": "Rule"
+      },
+      "body": {
+        "kind": "match",
+        "on": "l",
+        "union": "Leave",
+        "arms": [
+          {
+            "tag": "sick",
+            "body": {
+              "kind": "record",
+              "type": "Rule",
+              "fields": [
+                {
+                  "name": "kind",
+                  "value": {
+                    "kind": "str",
+                    "value": "sick"
+                  }
+                },
+                {
+                  "name": "most",
+                  "value": {
+                    "kind": "int",
+                    "value": "10"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "default": {
+          "kind": "record",
+          "type": "Rule",
+          "fields": [
+            {
+              "name": "kind",
+              "value": {
+                "kind": "str",
+                "value": "other"
+              }
+            },
+            {
+              "name": "leave",
+              "value": {
+                "kind": "str",
+                "value": "sick",
+                "type": "Leave"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "countSick",
+      "params": [
+        {
+          "name": "rules",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "union",
+              "name": "Rule"
+            }
+          }
+        },
+        {
+          "name": "l",
+          "type": {
+            "kind": "choice",
+            "name": "Leave"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "length",
+        "array": {
+          "kind": "filter",
+          "array": {
+            "kind": "var",
+            "name": "rules"
+          },
+          "item": "r",
+          "body": {
+            "kind": "or",
+            "left": {
+              "kind": "match",
+              "on": "r",
+              "union": "Rule",
+              "arms": [
+                {
+                  "tag": "sick",
+                  "body": {
+                    "kind": "bool",
+                    "value": true
+                  }
+                }
+              ],
+              "default": {
+                "kind": "bool",
+                "value": false
+              }
+            },
+            "right": {
+              "kind": "call",
+              "fn": "allows",
+              "args": [
+                {
+                  "kind": "var",
+                  "name": "r"
+                },
+                {
+                  "kind": "var",
+                  "name": "l"
+                },
+                {
+                  "kind": "int",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "letterRank",
+      "params": [
+        {
+          "name": "x",
+          "type": {
+            "kind": "choice",
+            "name": "Letter"
+          }
+        },
+        {
+          "name": "y",
+          "type": {
+            "kind": "choice",
+            "name": "Letter"
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "and",
+          "left": {
+            "kind": "and",
+            "left": {
+              "kind": "match",
+              "on": "x",
+              "union": "Letter",
+              "arms": [
+                {
+                  "tag": "a",
+                  "body": {
+                    "kind": "bool",
+                    "value": true
+                  }
+                }
+              ],
+              "default": {
+                "kind": "bool",
+                "value": false
+              }
+            },
+            "right": {
+              "kind": "match",
+              "on": "y",
+              "union": "Letter",
+              "arms": [
+                {
+                  "tag": "b",
+                  "body": {
+                    "kind": "bool",
+                    "value": false
+                  }
+                }
+              ],
+              "default": {
+                "kind": "bool",
+                "value": true
+              }
+            }
+          },
+          "right": {
+            "kind": "cmp",
+            "op": "gt",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "0"
+            }
+          }
+        },
+        "then": {
+          "kind": "var",
+          "name": "n"
+        },
+        "else": {
+          "kind": "if",
+          "cond": {
+            "kind": "or",
+            "left": {
+              "kind": "match",
+              "on": "y",
+              "union": "Letter",
+              "arms": [
+                {
+                  "tag": "c",
+                  "body": {
+                    "kind": "bool",
+                    "value": true
+                  }
+                }
+              ],
+              "default": {
+                "kind": "bool",
+                "value": false
+              }
+            },
+            "right": {
+              "kind": "cmp",
+              "op": "eq",
+              "left": {
+                "kind": "var",
+                "name": "x"
+              },
+              "right": {
+                "kind": "var",
+                "name": "y"
+              }
+            }
+          },
+          "then": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "var",
+              "name": "n"
+            },
+            "right": {
+              "kind": "int",
+              "value": "1"
+            }
+          },
+          "else": {
+            "kind": "match",
+            "on": "x",
+            "union": "Letter",
+            "arms": [
+              {
+                "tag": "w",
+                "body": {
+                  "kind": "bin",
+                  "op": "add",
+                  "left": {
+                    "kind": "var",
+                    "name": "n"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "2"
+                  }
+                }
+              }
+            ],
+            "default": {
+              "kind": "int",
+              "value": "0"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "letterIn",
+      "params": [
+        {
+          "name": "letters",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "choice",
+              "name": "Letter"
+            }
+          }
+        },
+        {
+          "name": "x",
+          "type": {
+            "kind": "choice",
+            "name": "Letter"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "or",
+        "left": {
+          "kind": "or",
+          "left": {
+            "kind": "some",
+            "array": {
+              "kind": "var",
+              "name": "letters"
+            },
+            "item": "includes__item",
+            "body": {
+              "kind": "cmp",
+              "op": "eq",
+              "left": {
+                "kind": "var",
+                "name": "includes__item"
+              },
+              "right": {
+                "kind": "str",
+                "value": "q",
+                "type": "Letter"
+              }
+            }
+          },
+          "right": {
+            "kind": "some",
+            "array": {
+              "kind": "var",
+              "name": "letters"
+            },
+            "item": "includes__item",
+            "body": {
+              "kind": "cmp",
+              "op": "eq",
+              "left": {
+                "kind": "var",
+                "name": "includes__item"
+              },
+              "right": {
+                "kind": "var",
+                "name": "x"
+              }
+            }
+          }
+        },
+        "right": {
+          "kind": "match",
+          "on": "x",
+          "union": "Letter",
+          "arms": [
+            {
+              "tag": "v",
+              "body": {
+                "kind": "bool",
+                "value": true
+              }
+            }
+          ],
+          "default": {
+            "kind": "bool",
+            "value": false
+          }
+        }
+      }
+    },
+    {
+      "name": "applyTo",
+      "params": [
+        {
+          "name": "f",
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "choice",
+                "name": "State"
+              }
+            ],
+            "result": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "name": "s",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "apply",
+        "fn": {
+          "kind": "var",
+          "name": "f"
+        },
+        "args": [
+          {
+            "kind": "var",
+            "name": "s"
+          }
+        ]
+      }
+    },
+    {
+      "name": "appliesOpen__lambda1",
+      "params": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "text"
+          }
+        },
+        {
+          "name": "other",
+          "type": {
+            "kind": "text"
+          }
+        },
+        {
+          "name": "x",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "lifted": {
+        "parent": "appliesOpen",
+        "captures": [
+          "id",
+          "other"
+        ]
+      },
+      "body": {
+        "kind": "or",
+        "left": {
+          "kind": "match",
+          "on": "x",
+          "union": "State",
+          "arms": [
+            {
+              "tag": "open",
+              "body": {
+                "kind": "bool",
+                "value": true
+              }
+            }
+          ],
+          "default": {
+            "kind": "bool",
+            "value": false
+          }
+        },
+        "right": {
+          "kind": "cmp",
+          "op": "eq",
+          "left": {
+            "kind": "var",
+            "name": "id"
+          },
+          "right": {
+            "kind": "var",
+            "name": "other"
+          }
+        }
+      }
+    },
+    {
+      "name": "appliesOpen",
+      "params": [
+        {
+          "name": "s",
+          "type": {
+            "kind": "choice",
+            "name": "State"
+          }
+        },
+        {
+          "name": "id",
+          "type": {
+            "kind": "text"
+          }
+        },
+        {
+          "name": "other",
+          "type": {
+            "kind": "text"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "call",
+        "fn": "applyTo",
+        "args": [
+          {
+            "kind": "closure",
+            "fn": "appliesOpen__lambda1",
+            "captures": [
+              "id",
+              "other"
+            ]
+          },
+          {
+            "kind": "var",
+            "name": "s"
+          }
+        ]
+      }
+    }
+  ]
+}

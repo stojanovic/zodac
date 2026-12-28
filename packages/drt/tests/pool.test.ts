@@ -185,7 +185,7 @@ describe('printPool', () => {
 
 describe('withPool', () => {
   const module: AstModule = {
-    version: 5,
+    version: 6,
     source: 'm.theorem.ts',
     types: [decls[0] as AstTypeDecl],
     functions: [{ name: 'f', params: [], result: int, body: { kind: 'int', value: '1' } }],

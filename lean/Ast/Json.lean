@@ -1,7 +1,7 @@
 import Lean
 import Semantics.Core
 
-/-! Reads the frontend's AST JSON, version 5, as `docs/ast-schema.md` specifies. -/
+/-! Reads the frontend's AST JSON, version 6, as `docs/ast-schema.md` specifies. -/
 
 namespace Ast
 
@@ -33,9 +33,13 @@ inductive Ty where
   | uncons (element : Ty)
   /-- A generic record or union `head` applied to `args`, which are never empty: `Pair<bigint, Spend>`. -/
   | app (head : Ty) (args : List Ty)
+  /-- A text id: a string that is only held, passed on and compared for equality. -/
+  | text
+  /-- Fixed text: one of the values its declaration lists. -/
+  | choice (name : String)
   deriving Repr, BEq
 
-/-- `Semantics.Expr` plus what the translator needs and erasing drops: a `let`'s value type, a record's
+/-- `Semantics.Expr` plus what the translator needs and erasing drops: a `let`'s value type, a record's or fixed value's
 type name, brand casts, the source forms of `match`, `T | null`, `Result`, `divide`, `size`, `entries`,
 array literals and record updates, the type `equals` compares at, and the value type of `emptyMap`. -/
 inductive Expr where
@@ -49,13 +53,15 @@ inductive Expr where
   | call (f : String) (args : List Expr)
   | foldl (xs init : Expr) (acc item : String) (body : Expr)
   | bool (b : Bool)
-  | str (s : String)
+  /-- `type` names the choice a fixed value belongs to. A tag, and a text id in a random program, has none. -/
+  | str (s : String) (type : Option String := none)
   | null
   | and (a b : Expr)
   | or (a b : Expr)
   | not (a : Expr)
-  /-- `tagField` is not a key of the JSON: the reader copies it from the union's declaration. -/
-  | match_ (x union tagField : String) (arms : List (Tag × Expr)) (default : Option Expr)
+  /-- `tagField` is not a key of the JSON: the reader copies it from the union's declaration. Without one, `union`
+  names a choice and the variable itself is compared. -/
+  | match_ (x union : String) (tagField : Option String) (arms : List (Tag × Expr)) (default : Option Expr)
   | ifNull (v t e : Expr)
   | coalesce (v fallback : Expr)
   | cast (brand : String) (v : Expr)
@@ -118,12 +124,13 @@ def Expr.erase : Expr → Semantics.Expr
   | .call f args => .call f (Expr.eraseArgs args)
   | .foldl xs init acc item body => .foldl xs.erase init.erase acc item body.erase
   | .bool b => .bool b
-  | .str s => .str s
+  | .str s _ => .str s
   | .null => .null
   | .and a b => .and a.erase b.erase
   | .or a b => .or a.erase b.erase
   | .not a => .not a.erase
-  | .match_ x _ tagField arms default => Expr.eraseArms (.field (.var x) tagField) arms (Expr.eraseDefault default)
+  | .match_ x _ tagField arms default =>
+    Expr.eraseArms (tagField.elim (.var x) (.field (.var x) ·)) arms (Expr.eraseDefault default)
   | .ifNull v t e => .ite (.bin .eq v.erase .null) t.erase e.erase
   | .coalesce v fallback => .ite (.bin .eq v.erase .null) fallback.erase v.erase
   | .cast _ v => v.erase
@@ -178,7 +185,8 @@ structure Field where
   type : Ty
   deriving Repr
 
-/-- The Lean constructor a union variant with this tag renders to and is checked against. -/
+/-- The Lean constructor a union variant with this tag, or a choice's value, renders to and is checked against: the
+exact text, which generated code quotes where Lean needs it. -/
 def Tag.ctorName : Tag → String
   | .str s => s
   | .bool true => "true__"
@@ -196,12 +204,14 @@ inductive TypeDecl where
   | union (name : String) (tag : String) (variants : List (List Field))
   /-- `check` is the checked brand's parameter and predicate; `none` for an unchecked brand. -/
   | brand (name : String) (base : Ty) (check : Option (String × Expr))
+  /-- Fixed text: at least two values, no two the same. -/
+  | choice (name : String) (values : List String)
   /-- A generic record or union: `decl` with its type parameters, which are never empty. -/
   | generic (typeParams : List String) (decl : TypeDecl)
   deriving Repr
 
 def TypeDecl.name : TypeDecl → String
-  | .record name _ | .union name .. | .brand name .. => name
+  | .record name _ | .union name .. | .brand name .. | .choice name _ => name
   | .generic _ d => d.name
 
 /-- The declaration without its type parameters. -/
@@ -286,7 +296,7 @@ private def optList (j : Json) (key : String) : Except String (List Json) :=
 private def optNames (j : Json) (key : String) : Except String (List String) := do
   (← optList j key).mapM (·.getStr?)
 
-/-- A key new in version 5 whose empty value is `null`: missing or `null` reads as `none`. -/
+/-- An optional key whose empty value is `null`: missing or `null` reads as `none`. -/
 private def optObj (j : Json) (key : String) : Option Json :=
   match j.getObjVal? key with
   | .ok .null | .error _ => none
@@ -341,6 +351,8 @@ partial def Ty.fromJson? (j : Json) : Except String Ty := do
   match ← str j "kind" with
   | "int" => pure .int
   | "bool" => pure .bool
+  | "text" => pure .text
+  | "choice" => return .choice (← str j "name")
   | "record" => named (.record (← str j "name"))
   | "union" => named (.union (← str j "name"))
   | "brand" => return .brand (← str j "name")
@@ -379,7 +391,7 @@ partial def Ty.mentions (name : String) : Ty → Bool
   | .result v e => v.mentions name || e.mentions name
   | .function ps r => ps.any (·.mentions name) || r.mentions name
   | .app h args => h.mentions name || args.any (·.mentions name)
-  | .int | .bool | .brand _ | .library _ | .literal _ | .typeVar _ => false
+  | .int | .bool | .text | .choice _ | .brand _ | .library _ | .literal _ | .typeVar _ => false
 
 /-- Whether a union's variants name the union `name` itself in a field. -/
 def recursiveUnion (name : String) (variants : List (List Field)) : Bool :=
@@ -429,10 +441,13 @@ partial def shapeIn (types : List TypeDecl) (vars : List (String × Semantics.Sh
       return .union tag shapes
     | _ => notDeclared name "union"
   match type with
-  | .int | .bool | .literal _ | .library "NonZero" => pure .scalar
+  | .int | .bool | .text | .literal _ | .library "NonZero" => pure .scalar
   | .brand name => match resolve name types with
     | some (.brand .., _) => pure .scalar
     | _ => notDeclared name "brand"
+  | .choice name => match resolve name types with
+    | some (.choice .., _) => pure .scalar
+    | _ => notDeclared name "choice"
   | .record name => record name []
   | .union name => union name []
   | .app (.record name) args => record name args
@@ -463,7 +478,13 @@ partial def exprFromJson? (types : List TypeDecl) (j : Json) : Except String Exp
   match ← str j "kind" with
   | "int" => return .int (← parseInt (← str j "value"))
   | "bool" => return .bool (← (← j.getObjVal? "value").getBool?)
-  | "str" => return .str (← str j "value")
+  | "str" =>
+    let value ← str j "value"
+    let some type := optObj j "type" | return .str value
+    let name ← type.getStr?
+    let some (.choice _ values) := types.find? (·.name == name) | throw s!"\"{name}\" is not a choice declared before its value"
+    unless values.contains value do throw s!"{repr value} is not a value of \"{name}\""
+    return .str value (some name)
   | "null" => pure .null
   | "var" => return .var (← str j "name")
   | kind@"bin" | kind@"cmp" => return .bin (← binOp kind (← str j "op")) (← sub "left") (← sub "right")
@@ -482,10 +503,15 @@ partial def exprFromJson? (types : List TypeDecl) (j : Json) : Except String Exp
   | "match" =>
     let x ← str j "on"
     let union ← str j "union"
-    let some (.union _ tagField _) := (types.find? (·.name == union)).map TypeDecl.body
-      | throw s!"match on \"{x}\": \"{union}\" is not a union declared before it"
+    let (tagField, values) ← match (types.find? (·.name == union)).map TypeDecl.body with
+      | some (.union _ tagField _) => pure (some tagField, none)
+      | some (.choice _ values) => pure (none, some values)
+      | _ => throw s!"match on \"{x}\": \"{union}\" is not a union or a choice declared before it"
     let arms ← (← list j "arms").mapM fun a => do
-      return (← tagFromJson? (← a.getObjVal? "tag"), ← exprFromJson? types (← a.getObjVal? "body"))
+      let tag ← tagFromJson? (← a.getObjVal? "tag")
+      if let some values := values then
+        unless values.any (tag == .str ·) do throw s!"match on \"{x}\": {repr tag} is not a value of \"{union}\""
+      return (tag, ← exprFromJson? types (← a.getObjVal? "body"))
     let default ← match ← j.getObjVal? "default" with
       | .null => pure none
       | d => do pure (some (← exprFromJson? types d))
@@ -556,6 +582,13 @@ private def typeDeclFromJson? (earlier : List TypeDecl) (j : Json) : Except Stri
       | .null => pure none
       | c => do pure (some (← str c "param", ← exprFromJson? earlier (← c.getObjVal? "predicate")))
     return .brand name (← Ty.fromJson? (← j.getObjVal? "base")) check
+  | "choice" =>
+    let name ← str j "name"
+    unless typeParams.isEmpty do throw s!"choice \"{name}\" has type parameters"
+    let values ← (← list j "values").mapM (·.getStr?)
+    if values.length < 2 then throw s!"choice \"{name}\" has fewer than two values"
+    if let some v := values.find? (values.count · > 1) then throw s!"choice \"{name}\" lists {repr v} more than once"
+    return .choice name values
   | k => throw s!"unknown type declaration kind \"{k}\""
 
 /-- Each declaration reads the names in `earlier` and the declarations before it in `js`. -/
@@ -624,7 +657,7 @@ private def unique (what : String) (names : List String) : Except String Unit :=
 
 def Module.fromJson? (j : Json) : Except String Module := do
   let version ← (← j.getObjVal? "version").getNat?
-  unless version == 5 do throw s!"unsupported AST version {version}"
+  unless version == 6 do throw s!"unsupported AST version {version}"
   let imports ← (← optList j "imports").foldlM
     (fun done i => do return done ++ [← importFromJson? (done.flatMap (·.types)) i]) []
   let imported := imports.flatMap (·.types)

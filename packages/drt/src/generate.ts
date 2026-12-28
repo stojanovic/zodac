@@ -125,7 +125,7 @@ export function sampleProgramModule(options: { readonly programs: number; readon
         )
   const programs = draws.map((draw, index) => program(draw, index))
   return {
-    version: 5,
+    version: 6,
     source: 'generated',
     types: programs.flatMap((entry) => entry.types),
     functions: programs.flatMap((entry) => entry.functions),

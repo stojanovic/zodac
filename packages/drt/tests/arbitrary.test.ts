@@ -80,7 +80,7 @@ const fn = (name: string, params: readonly AstType[]): AstFunction => ({
 })
 
 const module: AstModule = {
-  version: 5,
+  version: 6,
   source: 'test.theorem.ts',
   types: decls,
   functions: [fn('one', [named('Batch'), int]), fn('none', []), fn('two', [{ kind: 'array', element: int }])],
@@ -108,6 +108,12 @@ function conforms(value: Value, type: AstType): boolean {
       return typeof value === 'boolean'
     case 'literal':
       return value === type.value
+    case 'text':
+      return typeof value === 'string'
+    case 'choice': {
+      const decl = types.get(type.name)
+      return decl?.kind === 'choice' && decl.values.some((text) => text === value)
+    }
     case 'array':
       return Array.isArray(value) && value.length <= 8 && value.every((item: Value) => conforms(item, type.element))
     case 'nullable':

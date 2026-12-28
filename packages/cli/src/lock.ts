@@ -28,6 +28,7 @@ function typeNames(type: AstType, into: Set<string>): void {
       for (const arg of type.args ?? []) typeNames(arg, into)
       return
     case 'brand':
+    case 'choice':
       into.add(type.name)
       return
     case 'array':
@@ -46,6 +47,7 @@ function typeNames(type: AstType, into: Set<string>): void {
       return typeNames(type.result, into)
     case 'int':
     case 'bool':
+    case 'text':
     case 'library':
     case 'literal':
     case 'typeVar':
@@ -64,6 +66,7 @@ function exprNames(root: AstExpr, into: Names): void {
     // `nonZero` casts to the library's own brand, which no file declares and no file may.
     else if (e.kind === 'cast' && e.brand !== 'NonZero') into.types.add(e.brand)
     else if (e.kind === 'match') into.types.add(e.union)
+    else if (e.kind === 'str' && e.type !== undefined) into.types.add(e.type)
     else if (e.kind === 'let' || e.kind === 'equals') typeNames(e.type, into.types)
     else if (e.kind === 'emptyMap') typeNames(e.value, into.types)
     pending.push(...exprChildren(e))
@@ -73,7 +76,7 @@ function exprNames(root: AstExpr, into: Names): void {
 function declNames(decl: AstTypeDecl, into: Names): void {
   if (decl.kind === 'record') for (const f of decl.fields) typeNames(f.type, into.types)
   else if (decl.kind === 'union') for (const v of decl.variants) for (const f of v.fields) typeNames(f.type, into.types)
-  else {
+  else if (decl.kind === 'brand') {
     typeNames(decl.base, into.types)
     if (decl.check !== null) exprNames(decl.check.predicate, into)
   }

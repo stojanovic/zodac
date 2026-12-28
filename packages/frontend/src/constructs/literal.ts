@@ -1,6 +1,6 @@
 import { ts } from '../checker.ts'
 import { reject, type Site } from '../context.ts'
-import { BOOL, INT, type Typed } from '../typed.ts'
+import { BOOL, INT, isId, type Typed } from '../typed.ts'
 
 export function compileLiteral(_site: Site, node: ts.BigIntLiteral): Typed {
   return { kind: 'int', type: INT, value: BigInt(node.text.slice(0, -1)).toString() }
@@ -22,6 +22,15 @@ export function isNullLiteral(node: ts.Node): node is ts.NullLiteral {
 export function compileNull(site: Site, node: ts.NullLiteral): Typed | undefined {
   if (site.expected?.kind !== 'nullable') return reject(site.ctx, 'S105', node)
   return { kind: 'null', type: site.expected }
+}
+
+// A string literal is a value of the fixed text type its context expects; nothing else gives it a type.
+export function compileText({ ctx, expected }: Site, node: ts.StringLiteral): Typed | undefined {
+  const type = expected?.kind === 'nullable' ? expected.inner : expected
+  if (type?.kind === 'choice') return { kind: 'str', type, value: node.text }
+  // The declaration of the expected type failed and is reported.
+  if (type?.kind === 'record' && ctx.types.has(type.name) && ctx.types.get(type.name) === undefined) return undefined
+  return reject(ctx, type !== undefined && isId(ctx.types, type) ? 'S140' : 'S115', node)
 }
 
 export function stripParens(node: ts.Expression): ts.Expression {

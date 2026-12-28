@@ -1,6 +1,6 @@
-# AST JSON, version 5
+# AST JSON, version 6
 
-Version 4 added collections: `map`, `filter` and `concat` methods; the standard library's `length`, `elementAt`, `slice`, `range`, `sortBy` and `equals`; the ordered map `OrderedMap<V>` and its functions; and `for…of` loops, which the frontend writes as folds. Version 5 adds imports between theorem files, generic types and functions, function values, structural recursion, array literals and spread, record spread, `every` and `some`, `uncons`, and the standard library's `min` and `max`. Readers accept only version 5.
+Version 4 added collections: `map`, `filter` and `concat` methods; the standard library's `length`, `elementAt`, `slice`, `range`, `sortBy` and `equals`; the ordered map `OrderedMap<V>` and its functions; and `for…of` loops, which the frontend writes as folds. Version 5 adds imports between theorem files, generic types and functions, function values, structural recursion, array literals and spread, record spread, `every` and `some`, `uncons`, and the standard library's `min` and `max`. Version 6 adds text: the types `text` and `choice`, the declaration `choice`, the `type` of a `str`, a `match` on a choice, and tags of any text. Readers accept only version 6.
 
 The contract between the frontend (TypeScript, writes it) and the Lean side (`Ast.Json` reads it; `translate` and `check-statements` consume it). `lean/Golden/Purchase.ast.json`, `lean/Golden/Decision.ast.json` and `lean/Golden/Ledger.ast.json` are complete examples and test references.
 
@@ -14,7 +14,7 @@ Import    = { "source": string, "module": string, "types": [TypeDecl], "function
 Signature = { "name": string, "typeParams": [string], "params": [{ "name": string, "type": Type }], "result": Type }
 ```
 
-**Every key new in version 5 is omitted when it is empty or null:** `imports` when there are none, `typeParams` and `args` when `[]`, `recursion` and `lifted` when `null`. Key order is the order shown. A version 4 file therefore becomes a valid version 5 file by changing only `"version": 4` to `"version": 5`. Readers treat a missing key as its empty value.
+**Every key added since version 4 is omitted when it is empty or null:** `imports` when there are none, `typeParams` and `args` when `[]`, `recursion` and `lifted` when `null`, `type` of a `str` that is a tag. Key order is the order shown. A version 4 or 5 file therefore becomes a valid version 6 file by changing only its `version`. Readers treat a missing key as its empty value.
 
 - `source`: the theorem file's path relative to the source root the frontend was given, with `/` separators.
 - The module's own Lean name is not in the AST: `translate` and `check-statements` take it as an argument.
@@ -31,6 +31,7 @@ Signature = { "name": string, "typeParams": [string], "params": [{ "name": strin
 TypeDecl = { "kind": "record", "name": string, "typeParams": [string], "fields": [Field] }
          | { "kind": "union", "name": string, "typeParams": [string], "tag": string, "variants": [{ "fields": [Field] }] }
          | { "kind": "brand", "name": string, "base": Type, "check": null | { "param": string, "predicate": Expr } }
+         | { "kind": "choice", "name": string, "values": [string] }
 Field    = { "name": string, "type": Type }
 ```
 
@@ -39,18 +40,21 @@ Field    = { "name": string, "type": Type }
 - **`union`:** a discriminated union. A variant's field may be the union itself (a recursive union), when the union has no type parameters.
   - `tag` is the name of the field every variant uses as its discriminant.
   - Each variant lists all of its fields in declared order, the tag field included. The tag field's type is a `literal`.
-  - Tag values are names: string literals that match the name rule below, or the booleans `true` and `false`.
+  - Tag values are strings of any text apart from those of S139, or the booleans `true` and `false`.
   - Two variants never share a tag value.
 - **`brand`:**
   - `Brand<Base, 'Name'>` has `"check": null`.
   - `Checked<Base, 'Name'>` has `check`. `param` and `predicate` are the parameter and condition of the brand's one constructor, which has the shape `function c(param: Base): Name | null { return predicate ? (param as Name) : null }`. That constructor is also listed under `functions`.
-  - `base` is `int` in phase 2.
+  - `base` is `int`, or `text` for a brand without a check.
+- **`choice`:** fixed text, `type State = 'open' | 'in-progress'`. `values` holds two or more texts in source order, no two the same. A reader rejects fewer and a repeated one. The same union written out where a type is used, with or without `null`, is the declared choice with those values (S119 when there is none).
 
 ## Types
 
 ```json
 Type = { "kind": "int" }
      | { "kind": "bool" }
+     | { "kind": "text" }
+     | { "kind": "choice", "name": string }
      | { "kind": "record", "name": string, "args": [Type] }
      | { "kind": "union", "name": string, "args": [Type] }
      | { "kind": "brand", "name": string }
@@ -70,13 +74,15 @@ Type = { "kind": "int" }
 | --- | --- | --- |
 | `int` | `bigint` | `Int` |
 | `bool` | `boolean` | `Bool` |
+| `text` | `string`: an id, only held, passed on and compared for equality | `String` |
+| `choice` | a `choice` declaration | its inductive |
 | `record` | a `record` declaration | its structure |
 | `union` | a `union` declaration | its inductive |
 | `record`/`union` with `args` | `Pair<bigint, Spend>` | `Pair Int Spend`; `args` is omitted for a non-generic type |
 | `typeVar` | a type parameter `T` of the enclosing function or type | `T`, bound as `{T : Type}` |
 | `function` | `(x: A, y: B) => R` | `A → B → R` |
 | `uncons` | the standard library's `Uncons<T>`: `{ readonly head: T; readonly tail: readonly T[] }` | `Semantics.Uncons T` |
-| `brand` | a `brand` declaration | checked: `abbrev Name := { param : Int // predicate }`; unchecked: `abbrev Name := Int` |
+| `brand` | a `brand` declaration | checked: `abbrev Name := { param : Int // predicate }`; unchecked: `abbrev Name := Int`, or `String` |
 | `array` | `readonly T[]` | `List T` |
 | `nullable` | `T \| null`, where `inner` is never `nullable` | `Option T` |
 | `result` | the standard library's `Result<T, E>` | `Except E T` |
@@ -113,11 +119,11 @@ The version 2 kinds keep their keys. In the table, **E** is the expression the L
 | --- | --- | --- | --- |
 | `int` | `value` | bigint literal | `.int n` |
 | `bool` | `value`: `true` or `false` | boolean literal | `.bool b` |
-| `str` | `value` | a tag value; appears only as a union record's tag field value or in a `match` arm | `.str s` |
+| `str` | `value`; `type`, a choice's name | with `type`, a value of that choice, which a reader checks. Without it, a union record's tag field value; the random programs also use it as an id, which no theorem file can write | `.str s` |
 | `null` | none | `null` | `.null` |
 | `var` | `name` | parameter, `const`, or fold accumulator or item | `.var name` |
 | `bin` | `op`: `add` `sub` `mul` `div` `mod` `min` `max`; `left`; `right` | arithmetic. For `div` and `mod`, `right` has type `library NonZero`. `min` and `max` are the standard library's `min(a, b)` and `max(a, b)` | `.bin .op l r` |
-| `cmp` | `op`: `lt` `le` `gt` `ge` `eq` `ne`; `left`; `right` | comparison, a value of type `bool`. Ordering compares `int`s; `eq` and `ne` compare two `int`s, two `bool`s or a value with `null` | `.bin .op l r` |
+| `cmp` | `op`: `lt` `le` `gt` `ge` `eq` `ne`; `left`; `right` | comparison, a value of type `bool`. Ordering compares `int`s; `eq` and `ne` compare two `int`s, two `bool`s, two ids of one type, two values of one choice, or a value with `null` | `.bin .op l r` |
 | `and`, `or` | `left`; `right` | `&&`, `\|\|` on `bool`s, short-circuiting | `.and l r`, `.or l r` |
 | `not` | `operand` | `!` on a `bool` | `.not a` |
 | `if` | `cond` (type `bool`); `then`; `else` | `if` statement or `?:` | `.ite c t e` |
@@ -179,6 +185,7 @@ The version 5 kinds, with their keys in order:
     - An `if` testing `on.tag === 'x'` is a `match` with one arm (`x`, the then branch) and the else branch as `default`. `!==` puts the else branch in the arm.
   - **Erased:** for each arm in order, `.ite (.bin .eq (.field (.var on) tag) T) body rest`, where `T` is `.str tag`, or `.bool tag` for a boolean tag. The last `rest` is the default. With no default, the last arm is that final `rest`, untested.
   - **Inside an arm,** a field read on `on` reads the narrowed variant.
+  - **On a choice,** `union` names the choice, `on` is a variable of that type and each `tag` one of its values. The variable itself is compared: `.ite (.bin .eq (.var on) (.str tag)) body rest`.
 - **Unary minus:** `-x` is written as `{ "kind": "bin", "op": "sub", "left": { "kind": "int", "value": "0" }, "right": x }`.
 - **Standard library calls:**
   - `nonZero(n)` is written as `{ "kind": "if", "cond": { "kind": "cmp", "op": "ne", "left": n, "right": { "kind": "int", "value": "0" } }, "then": { "kind": "cast", "brand": "NonZero", "value": n }, "else": { "kind": "null" } }`.
@@ -188,7 +195,8 @@ The version 5 kinds, with their keys in order:
 - **A callback that is not an inline arrow** (`xs.filter(isSmall)`, `xs.map(f)`, `xs.filter(onOrBefore(d))`): the frontend binds the callback once, `let callback__<N> = <callback>` (a `closure`, a `call` returning a function, or a `var`), and the combinator's body becomes `apply(var callback__<N>, [var item__<N>])` with item `item__<N>` (`acc__<N>` too for `reduce`), `N` counting the function's such callbacks from 1. JavaScript evaluates the callback expression once, before iterating; so does this form.
 - **A `reduce` that starts from a narrower value than its accumulator** (`xs.reduce<bigint | null>(f, start)` with a `bigint` start): the `fold`'s `init` is `let init__fold = start` at the accumulator's type, with the body `var init__fold`. A `fold` has no type of its own, so readers take the accumulator's from `init`.
 - **Null checks joined by `&&`, `||` and `!`,** when a later operand or a branch reads a name they found not to be null: one test per operand, nested. `a === null || b === null ? t : e` is `ifNull a t (ifNull b t e)`, and `a !== null && c ? t : e` is `ifNull a e (if c t e)`. The branch several tests lead to is written once for each, at most 32 times (S138). Where `a` is already known not to be null, `a === null` in such a branch is decided and `a ?? d` is `a`. As a value, the condition has `t` and `e` as `true` and `false`. When nothing reads the names, the condition stays an `and` or `or`. A tag comparison on a variable, `k.kind === 'a'`, is taken apart the same way when a later operand or a branch reads `k`, with a `match` in place of the `ifNull`.
-- **A tag comparison as a value,** `k.kind === 'a'`, is `match k` with `true` for that variant and `false` as its default. The tag of a value read through fields, `rule.scope.kind === 'a'`, is a `match` on `let union__read = rule.scope`.
+- **A tag comparison as a value,** `k.kind === 'a'`, is `match k` with `true` for that variant and `false` as its default. The tag of a value read through fields, `rule.scope.kind === 'a'`, is a `match` on `let union__read = rule.scope`. Fixed text compared with a literal, `state === 'open'`, is a `match` on the choice in the same way, and a value that is no variable is bound first: `let choice__read = hold.state`.
+- **`includes`:** `xs.includes(v)` is `some(xs, includes__item, includes__item === v)`. A `v` that is neither a variable nor a literal is bound around it: `let includes__value = v`.
 - **`equals`:** `type` is the type both operands have; the frontend rejects `equals` on two different types. The reader computes the shape `S` from `type` and the module's declarations:
 
   | `type` | Shape |
@@ -234,6 +242,6 @@ The version 5 kinds, with their keys in order:
 
 ## Names
 
-Every name the source declares (type, field, function, parameter, `const`, `let`, fold `acc` and `item`, callback parameter, string tag value) matches `/^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$/`: single underscores between letters or digits, never two in a row, never first or last. It is not a reserved word (S116). The reserved words gain every `@zodac/stdlib` export and every public name `open Semantics` makes visible (the list in `semantics-names.json`, generated from the built Lean environment), whether the file imports them or not.
+Every name the source declares (type, field, function, parameter, `const`, `let`, fold `acc` and `item`, callback parameter) matches `/^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$/`: single underscores between letters or digits, never two in a row, never first or last. It is not a reserved word (S116). The reserved words gain every `@zodac/stdlib` export and every public name `open Semantics` makes visible (the list in `semantics-names.json`, generated from the built Lean environment), whether the file imports them or not.
 
-Every generated name contains `__`, so it never equals a source name. The frontend generates the loop record `<function>__loop<N>`, its fields `<a>__loop<N>`, the loop state `loop<N>__state`, the joined branches `loop<N>__join<K>`, the lifted lambda `<parent>__lambda<N>`, the bound spread source `update__<N>`, the bound callback `callback__<N>` with its `item__<N>` and `acc__<N>`, the bound start of a fold `init__fold`, and the bound union of a tag comparison `union__read`; the translator's own (`f__ast`, `table__f`, `f__correct`, `table__f__skip`, `T.encode__mk`, `T.field__x`, `U.encode__v` and the binders) are listed in the render rules. Readers accept a name that matches `/^[A-Za-z][A-Za-z0-9]*(__?[A-Za-z0-9]+)*$/`. The Lean side never escapes identifiers.
+Every generated name contains `__`, so it never equals a source name. The frontend generates the loop record `<function>__loop<N>`, its fields `<a>__loop<N>`, the loop state `loop<N>__state`, the joined branches `loop<N>__join<K>`, the lifted lambda `<parent>__lambda<N>`, the bound spread source `update__<N>`, the bound callback `callback__<N>` with its `item__<N>` and `acc__<N>`, the bound start of a fold `init__fold`, the bound union of a tag comparison `union__read`, the bound fixed text `choice__read`, and the item and bound value of an `includes`, `includes__item` and `includes__value`; the translator's own (`f__ast`, `table__f`, `f__correct`, `table__f__skip`, `T.encode__mk`, `T.field__x`, `U.encode__v` and the binders) are listed in the render rules. Readers accept a name that matches `/^[A-Za-z][A-Za-z0-9]*(__?[A-Za-z0-9]+)*$/`. The Lean side escapes only tags and fixed values, which can be any text.

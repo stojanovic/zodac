@@ -274,7 +274,7 @@ test('check-statements does not run initialize blocks of the modules it imports'
     ].join('\n'),
   )
   const ast = {
-    version: 5,
+    version: 6,
     source: 'hooked.theorem.ts',
     types: [],
     functions: [{ name: 'one', params: [], result: { kind: 'int' }, body: { kind: 'int', value: '1' } }],

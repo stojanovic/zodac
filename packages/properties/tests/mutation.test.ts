@@ -314,7 +314,7 @@ const outcomeOf = async (...answers: readonly Answer[]) =>
 test('a mutant that changes the check of a brand changes a type, one inside a function does not', () => {
   const branded = (value: boolean): AstModule => {
     const check = { param: 'n', predicate: { kind: 'bool', value } } as const
-    return { version: 5, source: 'small.lean.ts', types: [{ kind: 'brand', name: 'Small', base: { kind: 'int' }, check }], functions: [] }
+    return { version: 6, source: 'small.lean.ts', types: [{ kind: 'brand', name: 'Small', base: { kind: 'int' }, check }], functions: [] }
   }
   expect(changedTypes(branded(false), branded(true))).toEqual(['Small'])
   const small: AstFunction = { name: 'small', params: [], result: { kind: 'bool' }, body: { kind: 'bool', value: true } }

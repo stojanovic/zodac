@@ -107,7 +107,7 @@ Use it where a mistake is expensive: billing, limits, permissions, eligibility, 
 
 - **Pure code only.** Reading a database or the clock stays outside, and the result comes in as a parameter.
 - **Whole numbers only**, written as `bigint`. Money is held in cents, for example.
-- **No text as data yet.** Text is allowed only as a union's tag, so ids have to be numbers.
+- **Text is only compared.** Ids and fixed values such as `'open' | 'closed'` work. Joining, measuring, ordering and searching text does not.
 - **Your code outside theorem files isn't covered**, including the code that converts values on the way in and out.
 
 [docs/writing-theorem-files.md](docs/writing-theorem-files.md) shows everything a theorem file may contain, with an example of each.

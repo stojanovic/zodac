@@ -36,7 +36,7 @@ test('accepts every construct of the subset tour', () => {
   const module = moduleOf(compileFile(path.join(import.meta.dirname, 'fixtures/subset-tour.theorem.ts'), { sourceRoot: repoRoot }))
   expect(module.source).toBe('packages/frontend/tests/fixtures/subset-tour.theorem.ts')
   expect(module.functions.map((fn) => fn.name)).toStrictEqual(['negate', 'larger', 'clamp', 'sum', 'pathTotal'])
-  expect(module.version).toBe(5)
+  expect(module.version).toBe(6)
   const pathType = module.types.find((type) => type.name === 'Path')
   expect(pathType?.kind === 'record' ? pathType.fields.map((field) => field.name) : undefined).toStrictEqual(['points', 'distance'])
   expect(pathType?.kind === 'record' ? pathType.fields.find((field) => field.name === 'points')?.type : undefined).toStrictEqual({

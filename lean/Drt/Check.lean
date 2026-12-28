@@ -70,6 +70,13 @@ partial def conforms (s : Scope) (ty : Ast.Ty) (v : Value) : Except String Unit 
   | .int, _ => expected "an int" v
   | .bool, .bool _ => pure ()
   | .bool, _ => expected "a boolean" v
+  | .text, .str _ => pure ()
+  | .text, _ => expected "a string" v
+  | .choice name, _ =>
+    match Ast.resolve name s.types with
+    | some (.choice _ values, _) =>
+      if values.any fun value => tagOf v == some (.str value) then pure () else expected s!"a value of {name}" v
+    | _ => throw s!"{name} is not a choice declared before its use"
   | .literal t, _ => if tagOf v == some t then pure () else expected (tagText t) v
   | .nullable _, .null => pure ()
   | .nullable inner, _ => conforms s inner v

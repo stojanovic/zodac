@@ -404,6 +404,8 @@ export Encode (encode)
 
 instance : Encode Int := ⟨.int⟩
 instance : Encode Bool := ⟨.bool⟩
+/-- A text id. JavaScript can hold half of a surrogate pair, which a `String` cannot: the codec refuses such a value. -/
+instance : Encode String := ⟨.str⟩
 instance [Encode α] : Encode (List α) := ⟨fun xs => .array (xs.map encode)⟩
 /-- A `T | null` value: JavaScript holds the value itself, or `null`. -/
 instance [Encode α] : Encode (Option α) := ⟨fun | none => .null | some a => encode a⟩
@@ -759,6 +761,39 @@ theorem valueEq_int (a b : Int) : valueEq .scalar (encode a) (encode b) = some (
 
 instance : EqualsEncode Int .scalar := ⟨valueEq_int⟩
 instance : EqualsEncode Bool .scalar := ⟨valueEq_bool⟩
+instance : EqualsEncode String .scalar := ⟨fun a b => by
+  show some (a == b) = some (decide (a = b))
+  rw [Bool.beq_eq_decide_eq]⟩
+
+private def textOf : Value → String
+  | .str s => s
+  | _ => ""
+
+/-- Fixed text compares as its encoding when each of its `values` is the first one with its text. One goal per value: a
+case split on both sides would need one per pair. -/
+theorem EqualsEncode.ofValues [Encode α] [DecidableEq α] (values : List α)
+    (h : ∀ a : α, encode a = .str (textOf (encode a)) ∧
+      values.find? (fun b => textOf (encode b) == textOf (encode a)) = some a) : EqualsEncode α .scalar :=
+  ⟨fun a b => by
+    have key : textOf (encode a) = textOf (encode b) ↔ a = b :=
+      ⟨fun e => by have := (h a).2; rw [e, (h b).2] at this; exact (Option.some.inj this).symm, fun e => by rw [e]⟩
+    have texts (x y : Value) (hx : x = .str (textOf x)) (hy : y = .str (textOf y)) :
+        same x y = some (textOf x == textOf y) := by
+      cases x <;> cases y <;> first | rfl | (simp only [reduceCtorEq] at hx hy)
+    rw [valueEq, texts _ _ (h a).1 (h b).1, Bool.beq_eq_decide_eq]
+    simp only [key]⟩
+
+/-- `===` on two ids, or on two values of one fixed text type: the types whose equality is `same` on their encodings. -/
+@[translation_simp] theorem binop_eq_scalar [Encode α] [DecidableEq α] [EqualsEncode α .scalar] (a b : α) :
+    binop .eq (encode a) (encode b) = .ok (encode (decide (a = b))) := by
+  have h : same (encode a) (encode b) = some (decide (a = b)) := by
+    rw [← valueEq_encode (s := .scalar) a b, valueEq]
+  simp only [binop, h]; rfl
+@[translation_simp] theorem binop_ne_scalar [Encode α] [DecidableEq α] [EqualsEncode α .scalar] (a b : α) :
+    binop .ne (encode a) (encode b) = .ok (encode (decide (a ≠ b))) := by
+  have h : same (encode a) (encode b) = some (decide (a = b)) := by
+    rw [← valueEq_encode (s := .scalar) a b, valueEq]
+  simp only [binop, h, decide_not]; rfl
 instance [Encode α] [DecidableEq α] {p : α → Prop} [EqualsEncode α s] : EqualsEncode (Subtype p) s :=
   ⟨fun a b => by
     show valueEq s (encode a.val) (encode b.val) = _
@@ -809,6 +844,7 @@ instance : EqualsEncode DivisionByZero (.record [("kind", .scalar)]) :=
 
 instance : EncodeNotNull Int := ⟨fun _ => nofun⟩
 instance : EncodeNotNull Bool := ⟨fun _ => nofun⟩
+instance : EncodeNotNull String := ⟨fun _ => nofun⟩
 instance [Encode α] : EncodeNotNull (List α) := ⟨fun _ => nofun⟩
 instance [Encode V] : EncodeNotNull (Int × V) := ⟨fun _ => nofun⟩
 instance [Encode α] {p : α → Prop} [EncodeNotNull α] : EncodeNotNull (Subtype p) := ⟨fun a => EncodeNotNull.ne_null a.val⟩

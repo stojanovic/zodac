@@ -60,7 +60,8 @@ the kernel then rejects whatever holds it, and `encoder` throws on it. -/
 partial def typeIn (s : Scope) : Ast.Ty → Expr
   | .int => mkConst ``Int
   | .bool => mkConst ``Bool
-  | .record n | .union n | .brand n => mkConst (s.typeName n)
+  | .text => mkConst ``String
+  | .record n | .union n | .brand n | .choice n => mkConst (s.typeName n)
   | .array t => mkApp (mkConst ``List [Level.zero]) (typeIn s t)
   | .nullable t => mkApp (mkConst ``Option [Level.zero]) (typeIn s t)
   | .result v e => mkApp2 (mkConst ``Except [Level.zero, Level.zero]) (typeIn s e) (typeIn s v)
@@ -86,7 +87,7 @@ private partial def holdsFunction (types : List Ast.TypeDecl) (seen : List Strin
   | .array t | .nullable t | .orderedMap t | .entry t | .uncons t => holdsFunction types seen t
   | .result v e => holdsFunction types seen v || holdsFunction types seen e
   | .app h args => holdsFunction types seen h || args.any (holdsFunction types seen)
-  | .int | .bool | .brand _ | .library _ | .literal _ | .typeVar _ => false
+  | .int | .bool | .text | .choice _ | .brand _ | .library _ | .literal _ | .typeVar _ => false
 
 private def kernelDefEq (a b : Expr) : MetaM Bool := do
   match Lean.Kernel.isDefEq (← getEnv) {} a b with
@@ -128,21 +129,19 @@ private def brandPredicate (base : Expr) (check : String × Ast.Expr) : MetaM Ex
 private def ctorNames (ctors : List Name) : String :=
   ", ".intercalate (ctors.map fun | .str _ s => s | n => toString n)
 
-private def unionReason (s : Scope) (name tag : String) (variants : List (List Ast.Field)) : MetaM (Option String) := do
+/-- Whether the type `name` is an inductive type in `Type` with exactly these constructors, in this order, each taking
+exactly these fields. -/
+private def inductiveReason (s : Scope) (name : String) (ctors : List (String × List Ast.Field)) : MetaM (Option String) := do
   let env ← getEnv
   let u := s.typeName name
   let head := s!"structure {u} differs from the AST: "
-  -- An inductive with no constructors would make every statement over it hold vacuously.
-  if variants.isEmpty then return some s!"{head}a union with no variants has no values to quantify over"
   let some (.inductInfo i) := env.find? u | return some s!"{head}it is not an inductive type"
   unless i.numParams == 0 && i.numIndices == 0 && i.levelParams.isEmpty && !i.isUnsafe && (← kernelDefEq i.type (mkSort Level.one)) do
     return some s!"{head}it is not an inductive type in `Type` with no parameters or indices"
-  let some tags := variants.mapM (Ast.variantTag tag) | return some s!"{head}a variant has no literal tag field {tag}"
-  let expected := tags.map (Name.mkStr u ·.ctorName)
+  let expected := ctors.map (Name.mkStr u ·.1)
   if i.ctors != expected then return some s!"{head}constructors {ctorNames i.ctors}, expected {ctorNames expected}"
-  for (c, fields) in expected.zip variants do
-    let type := (fields.filter (·.name != tag)).foldr
-      (fun f body => .forallE (Name.mkSimple f.name) (typeIn s f.type) body .default) (mkConst u)
+  for (c, _, fields) in expected.zip ctors do
+    let type := fields.foldr (fun f body => .forallE (Name.mkSimple f.name) (typeIn s f.type) body .default) (mkConst u)
     let sameType ← match env.find? c with
       | some info => kernelDefEq info.type type
       | none => pure false
@@ -154,7 +153,14 @@ private def structureReason (s : Scope) (t : Ast.TypeDecl) : MetaM (Option Strin
   let name := s.typeName t.name
   let head := s!"structure {name} differs from the AST: "
   match t with
-  | .union n tag variants => unionReason s n tag variants
+  | .union n tag variants =>
+    -- An inductive with no constructors would make every statement over it hold vacuously.
+    if variants.isEmpty then return some s!"{head}a union with no variants has no values to quantify over"
+    let some tags := variants.mapM (Ast.variantTag tag) | return some s!"{head}a variant has no literal tag field {tag}"
+    inductiveReason s n ((tags.map (·.ctorName)).zip (variants.map (·.filter (·.name != tag))))
+  | .choice n values =>
+    if values.isEmpty then return some s!"{head}a choice with no values has none to quantify over"
+    inductiveReason s n (values.map (·, []))
   | .brand _ base none =>
     if ← kernelDefEq (mkConst name) (typeIn s base) then return none
     return some s!"{head}it is not its base type"
@@ -162,20 +168,24 @@ private def structureReason (s : Scope) (t : Ast.TypeDecl) : MetaM (Option Strin
   | .brand _ base (some check) =>
     if ← kernelDefEq (mkConst name) (← mkAppM ``Subtype #[← brandPredicate (typeIn s base) check]) then return none
     return some s!"{head}it is not the subtype of its base type that its check defines"
-  | .record _ fields =>
+  | .record n fields =>
     -- Checked even for a record with no fields, whose field lists would otherwise match any constant.
     unless isStructure env name do return some s!"{head}it is not a structure"
     let actual := (getStructureFields env name).toList
     let expected := fields.map (Name.mkSimple ·.name)
     if actual != expected then
       return some s!"{head}fields {", ".intercalate (actual.map toString)}, expected {", ".intercalate (fields.map (·.name))}"
-    for f in fields do
+    for (f, i) in fields.zipIdx do
       let projection := Expr.forallE `self (mkConst name) (typeIn s f.type) .default
       let sameType ← match env.find? (Name.mkStr name f.name) with
         | some info => kernelDefEq info.type projection
         | none => pure false
       unless sameType do return some s!"{head}field {f.name} has a different type"
-    return none
+      -- Properties read a field by this name, so it has to be the field the encoding reads by position.
+      unless ← kernelDefEq (mkConst (Name.mkStr name f.name)) (.lam `self (mkConst name) (.proj name i (.bvar 0)) .default) do
+        return some s!"{head}{f.name} reads another field"
+    -- What a structure's fields are is recorded beside the type, by the module. The constructor is what the kernel knows.
+    inductiveReason s n [("mk", fields)]
   | .generic .. => return some s!"{head}a generic declaration has no Lean form the checker states"
 
 private def encodeBy (type inst : Expr) : Expr := mkApp2 (mkConst ``Semantics.Encode.encode) type inst
@@ -197,6 +207,16 @@ private def recordValue (pairs : List (String × Expr)) : MetaM Expr := do
 
 private def valueMotive (type : Expr) : Expr := .lam `x type valueType .default
 
+/-- `fun x => <the minor of x's constructor>` for an inductive type that does not hold itself. It uses the recursor, which
+the kernel makes with the type. `casesOn` is an ordinary definition, so a module could declare one that swaps cases. -/
+private def byConstructor (type : Name) (minors : List Expr) : Expr :=
+  mkAppN (mkConst (Name.mkStr type "rec") [Level.one]) (#[valueMotive (mkConst type)] ++ minors.toArray)
+
+/-- Each field with its value in the record `x`, read by the kernel's own projection: `T.f` is an ordinary definition, so a
+module could declare one that reads another field. -/
+private def fieldsOf (type : Name) (fields : List Ast.Field) (x : Expr) : List (Ast.Field × Expr) :=
+  fields.zipIdx.map fun (f, i) => (f, .proj type i x)
+
 private def declared (types : List Ast.TypeDecl) (n : String) : MetaM (Ast.TypeDecl × List Ast.TypeDecl) := do
   let some decl := types.find? (·.name == n) | throwError "type {n} is not declared before its use in the AST"
   return (decl, types.takeWhile (·.name != n))
@@ -208,6 +228,10 @@ the AST's fields do: on an inductive type, those equations leave one function. -
 private partial def encoder (s : Scope) (types : List Ast.TypeDecl) : Ast.Ty → MetaM Expr
   | .int => pure (encodeWith ``Int ``Semantics.instEncodeInt)
   | .bool => pure (encodeWith ``Bool ``Semantics.instEncodeBool)
+  | .text => pure (encodeWith ``String ``Semantics.instEncodeString)
+  | .choice n => do
+    let (.choice _ values, _) ← declared types n | throwError "type {n} is not a choice"
+    return byConstructor (s.typeName n) (values.map fun v => tagValue (.str v))
   | .library "DivisionByZero" => pure (encodeWith ``Semantics.DivisionByZero ``Semantics.instEncodeDivisionByZero)
   | .library "NonZero" => do
     let int ← encoder s types .int
@@ -240,8 +264,8 @@ private partial def encoder (s : Scope) (types : List Ast.TypeDecl) : Ast.Ty →
     let (.record _ fields, earlier) ← declared types n | throwError "type {n} is not a record"
     let r_ := s.typeName n
     withLocalDeclD `r (mkConst r_) fun r => do
-      let pairs ← fields.mapM fun f => do
-        return (f.name, (mkApp (← encoder s earlier f.type) (← mkAppM (Name.mkStr r_ f.name) #[r])).headBeta)
+      let pairs ← (fieldsOf r_ fields r).mapM fun (f, x) => do
+        return (f.name, (mkApp (← encoder s earlier f.type) x).headBeta)
       mkLambdaFVars #[r] (← recordValue pairs)
   | .brand n => do
     let (.brand _ base check, earlier) ← declared types n | throwError "type {n} is not a brand"
@@ -268,10 +292,7 @@ private partial def encoder (s : Scope) (types : List Ast.TypeDecl) : Ast.Ty →
         mkLambdaFVars xs (← recordValue pairs)
     let type := typeIn s (.union n)
     unless Ast.recursiveUnion n variants do
-      let minors ← variants.mapM (variant s)
-      return ← withLocalDeclD `u type fun u => do
-        let cases ← mkAppOptM (Name.mkStr (s.typeName n) "casesOn") (#[valueMotive type, u] ++ minors.toArray |>.map some)
-        mkLambdaFVars #[u] cases
+      return byConstructor (s.typeName n) (← variants.mapM (variant s))
     -- The translator's named encoder when there is one: check-statements loads modules without their extensions, so
     -- it cannot synthesize instances. Either way the kernel checks below that the encoder encodes each constructor
     -- as the AST's fields do.
@@ -336,15 +357,15 @@ private partial def relation (s : Scope) (x : Side) : Ast.Ty → MetaM Expr
 is a value `w` related to the field by its type. -/
 private partial def repBody (s : Scope) (x : Side) (n : String) : MetaM Expr := do
   let some (.record _ fields) := s.types.find? (·.name == n) | throwError "type {n} is not a record"
-  let holding := fields.filter (holdsFunction s.types [] ·.type)
-  let field (f : Ast.Field) : Expr := mkApp (mkConst (Name.mkStr (s.typeName n) f.name)) x.lean
-  withLocalDeclsD (holding.toArray.map fun f => (Name.mkSimple (f.name ++ "v"), fun _ => pure valueType)) fun ws => do
-    let held := holding.map (·.name) |>.zip ws.toList
-    let pairs ← fields.mapM fun f => do
+  let read := fieldsOf (s.typeName n) fields x.lean
+  let holding := read.filter (holdsFunction s.types [] ·.1.type)
+  withLocalDeclsD (holding.toArray.map fun (f, _) => (Name.mkSimple (f.name ++ "v"), fun _ => pure valueType)) fun ws => do
+    let held := holding.map (·.1.name) |>.zip ws.toList
+    let pairs ← read.mapM fun (f, value) => do
       match held.lookup f.name with
       | some w => return (f.name, w)
-      | none => return (f.name, ← encodeTerm s f.type (field f))
-    let related ← (holding.zip ws.toList).mapM fun (f, w) => relation s ⟨w, field f⟩ f.type
+      | none => return (f.name, ← encodeTerm s f.type value)
+    let related ← (holding.zip ws.toList).mapM fun ((f, value), w) => relation s ⟨w, value⟩ f.type
     let body := mkAnd (mkApp3 (mkConst ``Eq [Level.one]) valueType x.value (← recordValue pairs)) (andAll related)
     ws.foldrM existsValue body
 end

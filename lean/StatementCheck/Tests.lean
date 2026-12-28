@@ -10,6 +10,8 @@ import CheckFixtures.UncheckedProof
 import CheckFixtures.StrongerBrand
 import CheckFixtures.WrongVariantOrder
 import CheckFixtures.WrongVariantEncoder
+import CheckFixtures.WrongText
+import CheckFixtures.ForgedCases
 import Golden.Decision.Equiv
 import Golden.Ledger.Equiv
 import CheckFixtures.MissingApplies
@@ -338,6 +340,70 @@ private def sizeAst (variants : List (List Ast.Field)) : Ast.Module where
     (← checkModule (sizeAst [circle, square]) `CheckFixtures.WrongVariantEncoder `CheckFixtures.WrongVariantEncoder)
     [rejected "size" [differs]]
 
+/-- `zero` over the declaration `decl`, whose type is `type`. -/
+private def zeroOver (decl : List Ast.TypeDecl) (type : Ast.Ty) : Ast.Module where
+  version := 6
+  source := "text.theorem.ts"
+  types := decl
+  functions := [{ name := "zero", params := [{ name := "s", type }], result := .int, body := .int 0 }]
+
+private def stateAst : Ast.Module := zeroOver [.choice "State" ["open", "in-progress", "done"]] (.choice "State")
+
+private def brandAst : Ast.Module := zeroOver [.brand "State" .text none] (.brand "State")
+
+private def isOpenAst : Ast.Module :=
+  { stateAst with functions := [{
+      name := "isOpen", params := [{ name := "s", type := .choice "State" }], result := .bool
+      body := .match_ "s" "State" none [(.str "open", .bool true)] (some (.bool false)) }] }
+
+-- Every fixture's theorem is one Lean accepts, so only the checker stands between it and a proven verdict.
+#eval show MetaM Unit from do
+  let fixture (name : String) : Name := Name.mkStr `CheckFixtures.WrongText name
+  let check (name : String) (ast : Ast.Module) (expected : List Verdict) : MetaM Unit := do
+    for f in ast.functions do
+      unless (← getEnv).find? (Name.mkStr (fixture name) (f.name ++ "__correct")) matches some (.thmInfo _) do
+        throwError "wrong text, {name}: Lean did not accept {f.name}__correct"
+    expectVerdicts s!"wrong text, {name}" (← checkModule ast (fixture name) (fixture name)) expected
+  let shape (name reason : String) : List Verdict :=
+    [rejected "zero" [s!"structure CheckFixtures.WrongText.{name}.State differs from the AST: {reason}"]]
+  check "Right" stateAst [proven "zero"]
+  check "Swapped" stateAst [rejected "zero" [differs]]
+  check "QuotedText" stateAst [rejected "zero" [differs]]
+  check "MissingValue" stateAst (shape "MissingValue" "constructors open, done, expected open, in-progress, done")
+  check "ExtraValue" stateAst (shape "ExtraValue" "constructors open, in-progress, done, closed, expected open, in-progress, done")
+  check "OtherOrder" stateAst (shape "OtherOrder" "constructors done, in-progress, open, expected open, in-progress, done")
+  check "WithArgument" stateAst (shape "WithArgument" "constructor CheckFixtures.WrongText.WithArgument.State.done has different fields")
+  check "Unreachable" stateAst (shape "Unreachable" "constructor CheckFixtures.WrongText.Unreachable.State.done has different fields")
+  check "PlainString" stateAst (shape "PlainString" "it is not an inductive type")
+  check "WrongConstant" isOpenAst
+    [rejected "isOpen" ["CheckFixtures.WrongText.WrongConstant.table differs from the frontend's functions", "AST differs from the frontend's AST"]]
+  check "PlainString" brandAst [proven "zero"]
+  check "NumberId" brandAst (shape "NumberId" "it is not its base type")
+  check "OtherInstance" brandAst [rejected "zero" [differs]]
+  check "PlainString" (zeroOver [] .text) [proven "zero"]
+  check "NumberId" (zeroOver [] .text) [rejected "zero" [differs]]
+  check "OtherInstance" (zeroOver [] .text) [rejected "zero" [differs]]
+  expectVerdicts "a choice with no values" (← checkModule (zeroOver [.choice "State" []] (.choice "State")) (fixture "Right") (fixture "Right"))
+    (shape "Right" "a choice with no values has none to quantify over")
+
+-- What a value means comes from the kernel's recursor and projections, never from the module's `casesOn` or `T.f`.
+#eval show MetaM Unit from do
+  let check (name fn : String) (decl : Ast.TypeDecl) (type : Ast.Ty) (result : Ast.Ty) (body : Ast.Expr) : MetaM Unit := do
+    let ns := Name.mkStr `CheckFixtures.ForgedCases name
+    unless (← getEnv).find? (Name.mkStr ns (fn ++ "__correct")) matches some (.thmInfo _) do
+      throwError "forged cases, {name}: Lean did not accept {fn}__correct"
+    let ast : Ast.Module :=
+      { version := 6, source := "forged.theorem.ts", types := [decl]
+        functions := [{ name := fn, params := [{ name := if name == "Record" then "p" else "s", type }], result, body }] }
+    let reason := if name == "Record" then s!"structure {ns}.Pair differs from the AST: a reads another field" else differs
+    expectVerdicts s!"forged cases, {name}" (← checkModule ast ns ns) [rejected fn [reason]]
+  let variant (tag : String) : List Ast.Field := [{ name := "kind", type := .literal (.str tag) }]
+  let isYes (tag : Option String) : Ast.Expr := .match_ "s" "Mode" tag [(.str "yes", .bool true)] (some (.bool false))
+  check "Choice" "isYes" (.choice "Mode" ["yes", "no"]) (.choice "Mode") .bool (isYes none)
+  check "Union" "isYes" (.union "Mode" "kind" [variant "yes", variant "no"]) (.union "Mode") .bool (isYes (some "kind"))
+  check "Record" "first" (.record "Pair" [{ name := "a", type := .int }, { name := "b", type := .int }]) (.record "Pair") .int
+    (.field (.var "p") "a")
+
 private def onTrue : List Ast.Field := [{ name := "on", type := .literal (.bool true) }, { name := "n", type := .int }]
 
 private def onFalse : List Ast.Field := [{ name := "on", type := .literal (.bool false) }]
@@ -448,7 +514,7 @@ private def fill (text : String) : String :=
     ("$TIER", r#"{"kind": "union", "name": "Tier"}"#),
     ("$INT", r#"{"kind": "int"}"#)].foldl (fun t (key, value) => t.replace key value) text
 
-private def functionsJson : String := fill r#"{"version": 5, "source": "functions.theorem.ts", "types": [$DECL_ITEM, $DECL_RULE],
+private def functionsJson : String := fill r#"{"version": 6, "source": "functions.theorem.ts", "types": [$DECL_ITEM, $DECL_RULE],
   "functions": [
     {"name": "sumBy", "typeParams": ["T"], "params": [{"name": "xs", "type": {"kind": "array", "element": $TVAR}},
       {"name": "f", "type": {"kind": "function", "params": [$TVAR], "result": $INT}}], "result": $INT,
@@ -504,7 +570,7 @@ end Functions
   expectVerdicts "function values" (← checkModule (← decodeAst functionsJson) `FunctionTests `StatementCheck.Tests.Functions)
     (["sumBy", "amountTotal__lambda1", "amountTotal", "adder__lambda1", "adder", "addAll", "applyRule"].map proven)
 
-private def recursionJson : String := fill r#"{"version": 5, "source": "recursion.theorem.ts",
+private def recursionJson : String := fill r#"{"version": 6, "source": "recursion.theorem.ts",
   "types": [{"kind": "union", "name": "Tier", "tag": "kind", "variants": [
     {"fields": [{"name": "kind", "type": {"kind": "literal", "value": "flat"}}, {"name": "rate", "type": $INT}]},
     {"fields": [{"name": "kind", "type": {"kind": "literal", "value": "split"}}, {"name": "first", "type": $TIER}, {"name": "rest", "type": $TIER}]}]}],
@@ -613,7 +679,7 @@ private def rateOfAst : Ast.Module where
   expectVerdicts "loose Rep" (← checkModule rateOfAst `StatementCheck.Tests.LooseRep `StatementCheck.Tests.LooseRep)
     [rejected "rateOf" ["StatementCheck.Tests.LooseRep.Rule.Rep differs from the relation the AST's fields give"]]
 
-private def importsJson (module : String) : String := (fill r#"{"version": 5, "source": "imports.theorem.ts",
+private def importsJson (module : String) : String := (fill r#"{"version": 6, "source": "imports.theorem.ts",
   "imports": [{"source": "functions.theorem.ts", "module": "$MODULE", "types": [$DECL_ITEM, $DECL_RULE],
     "functions": [{"name": "sumBy", "typeParams": ["T"], "params": [{"name": "xs", "type": {"kind": "array", "element": $TVAR}},
       {"name": "f", "type": {"kind": "function", "params": [$TVAR], "result": $INT}}], "result": $INT}]}],

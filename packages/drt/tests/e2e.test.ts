@@ -126,7 +126,7 @@ const sumBySignature = {
 } as const
 
 const libAst: AstModule = {
-  version: 5,
+  version: 6,
   source: 'lib.theorem.ts',
   types: [],
   functions: [
@@ -145,7 +145,7 @@ const libAst: AstModule = {
 }
 
 const mainAst: AstModule = {
-  version: 5,
+  version: 6,
   source: 'main.theorem.ts',
   imports: [{ source: 'lib.theorem.ts', module: 'Fixture.Lib', types: [], functions: [sumBySignature] }],
   types: [

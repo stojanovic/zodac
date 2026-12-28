@@ -1,6 +1,6 @@
 # How `translate` renders Lean
 
-`lake exe translate <ast.json> <M> <out>` renders a version 5 AST as two files: the definitions file `<out>/P.lean` and the equivalence file `<out>/P/Equiv.lean`. Rendering is a pure function of the decoded AST and the module name `M`; the AST's `source` never reaches the output.
+`lake exe translate <ast.json> <M> <out>` renders a version 6 AST as two files: the definitions file `<out>/P.lean` and the equivalence file `<out>/P/Equiv.lean`. Rendering is a pure function of the decoded AST and the module name `M`; the AST's `source` never reaches the output.
 
 The golden files are the agreed target shape. Rendering each `.ast.json` as the module named below must reproduce both files exactly, byte for byte (`lean/Translate/Tests.lean` checks it):
 
@@ -10,6 +10,7 @@ The golden files are the agreed target shape. Rendering each `.ast.json` as the 
 | `lean/Golden/Decision.ast.json` | `Golden.Decision` | every version 3 rule |
 | `lean/Golden/Ledger.ast.json` | `Golden.Ledger` | every version 4 rule |
 | `lean/Golden/CreditWallet/{Money,Rules,Wallet,Cycles}.ast.json` | `Golden.CreditWallet.{Money,Rules,Wallet,Cycles}` | the version 5 rules: imports, generics, function values, lifted lambdas, record updates, array literals, `every`, `min` and `max`, and the three recursion kinds |
+| `lean/Acceptance/TextValues.ast.json` | `Acceptance.TextValues` | the version 6 rules: text ids, fixed text and quoted names (`lean/Acceptance/Tests.lean` checks it) |
 
 Where this text and those files disagree, the files win.
 
@@ -18,6 +19,8 @@ Notation: `M` is the module name (`Golden.CreditWallet.Wallet`), `P` is `M` with
 ## Generated names
 
 Source names match `^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$`, so they never contain `__`. Every name the translator or the frontend writes beyond the source's own contains `__`, so the two cannot clash. Every public `Semantics` name (the list `open Semantics` makes visible) and every `@zodac/stdlib` export is reserved for source names, whether imported or not (S116).
+
+A **tag or a fixed value** can be any text apart from those of S139. As a component of a Lean name it is written as it is when it is a letter followed by letters, digits and `_`, and no token of Lean's; otherwise in quotes: `.open` is `.«open»`, and `U.encode__in-progress` is `U.«encode__in-progress»`. The quotes are no part of the name. Every string in a term is escaped as a Lean string.
 
 | Name | Where |
 | --- | --- |
@@ -31,7 +34,9 @@ Source names match `^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$`, so they never conta
 | `T.encode__mk` | a record's fold-back lemma |
 | `T.field__x` | a record's field lemma, one per field `x` |
 | `U.encode__v` | a union's lemma for constructor `v` (so `U.encode__true__` for a boolean tag) |
+| `C.text__v`, `C.encode__v` | the text of a choice's value `v` as a constant, and the lemma that folds it back into the value |
 | `U.encode__` | a recursive union's encoder |
+| `choice__read`, `includes__item`, `includes__value` | fixed text bound before it is compared, and the item and the bound value of an `includes` (the frontend writes them) |
 | `<function>__loop<N>`, its fields `<a>__loop<N>`, the state `loop<N>__state` | a loop with several accumulators (the frontend writes them) |
 | `<parent>__lambda<N>` | a lifted lambda (the frontend writes it) |
 | `callback__<N>`, `item__<N>`, `acc__<N>`, `update__<N>` | a callback bound once, its binders, and a spread source bound once (the frontend writes them) |
@@ -51,7 +56,8 @@ The statements of a function with a function-typed parameter `p` also bind `pv` 
 | --- | --- |
 | `int` | `Int` |
 | `bool` | `Bool` |
-| `record T`, `union U`, `brand B` | `T`, `U`, `B` |
+| `text` | `String` |
+| `record T`, `union U`, `brand B`, `choice C` | `T`, `U`, `B`, `C` |
 | `record T` / `union U` with `args` | `T a1 a2`: `Pair Int Spend` |
 | `typeVar T` | `T`, bound as `{T : Type}` |
 | `function [a, b] r` | `a → b → r`, with a parameter that is itself a function type in parentheses: `(T → Int) → T → Bool` |
@@ -67,7 +73,7 @@ A type argument (of `List`, `Option`, `Except`, `IntMap`, `Uncons`, `Int ×` or 
 
 A `literal` type has no Lean form outside a union's tag field, and a `function` type with no parameters has none at all.
 
-**A node no well-typed AST contains** (a `literal` type elsewhere, a function type with no parameters, a `str` outside a tag, a checked brand's `cast` outside its constructor, a union literal whose keys are not its variant's fields in order, a `match` on a name that is not a union, a field of an `entry` other than `key` and `value`, a generic type declaration) renders `(no Lean form for this AST node)`. `for` is a keyword, so that text never parses: the generated module fails to build rather than state something else.
+**A node no well-typed AST contains** (a `literal` type elsewhere, a function type with no parameters, a `str` that is neither a tag nor a value of a choice, a checked brand's `cast` outside its constructor, a union literal whose keys are not its variant's fields in order, a `match` on a name that is neither a union nor a choice, a field of an `entry` other than `key` and `value`, a generic type declaration) renders `(no Lean form for this AST node)`. `for` is a keyword, so that text never parses: the generated module fails to build rather than state something else.
 
 ## Definitions file: `<out>/P.lean`
 
@@ -119,11 +125,11 @@ instance : Encode T := ⟨fun r => .record [("f1", encode r.f1), ("fn", encode r
 
 with one `field__` lemma per field, in field order. `encode__mk` is tagged `←` so `simp` folds a record literal back into `encode (T.mk ...)`: values stay in encode form, so a fold over a record-literal `init` can be rewritten with `foldlM_encode`.
 
-A **checked brand** `B` with base `int`, parameter `p` and predicate `P`: `abbrev B := { p : Int // <P as a proposition> }`. An **unchecked brand**: `abbrev B := Int`.
+A **checked brand** `B` with base `int`, parameter `p` and predicate `P`: `abbrev B := { p : Int // <P as a proposition> }`. An **unchecked brand**: `abbrev B := Int`, or `abbrev B := String` over text.
 
 **As a proposition**, `and`, `or` and `not` render as `∧`, `∨` and `¬`, with their operands in `( )` except a `not` under `and` or `or`, and a comparison renders as it does inline: `(n = 0) ∨ ((n ≥ 10) ∧ (n ≠ 13))`. The statement checker builds the predicate of the subtype in this form, and `&&` would give Lean another one.
 
-A **union** `U` with tag field `t` and variants `v1 ... vn`. A variant's constructor is its tag value, which is a name; a boolean tag renders as `true__` / `false__`. Its arguments are its non-tag fields, in declared order:
+A **union** `U` with tag field `t` and variants `v1 ... vn`. A variant's constructor is its tag value; a boolean tag renders as `true__` / `false__`. Its arguments are its non-tag fields, in declared order:
 
 ```
 inductive U where
@@ -152,6 +158,33 @@ instance : Encode U := ⟨U.encode__⟩
 ```
 
 A union that holds itself only through an array or a nullable has no rendering that builds.
+
+A **choice** `C` with values `open` and `in-progress`:
+
+```
+inductive C where
+  | «open»
+  | «in-progress»
+  deriving DecidableEq
+
+instance : Encode C := ⟨fun
+  | .«open» => .str "open"
+  | .«in-progress» => .str "in-progress"⟩
+
+def C.text__open : String := "open"
+
+@[translation_simp] theorem C.encode__open : Value.str C.text__open = encode C.«open» := rfl
+
+(the same two for every value)
+
+instance : EncodeNotNull C := ⟨fun a => by cases a <;> nofun⟩
+
+instance : EqualsEncode C .scalar :=
+  .ofValues [.«open», .«in-progress»] fun a => by cases a <;> exact ⟨rfl, rfl⟩
+```
+
+- **`f__ast` names a choice's values by their constants:** `.str C.text__open`, in a value and in a `match`. Two choices can share a text, and a union's tag can too, so the text alone does not say which value `eval` returned. The constant is that text to the kernel, which is how the statement checker compares `f__ast` with the frontend's AST.
+- **A constructor of a union or a choice is `protected`** when it equals a name the generated text uses: `encode`, `rfl`, `Value`, a Lean or library type, or a type of the module or its imports. A theorem named `C.encode__v` reads every name inside `C` first.
 
 - A boolean tag value is written `.bool true` / `.bool false` in the record.
 - **Direction:** union `encode__` lemmas are used left to right (no `←`), unlike a record's `encode__mk`.
@@ -234,6 +267,7 @@ Statement position is a definition body, the body of a `let` in statement positi
   - Each arm reads `| .v a1 a2 => <body>`. Its body is the arm with tag `v`, or the default.
   - Each non-tag field is bound by its own name when the body reads that field of `on`, and `_` otherwise. A read inside a callback whose accumulator or item is named `on` does not count.
   - Inside the body, `on.f` renders as `f`. When `f` is already a name in scope (a variable, a function or a type, the imports' included), the binder is `on__f`.
+- **`match on C arms default`, with `C` a choice:** the arms in the declared order of their values, `| .v => <body>`, then `| _ => <default>` when there is a default. The default is written once, so a chain of comparisons does not repeat what follows it for every value.
 - **`matchResult on o e`:** `match on with`, then `| .ok value => <o>` and `| .error error => <e>`, with binders as for `match`.
 - **`divide`:** as the inline form, but split like `if`: `if <r> = 0 then`, `.error .divisionByZero` at indent + 2, `else`, `.ok (<l>.tdiv <r>)` at indent + 2.
 - **A `let` of a function value** (the frontend's `callback__<N>`, or any `let` whose type is a function) renders no line: each read of its name renders its value, wrapped as a call argument. Lean's definitions are pure, so evaluating the value where it is used gives what JavaScript computes once.
@@ -507,5 +541,7 @@ The first bullet's lemmas are the plain list without the definition and without 
 These are differences between the Lean semantics and Node that the equivalence theorems do not cover; DRT is shaped so it never reports them.
 
 **Deep recursion.** JavaScript throws `RangeError` once a call chain exceeds its stack; `eval` and the Lean definitions return the value at any depth. `Returns` states "with enough stack", so the equivalence theorem says nothing about the depth Node reaches. DRT's size budget keeps generated recursion depth far below Node's stack, so no generated program reaches it.
+
+**Broken strings.** A JavaScript string can hold half of a surrogate pair, and a Lean `String` cannot. The codec refuses such a string on both sides, so no theorem and no comparison covers one. A theorem file can only ask whether two ids are equal. So the argument is that a function given broken ids does what it does for valid ids that are equal in the same places, and returns the same result with the broken ids in it. This is an argument and no Lean proof. It rests on the frontend accepting nothing else on text: no length, no order, no joining and no literal beside an id (S115, S140).
 
 **Division and remainder.** JavaScript's `/` on `bigint` truncates toward zero, and `%` takes the sign of the dividend: `-7n / 2n` is `-3n` and `-7n % 2n` is `-1n`. Lean's `/` and `%` on `Int` are `Int.ediv` and `Int.emod`: the remainder is never negative, so for a positive divisor the quotient floors, and `-7 / 2` is `-4` and `-7 % 2` is `1`. The renderer writes `Int.tdiv` and `Int.tmod`, which truncate as JavaScript does, so the definitions and `eval` agree with Node. A property written by hand with `/` or `%` on `Int` is about Euclidean division, not the program's.

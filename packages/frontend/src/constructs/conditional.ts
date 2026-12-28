@@ -1,6 +1,6 @@
 import type { ts } from '../checker.ts'
 import { reject, type Site } from '../context.ts'
-import { BOOL, join, type Typed } from '../typed.ts'
+import { BOOL, join, textsMeet, type Typed } from '../typed.ts'
 import { copiesOf, joinedCondition, narrowsInside, type Sides } from './null-checks.ts'
 import { nullTest } from './nullable.ts'
 import { okTest } from './result.ts'
@@ -35,7 +35,14 @@ export function compileTest(site: Site, cond: ts.Expression, branches: Branches)
   const test = nullTest(site, cond) ?? tagTest(site, cond) ?? okTest(site, cond) ?? plainTest(site, cond)
   const then = branches.then(test.then)
   const otherwise = branches.else(test.else)
+  return buildTest(site, cond, { test, then, otherwise })
+}
+
+type Built = { readonly test: Test; readonly then: Typed | undefined; readonly otherwise: Typed | undefined }
+
+function buildTest(site: Site, cond: ts.Expression, { test, then, otherwise }: Built): Typed | undefined {
   if (then === undefined || otherwise === undefined || test.build === undefined) return undefined
+  if (!textsMeet(site.ctx.types, then.type, otherwise.type)) return reject(site.ctx, 'S140', cond.parent)
   return test.build(then, otherwise)
 }
 
@@ -59,12 +66,16 @@ function testOperands(site: Site, cond: ts.Expression, branches: Omit<Branches, 
   const test = nullTest(site, cond) ?? tagTest(site, cond) ?? plainTest(site, cond)
   const then = branches.then(test.then)
   const otherwise = branches.else(test.else)
-  return then === undefined || otherwise === undefined ? undefined : test.build?.(then, otherwise)
+  return buildTest(site, cond, { test, then, otherwise })
 }
 
 function plainTest(site: Site, cond: ts.Expression): Test {
   const { ctx, scope, narrowings } = site
   const compiled = ctx.compile.expr({ ctx, scope, narrowings, expected: BOOL }, cond)
   if (compiled === undefined) return { then: site, else: site, build: undefined }
-  return { then: site, else: site, build: (then, otherwise) => ({ kind: 'if', type: join(then.type, otherwise.type), cond: compiled, then, else: otherwise }) }
+  return {
+    then: site,
+    else: site,
+    build: (then, otherwise) => ({ kind: 'if', type: join(ctx.types, then.type, otherwise.type), cond: compiled, then, else: otherwise }),
+  }
 }

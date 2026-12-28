@@ -7,7 +7,7 @@ import { COMPARISON_TOKENS, compileComparison } from './constructs/comparison.ts
 import { compileConditional } from './constructs/conditional.ts'
 import { compileDivision } from './constructs/division.ts'
 import { compileField } from './constructs/field.ts'
-import { compileBoolean, compileLiteral, compileNull, isBooleanLiteral, isNullLiteral } from './constructs/literal.ts'
+import { compileBoolean, compileLiteral, compileNull, compileText, isBooleanLiteral, isNullLiteral } from './constructs/literal.ts'
 import { compileLogical, compileNot } from './constructs/logical.ts'
 import { compileLambda, compileName } from './constructs/name.ts'
 import { compileCoalesce } from './constructs/nullable.ts'
@@ -17,7 +17,7 @@ import { compileResultField } from './constructs/result.ts'
 import { compileVariantField } from './constructs/union.ts'
 import { type Frame, receiverOf, reject, type Site } from './context.ts'
 import type { DiagnosticCode } from './diagnostics.ts'
-import type { Typed } from './typed.ts'
+import { textFits, type Typed } from './typed.ts'
 
 type Handler = (site: Site, node: ts.Expression) => Typed | undefined
 
@@ -40,6 +40,7 @@ const EXPRESSIONS: ReadonlyMap<ts.SyntaxKind, Handler> = new Map([
   [ts.SyntaxKind.TrueKeyword, handler(isBooleanLiteral, compileBoolean)],
   [ts.SyntaxKind.FalseKeyword, handler(isBooleanLiteral, compileBoolean)],
   [ts.SyntaxKind.NullKeyword, handler(isNullLiteral, compileNull)],
+  [ts.SyntaxKind.StringLiteral, handler(ts.isStringLiteral, compileText)],
   [ts.SyntaxKind.Identifier, handler(ts.isIdentifier, compileName)],
   [ts.SyntaxKind.BinaryExpression, handler(ts.isBinaryExpression, compileBinary)],
   [ts.SyntaxKind.PrefixUnaryExpression, handler(ts.isPrefixUnaryExpression, compilePrefix)],
@@ -56,7 +57,6 @@ const EXPRESSIONS: ReadonlyMap<ts.SyntaxKind, Handler> = new Map([
 
 const EXPRESSION_CODES: ReadonlyMap<ts.SyntaxKind, DiagnosticCode> = new Map([
   [ts.SyntaxKind.NumericLiteral, 'S101'],
-  [ts.SyntaxKind.StringLiteral, 'S115'],
   [ts.SyntaxKind.NoSubstitutionTemplateLiteral, 'S115'],
   [ts.SyntaxKind.TemplateExpression, 'S115'],
   [ts.SyntaxKind.PostfixUnaryExpression, 'S109'],
@@ -95,6 +95,7 @@ function compileNode(site: Site, node: ts.Expression): Typed | undefined {
   if (typed !== undefined && site.expected?.kind === 'bool' && typed.type.kind !== 'bool') return reject(site.ctx, 'S106', node)
   // TypeScript takes any array of entries as an OrderedMap; only the map functions keep its keys sorted and unique.
   if (typed !== undefined && site.expected?.kind === 'orderedMap' && typed.type.kind === 'array') return reject(site.ctx, 'S112', node)
+  if (typed !== undefined && site.expected !== undefined && !textFits(site.ctx.types, typed.type, site.expected)) return reject(site.ctx, 'S140', node)
   return typed
 }
 

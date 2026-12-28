@@ -248,7 +248,7 @@ test.each([
   expect(() => run({ lean: stub.lean, module: 'M', requests: three })).toThrow(/property-run run M/)
 })
 
-const ast: AstModule = { version: 5, source: 'm.theorem.ts', types: [], functions: [] }
+const ast: AstModule = { version: 6, source: 'm.theorem.ts', types: [], functions: [] }
 const job = (project: string, ...mutants: readonly (readonly [string, string])[]): Job => ({
   lean: project,
   modules: [],

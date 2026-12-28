@@ -3,7 +3,7 @@ import { ts } from '../checker.ts'
 import { bind, type Context, declareLocal, reject, type Site } from '../context.ts'
 import type { DiagnosticCode } from '../diagnostics.ts'
 import { compileDeclared } from '../statements.ts'
-import { isInt, letIn, type Typed } from '../typed.ts'
+import { isInt, isText, letIn, type Typed } from '../typed.ts'
 import { compileTest } from './conditional.ts'
 import { readsAny } from './null-checks.ts'
 
@@ -204,8 +204,9 @@ function compileAssignment(loop: Loop, node: ts.AssignmentExpression<ts.Assignme
   const op = ASSIGNMENTS.get(kind)
   const value = rewrite(after.current, ctx.compile.expr({ ctx, scope, narrowings, expected: acc.type }, node.right))
   const left = after.current.get(acc.name)
-  const combined = op === undefined || value === undefined || left === undefined ? value : arithmetic({ op, left, right: value })
-  if (value !== undefined && combined === undefined) reject(ctx, 'S112', node)
+  const ints = isInt(ctx.types, acc.type) && value !== undefined && isInt(ctx.types, value.type)
+  const combined = op === undefined || value === undefined || left === undefined ? value : ints ? arithmetic({ op, left, right: value }) : undefined
+  if (value !== undefined && combined === undefined) reject(ctx, isText(ctx.types, acc.type) ? 'S115' : 'S112', node)
   if (combined === undefined) return skipBody(loop, after)
   if (atEnd(after)) return finalValue(loop, new Map(after.current).set(acc.name, combined))
   const reread = { ...after, site: bind(after.site, acc.name, acc.type), current: new Map(after.current).set(acc.name, variable(acc)) }
@@ -213,8 +214,8 @@ function compileAssignment(loop: Loop, node: ts.AssignmentExpression<ts.Assignme
   return body === undefined ? undefined : letIn(acc.type, { name: acc.name, value: combined, body })
 }
 
-function arithmetic({ op, left, right }: { readonly op: BinOp; readonly left: Typed; readonly right: Typed }): Typed | undefined {
-  return isInt(left.type) && isInt(right.type) ? { kind: 'bin', type: { kind: 'int' }, op, left, right } : undefined
+function arithmetic({ op, left, right }: { readonly op: BinOp; readonly left: Typed; readonly right: Typed }): Typed {
+  return { kind: 'bin', type: { kind: 'int' }, op, left, right }
 }
 
 // Inside a loop body only const declares; a let there is S102.

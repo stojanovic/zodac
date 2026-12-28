@@ -161,7 +161,7 @@ export function printPool(functions: readonly AstFunction[]): string {
     if (!POOL_NAME.test(name)) throw new Error(`${JSON.stringify(name)} is not a pool function name`)
     return name.replace('__', '')
   }
-  const printed = printModule({ version: 5, source: 'pool', types: [], functions: functions.map((fn) => ({ ...fn, name: alias(fn.name) })) })
+  const printed = printModule({ version: 6, source: 'pool', types: [], functions: functions.map((fn) => ({ ...fn, name: alias(fn.name) })) })
   const entries = functions.map((fn) => `${JSON.stringify(fn.name)}: Object.assign(${alias(fn.name)}, { zodacName: ${JSON.stringify(fn.name)} })`)
   return `${printed}export const pool = { ${entries.join(', ')} };\n`
 }

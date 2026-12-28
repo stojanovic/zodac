@@ -21,7 +21,8 @@ const DIAGNOSTICS = {
   },
   S107: {
     reason: 'Loose equality coerces, and JavaScript compares records by reference.',
-    rewrite: 'Use === or !== on bigint, boolean, tag or null values.',
+    rewrite:
+      'Use === or !== on bigint, boolean, text, tag or null values, and put a T | null in a const and test it for null before comparing it with a value.',
   },
   S108: {
     reason:
@@ -50,8 +51,12 @@ const DIAGNOSTICS = {
     rewrite: 'Write every field of the declared record type, or { ...value, field: newValue } with value of the same type.',
   },
   S115: {
-    reason: "A string is allowed only as a union's tag value.",
-    rewrite: 'Use a string literal only as a tag; use a bigint id otherwise.',
+    reason: 'Text is only held, passed on and compared with === and !==: JavaScript and Lean disagree on its length and order, and joined ids can collide.',
+    rewrite: "Declare known values as type State = 'open' | 'closed' and annotate what holds one, and keep an id as a whole string.",
+  },
+  S139: {
+    reason: 'Each value becomes a constructor in Lean, which gives every type a few names of its own and ends a quoted name at ».',
+    rewrite: 'Use another text for this value.',
   },
   S116: {
     reason:
@@ -63,15 +68,15 @@ const DIAGNOSTICS = {
     rewrite: 'Annotate every parameter and the return type.',
   },
   S119: {
-    reason: 'Lean declares structures in order.',
-    rewrite: 'Declare the record type above its first use, as type T = { readonly ... }.',
+    reason: 'Lean declares types in order, and each needs a name.',
+    rewrite: "Declare the type above its first use, as type T = { readonly ... } or type T = 'a' | 'b'.",
   },
   S120: {
     reason: 'Every path must end in exactly one return.',
     rewrite: 'End each branch with return, and put nothing after it.',
   },
   S125: { reason: 'Every case of a switch ends in return.', rewrite: 'End each case with return, and put nothing after the switch.' },
-  S126: { reason: 'Each case names a different tag of the union.', rewrite: 'Remove the duplicate case or fix its tag.' },
+  S126: { reason: 'Each case names a different tag of the union or value of the fixed text type.', rewrite: 'Remove the duplicate case or fix its value.' },
   S127: {
     reason: "An array's length and index are number in JavaScript, and xs[i] is undefined past the end.",
     rewrite: 'Use length(xs) or elementAt(xs, i) from @zodac/stdlib.',
@@ -237,7 +242,7 @@ export const STDLIB_NAMES = new Set([...STDLIB_TYPES, ...STDLIB_FUNCTIONS])
 
 const NAME = /^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$/
 const ITERATIONS = new Set(['ForStatement', 'ForInStatement', 'ForOfStatement', 'WhileStatement', 'DoWhileStatement'])
-const METHODS = new Set(['reduce', 'map', 'filter', 'concat', 'every', 'some'])
+const METHODS = new Set(['reduce', 'map', 'filter', 'concat', 'every', 'some', 'includes'])
 const LIBRARY_TYPE_ARGUMENTS = new Map([
   ['Result', 2],
   ['NonZero', 0],
@@ -256,7 +261,11 @@ const CALLBACKS = new Map([
   ['sortBy', { index: 1, arity: 2, params: 1 }],
 ])
 
-const FRONTEND_CODES = ['S108', 'S111', 'S116', 'S118', 'S119', 'S120', 'S125', 'S126', 'S129', 'S130', 'S131', 'S132', 'S133']
+const FRONTEND_CODES = ['S108', 'S111', 'S116', 'S118', 'S119', 'S120', 'S125', 'S126', 'S129', 'S130', 'S131', 'S132', 'S133', 'S139']
+
+// As isLeanValue in the frontend's diagnostics.ts. Two more names, taken only in a union that contains itself, are left to compile.
+const GENERATED_NAMES = new Set('rec recOn casesOn noConfusion noConfusionType ctorIdx ctorElim ctorElimType ofNat ofNat_ctorIdx'.split(' '))
+const isLeanValue = (text) => !GENERATED_NAMES.has(text) && !/[»\r\p{Cs}]|^(?:encode|text)__|^(?:true|false)__$/u.test(text)
 
 const absent = (value) => value === null || value === undefined
 const startOf = (node) => node.range[0]
@@ -336,8 +345,13 @@ function checkAliasBody(a, alias) {
   const tagged = body.type === 'TSTypeLiteral' && body.members.some((m) => m.type === 'TSPropertySignature' && stringType(annotation(m)) !== undefined)
   if (tagged) checkVariants(a, [body])
   else if (body.type === 'TSTypeLiteral') checkFields(a, body, undefined)
+  else if (body.type === 'TSUnionType' && body.types.every((member) => stringType(member) !== undefined)) checkTexts(a, body.types)
   else if (body.type === 'TSUnionType') checkVariants(a, body.types)
   else if (body.type === 'TSTypeReference') checkBrand(a, alias)
+}
+
+function checkTexts(a, members) {
+  for (const member of members) if (!isLeanValue(stringType(member))) flag(a, 'S139', member)
 }
 
 function tagValue(variant, name) {
@@ -367,7 +381,7 @@ function checkFields(a, literal, tag) {
     const value = tagType(type)
     if (type === undefined) flag(a, 'S118', member)
     else if (member.key.name !== tag) checkType(a, type)
-    else if (typeof value === 'string' && !isName(value)) flag(a, 'S116', type)
+    else if (typeof value === 'string') checkTexts(a, [type])
   }
 }
 
@@ -503,7 +517,8 @@ function checkIf(a, statement, after) {
 function checkSwitch(a, statement, after) {
   const [extra] = after.statements
   if (extra !== undefined) flag(a, 'S125', extra)
-  if (isTagSubject(statement.discriminant)) checkCases(a, statement.cases)
+  // A plain variable holds fixed text; of any other type, the frontend rejects the switch itself.
+  if (isTagSubject(statement.discriminant) || statement.discriminant.type === 'Identifier') checkCases(a, statement.cases)
 }
 
 function caseStatements(clause) {
@@ -745,6 +760,7 @@ const frontendRule = (code) =>
 
 const rules = {
   'lean-names': frontendRule('S116'),
+  'lean-values': frontendRule('S139'),
   'readonly-data': frontendRule('S111'),
   'typed-signatures': frontendRule('S118'),
   'declaration-order': frontendRule('S119'),

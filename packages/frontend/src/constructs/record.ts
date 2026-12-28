@@ -1,7 +1,7 @@
 import type { AstField, AstType, AstTypeDecl } from '../ast.ts'
 import { ts } from '../checker.ts'
 import { type Context, reject, type Site } from '../context.ts'
-import { BOOL, instantiate, sameType, type Typed } from '../typed.ts'
+import { BOOL, instantiate, sameType, textFits, type Typed } from '../typed.ts'
 import { stripParens, tagLiteral } from './literal.ts'
 import { compileName } from './name.ts'
 
@@ -37,7 +37,7 @@ export function compileRecord(site: Site, node: ts.ObjectLiteralExpression): Typ
   const declared = shape.fields
   const values = new Map(entries.flatMap((entry) => (entry === undefined ? [] : [[entry.name, entry.value] as const])))
   const exact = declared !== undefined && values.size === entries.length && values.size === declared.length && declared.every((field) => values.has(field.name))
-  if (declared === undefined || !exact || decl.kind === 'brand') return reject(ctx, 'S114', node)
+  if (declared === undefined || !exact || decl.kind === 'brand' || decl.kind === 'choice') return reject(ctx, 'S114', node)
   const fields: { readonly name: string; readonly value: Typed }[] = []
   for (const field of declared) {
     const value = values.get(field.name)
@@ -81,7 +81,7 @@ function updateNumber(ctx: Context, node: ts.Node): number {
 
 // A generic type's fields are seen through the expected type's arguments, so each value is compiled against its real type.
 function shapeOf(decl: AstTypeDecl, node: ts.ObjectLiteralExpression, args: readonly AstType[] | undefined): Shape {
-  if (decl.kind === 'brand') return { fields: undefined, tag: undefined }
+  if (decl.kind === 'brand' || decl.kind === 'choice') return { fields: undefined, tag: undefined }
   const instantiated = (fields: readonly AstField[]): readonly AstField[] =>
     fields.map((field) => ({ name: field.name, type: instantiate(field.type, decl.typeParams, args) }))
   if (decl.kind === 'record') return { fields: instantiated(decl.fields), tag: undefined }
@@ -113,7 +113,10 @@ function compileProperty(site: Site, property: ts.ObjectLiteralElementLike, shap
     return { name: key, value: ctx.compile.expr({ ctx, scope, narrowings, expected: declared }, property.initializer) }
   }
   if (ts.isShorthandPropertyAssignment(property) && property.objectAssignmentInitializer === undefined) {
-    return { name: property.name.text, value: compileName(site, property.name) }
+    const declared = shape?.fields?.find((field) => field.name === property.name.text)?.type
+    const value = compileName(site, property.name)
+    const fits = value === undefined || declared === undefined || textFits(ctx.types, value.type, declared)
+    return { name: property.name.text, value: fits ? value : reject(ctx, 'S140', property.name) }
   }
   return undefined
 }

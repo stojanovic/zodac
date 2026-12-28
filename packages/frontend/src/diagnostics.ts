@@ -30,10 +30,12 @@ export const DIAGNOSTICS = {
   },
   S107: {
     reason: 'Loose equality coerces, and JavaScript compares records by reference.',
-    rewrite: 'Use === or !== on bigint, boolean, tag or null values.',
+    rewrite:
+      'Use === or !== on bigint, boolean, text, tag or null values, and put a T | null in a const and test it for null before comparing it with a value.',
   },
   S108: {
-    construct: 'a call to a function not declared above in the same file or imported, or a method call other than reduce, map, filter, concat, every or some',
+    construct:
+      'a call to a function not declared above in the same file or imported, or a method call other than reduce, map, filter, concat, every, some or includes',
     reason:
       'Calls reach earlier functions of the file, functions imported from other theorem files, the function itself through structural recursion, and function values.',
     rewrite: 'Declare the function above its first use or import it, and call a function value through a parameter, const or field of function type.',
@@ -52,7 +54,7 @@ export const DIAGNOSTICS = {
   },
   S112: {
     reason:
-      'The subset has bigint and boolean values, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min and max from @zodac/stdlib.',
+      'The subset has bigint and boolean values, text ids and fixed text, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, includes, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min and max from @zodac/stdlib.',
     rewrite: 'Rewrite it with the constructs listed in the reason.',
   },
   S113: {
@@ -66,8 +68,19 @@ export const DIAGNOSTICS = {
     rewrite: 'Write every field of the declared record type, or { ...value, field: newValue } with value of the same type.',
   },
   S115: {
-    reason: "A string is allowed only as a union's tag value.",
-    rewrite: 'Use a string literal only as a tag; use a bigint id otherwise.',
+    construct: 'text that is measured, ordered, joined, searched or written as a template, or a string literal with no fixed text type',
+    reason: 'Text is only held, passed on and compared with === and !==: JavaScript and Lean disagree on its length and order, and joined ids can collide.',
+    rewrite: "Declare known values as type State = 'open' | 'closed' and annotate what holds one, and keep an id as a whole string.",
+  },
+  S139: {
+    construct: 'a tag or fixed value Lean cannot name: rec, recOn, casesOn, noConfusion, ofNat, or one that holds »',
+    reason: 'Each value becomes a constructor in Lean, which gives every type a few names of its own and ends a quoted name at ».',
+    rewrite: 'Use another text for this value.',
+  },
+  S140: {
+    construct: "an id compared with a literal, id === 'system', or text of one type where another is expected",
+    reason: 'An id is opaque: a theorem file never makes one up or gives one a meaning. In Lean each fixed text type is a type of its own.',
+    rewrite: "Give values with a known meaning a type such as type Owner = 'system' | 'team', and use one type on both sides.",
   },
   S116: {
     reason:
@@ -79,16 +92,16 @@ export const DIAGNOSTICS = {
     rewrite: 'Annotate every parameter and the return type.',
   },
   S119: {
-    reason: 'Lean declares structures in order.',
-    rewrite: 'Declare the record type above its first use, as type T = { readonly ... }.',
+    reason: 'Lean declares types in order, and each needs a name.',
+    rewrite: "Declare the type above its first use, as type T = { readonly ... } or type T = 'a' | 'b'.",
   },
   S120: {
     reason: 'Every path must end in exactly one return.',
     rewrite: 'End each branch with return, and put nothing after it.',
   },
   S121: {
-    reason: "A switch on a union's tag without a default must cover every variant.",
-    rewrite: 'Add a case for each missing variant, or a default.',
+    reason: "A switch on a union's tag or on fixed text without a default must cover every variant or value.",
+    rewrite: 'Add a case for each missing one, or a default.',
   },
   S122: {
     reason: 'A cast to a checked brand is allowed only inside its one constructor.',
@@ -103,7 +116,7 @@ export const DIAGNOSTICS = {
     rewrite: 'Give every variant a kind field with its own string literal type.',
   },
   S125: { reason: 'Every case of a switch ends in return.', rewrite: 'End each case with return, and put nothing after the switch.' },
-  S126: { reason: 'Each case names a different tag of the union.', rewrite: 'Remove the duplicate case or fix its tag.' },
+  S126: { reason: 'Each case names a different tag of the union or value of the fixed text type.', rewrite: 'Remove the duplicate case or fix its value.' },
   S127: {
     reason: "An array's length and index are number in JavaScript, and xs[i] is undefined past the end.",
     rewrite: 'Use length(xs) or elementAt(xs, i) from @zodac/stdlib.',
@@ -212,6 +225,22 @@ export const RESERVED_NAMES: ReadonlySet<string> = new Set([
     'none some Option Except rfl Semantics'
   ).split(' '),
 ])
+
+// What Lean declares beside the constructors of an inductive type. A tag or a fixed value with one of these names does not build.
+const GENERATED_NAMES: ReadonlySet<string> = new Set(
+  'rec recOn casesOn noConfusion noConfusionType ctorIdx ctorElim ctorElimType ofNat ofNat_ctorIdx'.split(' '),
+)
+
+/** Lean declares these beside the constructors of a type that contains itself. */
+export const RECURSOR_NAMES: ReadonlySet<string> = new Set(['below', 'brecOn'])
+
+/**
+ * Whether Lean can name a constructor by this exact text. It ends a quoted name at » and reads \r\n as \n, a lone surrogate is no
+ * character, and `encode__…`, `text__…`, `true__` and `false__` are names the generated code gives to something else.
+ */
+export function isLeanValue(text: string): boolean {
+  return !GENERATED_NAMES.has(text) && !/[»\r\p{Cs}]|^(?:encode|text)__|^(?:true|false)__$/u.test(text)
+}
 
 export function formatDiagnostic(d: Diagnostic): string {
   return `${d.file}:${d.line}:${d.column} ${d.code} ${d.construct}: ${d.reason} Rewrite: ${d.rewrite}`

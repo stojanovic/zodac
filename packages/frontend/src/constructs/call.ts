@@ -1,7 +1,7 @@
 import type { AstRecursion, AstType } from '../ast.ts'
 import { ts } from '../checker.ts'
 import { type Context, type Owner, reject, type Signature, type Site } from '../context.ts'
-import { instantiate, sameType, substitute, type Typed, typeVars, unify } from '../typed.ts'
+import { instantiate, isText, sameType, substitute, type Typed, typeVars, unify } from '../typed.ts'
 import { compileType } from '../types.ts'
 import {
   compileConcat,
@@ -9,6 +9,7 @@ import {
   compileEquals,
   compileEvery,
   compileFilter,
+  compileIncludes,
   compileLength,
   compileMap,
   compileMax,
@@ -68,6 +69,7 @@ export const CALLS: ReadonlyMap<string, CallEntry> = new Map<string, CallEntry>(
   ['concat', { kind: 'method', params: [VALUE], compile: compileConcat }],
   ['every', { kind: 'method', params: [ITEM], compile: compileEvery }],
   ['some', { kind: 'method', params: [ITEM], compile: compileSome }],
+  ['includes', { kind: 'method', params: [VALUE], compile: compileIncludes }],
 ])
 
 type SelfCall = { readonly node: ts.CallExpression; readonly candidates: readonly AstRecursion[] }
@@ -286,7 +288,7 @@ function compileApply(site: Site, node: ts.CallExpression): Typed | undefined {
   const callee = node.expression
   const fn = ts.isPropertyAccessExpression(callee) ? compileMemberCallee(site, callee) : ctx.compile.expr({ ctx, scope, narrowings }, callee)
   if (fn === undefined) return undefined
-  if (fn.type.kind !== 'function') return reject(ctx, 'S108', node)
+  if (fn.type.kind !== 'function') return reject(ctx, isText(ctx.types, fn.type) ? 'S115' : 'S108', node)
   const { params, result } = fn.type
   if (node.arguments.length !== params.length) return reject(ctx, 'S112', node)
   const args = node.arguments.map((arg, i) => ctx.compile.expr({ ctx, scope, narrowings, expected: params[i] }, arg))
@@ -314,7 +316,7 @@ function compileListed(site: Site, node: ts.CallExpression, { entry, receiver }:
   if (callbacks === undefined || (takesCallback && !counted)) return reject(ctx, 'S108', node)
   const array = receiver === undefined ? undefined : ctx.compile.expr({ ctx, scope, narrowings }, receiver)
   // The same method name on a value that is not an array is not one of these methods.
-  if (array !== undefined && array.type.kind !== 'array') return reject(ctx, 'S108', node)
+  if (array !== undefined && array.type.kind !== 'array') return reject(ctx, isText(ctx.types, array.type) ? 'S115' : 'S108', node)
   if (!counted) return reject(ctx, 'S112', node)
   return entry.compile(site, node, { receiver: array, callbacks })
 }

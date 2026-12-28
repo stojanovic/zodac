@@ -170,7 +170,7 @@ const int = { kind: 'int' } as const
 const v = (name: string): AstExpr => ({ kind: 'var', name })
 const fn = (name: string, body: AstExpr, extra: Partial<AstFunction> = {}): AstFunction => ({ name, params: [], result: int, body, ...extra })
 const ast = (functions: readonly AstFunction[], imports: AstModule['imports'] = []): AstModule => ({
-  version: 5,
+  version: 6,
   source: 'a.theorem.ts',
   imports,
   types: [],

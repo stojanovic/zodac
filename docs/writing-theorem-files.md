@@ -9,7 +9,7 @@ A file compiles as a whole or not at all: each rejected construct is reported wi
 - Every number is a `bigint`. Money and percentages are scaled whole numbers, such as cents and basis points.
 - Everything is `readonly`, and every function returns a value for every input: no `throw`, no `undefined`, no mutation.
 - Declare types and functions above their first use, and write out every parameter and return type.
-- Strings appear only as the tag of a union. Use a `bigint` id otherwise.
+- Text is an id or a fixed value. It is held, passed on and compared, never measured, ordered or joined. See [Text](#text).
 - Import only from `@zodac/stdlib` and other theorem files. Reading the clock, a database or the network happens outside, and the result comes in as a parameter.
 
 ## Records, conditions and null
@@ -36,7 +36,7 @@ export function withoutDiscount(order: Order): Order {
 - A condition is a boolean: write `x > 0n`, not `x`.
 - `null` is the only absent value. Test it with `=== null` or use `??`. Put a nullable field in a `const` before you test it, as `discount` above.
 - A record literal names every field, or spreads one value of the same type first.
-- `===` compares `bigint`, `boolean` and `null`, and a union's tag as described below. For records and arrays, use `equals` from `@zodac/stdlib`.
+- `===` compares `bigint`, `boolean`, text and `null`, and a union's tag as described below. For records and arrays, use `equals` from `@zodac/stdlib`.
 
 ## Unions and switch
 
@@ -73,6 +73,51 @@ export function isCash(order: Order): boolean {
 ```
 
 To read a variant's fields, the union has to be in a variable. Write `const method = order.method` first and compare `method.kind`.
+
+## Text
+
+There are two kinds of text:
+
+- **An id** is a `string`, or a branded one: `Brand<string, 'WorkerId'>`. A theorem file never makes one up. It compares an id only with another id of the same type.
+- **Fixed text** is a type that lists its values: `type State = 'open' | 'in-progress'`. Lean knows every value, so a `switch` can cover them all.
+
+```ts
+import { type Brand } from '@zodac/stdlib'
+
+export type WorkerId = Brand<string, 'WorkerId'>
+export type State = 'open' | 'in-progress' | 'people:read'
+export type Hold = { readonly worker: WorkerId; readonly state: State; readonly before: State | null }
+
+export function isMine(hold: Hold, worker: WorkerId): boolean {
+  return hold.worker === worker && hold.state !== 'open'
+}
+
+export function rank(state: State): bigint {
+  switch (state) {
+    case 'open':
+      return 1n
+    case 'in-progress':
+      return 2n
+    default:
+      return 3n
+  }
+}
+
+export function start(hold: Hold): Hold {
+  return { ...hold, state: 'in-progress', before: hold.state }
+}
+
+export function anyOpen(states: readonly State[], workers: readonly WorkerId[], worker: WorkerId): boolean {
+  return states.includes('open') || workers.includes(worker)
+}
+```
+
+- A tag or a fixed value can be any text, such as `'people:read'` or `'2xx'`, apart from a few names Lean needs itself (S139). Lean writes it in quotes where it has to: `.«people:read»`.
+- Give a `const` that holds a fixed value its type: `const state: State = 'open'`.
+- Two fixed text types are two types in Lean, even when they list the same values. Turn one into the other with a `switch`.
+- A `switch` on fixed text needs a variable: write `const state = hold.state` first.
+- `list.includes(value)` works on lists of ids, fixed text, `bigint` and `boolean`.
+- Test a `State | null` for `null` before you compare it with a value.
 
 ## Division
 
@@ -251,7 +296,7 @@ export function isTransfer(amount: bigint, fee: bigint): boolean {
 
 ## Names
 
-Letters and digits, joined by single underscores. Lean keywords, everything `@zodac/stdlib` exports and a few names of Zodac's own are taken, so `end`, `have`, `from`, `until`, `steps`, `set` and `size` are rejected (S116), and so are `limit`, `lookup`, `run`, `Value`, `Shape` and `Table`. [diagnostics.md](diagnostics.md#reserved-words-s116) has the list.
+Types, fields, functions, parameters and variables are letters and digits, joined by single underscores. Tags and fixed values are free text (see [Text](#text)). Lean keywords, everything `@zodac/stdlib` exports and a few names of Zodac's own are taken, so `end`, `have`, `from`, `until`, `steps`, `set` and `size` are rejected (S116), and so are `limit`, `lookup`, `run`, `Value`, `Shape` and `Table`. [diagnostics.md](diagnostics.md#reserved-words-s116) has the list.
 
 ## What is rejected
 
@@ -343,8 +388,10 @@ export function f(a: bigint): bigint {
   return pair.a
 }
 
-// S115: use a bigint id, or a union's tag
-export type User = { readonly name: string }
+// S115: keep the two ids apart, in a record
+export function key(team: string, worker: string): string {
+  return team + worker
+}
 
 // S116: rename it
 export function theorem(a: bigint): bigint {
@@ -406,6 +453,14 @@ export function f(m: Mark): bigint {
       break
   }
   return 1n
+}
+
+// S139: use another text, because Lean gives every type a rec of its own
+export type Music = 'rec' | 'play'
+
+// S140: declare type Owner = 'system' | 'team', and compare a value of that type
+export function isSystem(id: string): boolean {
+  return id === 'system'
 }
 
 // S136: compare n itself, and check the rest in another function

@@ -36,7 +36,13 @@ export function okTest(site: Site, cond: ts.Expression): Test | undefined {
   if (receiver === undefined || receiver.type.kind !== 'result' || receiver.narrowing !== undefined) return undefined
   const on = receiver.name
   const narrow = (ok: boolean): Site => ({ ...site, narrowings: new Map(site.narrowings).set(on, { ok }) })
-  const build = (whenOk: Typed, whenErr: Typed): Typed => ({ kind: 'matchResult', type: join(whenOk.type, whenErr.type), on, ok: whenOk, err: whenErr })
+  const build = (whenOk: Typed, whenErr: Typed): Typed => ({
+    kind: 'matchResult',
+    type: join(site.ctx.types, whenOk.type, whenErr.type),
+    on,
+    ok: whenOk,
+    err: whenErr,
+  })
   if (negated) return { then: narrow(false), else: narrow(true), build: (then, otherwise) => build(otherwise, then) }
   return { then: narrow(true), else: narrow(false), build }
 }

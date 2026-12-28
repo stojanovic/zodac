@@ -474,6 +474,20 @@ private def other : Ast.Module :=
   expectRejected m (call "double" ["true"]) "double: parameter x: expected an int, got the boolean true"
   expect [other, lib] (call "double" ["true"]) s!"\{\"ok\":{int 0}}"
 
+-- An id is any string, and fixed text only a value its declaration lists.
+#eval show IO Unit from do
+  let scope : Drt.Scope := { types := [.choice "State" ["open", "in-progress"], .brand "WorkerId" .text none], calls := Semantics.noCalls, functions := [] }
+  let fails (type : Ast.Ty) (v : Semantics.Value) (message : String) : Bool := match Drt.conforms scope type v with
+    | .error e => e == message
+    | .ok _ => false
+  check "id accepted" (Drt.conforms scope .text (.str "") matches .ok _)
+  check "branded id accepted" (Drt.conforms scope (.brand "WorkerId") (.str "w1") matches .ok _)
+  check "id refused" (fails .text (.int 1) "expected a string, got the int 1")
+  check "fixed text accepted" (Drt.conforms scope (.choice "State") (.str "in-progress") matches .ok _)
+  check "unknown fixed text refused" (fails (.choice "State") (.str "closed") "expected a value of State, got the string \"closed\"")
+  check "null refused" (fails (.choice "State") .null "expected a value of State, got null")
+  check "undeclared choice refused" (fails (.choice "Other") (.str "open") "Other is not a choice declared before its use")
+
 /-- Runs `serve` on `input` and returns what it wrote to stdout and stderr, in order, and its exit code. -/
 private def serveOn (m : List Ast.Module) (input : String) : IO (String × UInt32) := do
   let stdin := IO.FS.Stream.ofBuffer (← IO.mkRef { data := input.toUTF8 })

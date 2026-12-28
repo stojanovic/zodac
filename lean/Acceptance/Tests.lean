@@ -9,6 +9,7 @@ import Acceptance.Brands.Equiv
 import Acceptance.ClosedLimits.Equiv
 import Acceptance.NullChecks.Equiv
 import Acceptance.TagChecks.Equiv
+import Acceptance.TextValues.Equiv
 
 /-! Fails the build unless the refactored golden example renders to its committed files, its
 equivalence theorems all check, and its property proofs are Golden's with only the module name
@@ -160,6 +161,22 @@ private def tagChecks : IO Ast.Module := Ast.Module.load "Acceptance/TagChecks.a
   let expected := m.functions.map fun f => ({ name := f.name, status := "proven", reasons := [] } : Verdict)
   unless actual.length == m.functions.length && actual.length > 20 && actual == expected do
     throwError "tagChecks: every function must be proven, got {repr (actual.filter (·.status != "proven"))}"
+
+private def textValues : IO Ast.Module := Ast.Module.load "Acceptance/TextValues.ast.json"
+
+#eval show IO Unit from do
+  let m ← textValues
+  let defs ← IO.FS.readFile "Acceptance/TextValues.lean"
+  let equiv ← IO.FS.readFile "Acceptance/TextValues/Equiv.lean"
+  throwAll (mismatch "Acceptance/TextValues.lean" defs (renderDefs m "Acceptance.TextValues") ++
+    mismatch "Acceptance/TextValues/Equiv.lean" equiv (renderEquiv m "Acceptance.TextValues"))
+
+#eval show MetaM Unit from do
+  let m ← textValues
+  let actual ← checkModule m `Acceptance.TextValues `Acceptance.TextValues
+  let expected := m.functions.map fun f => ({ name := f.name, status := "proven", reasons := [] } : Verdict)
+  unless actual.length == m.functions.length && actual.length > 70 && actual == expected do
+    throwError "textValues: every function must be proven, got {repr (actual.filter (·.status != "proven"))}"
 
 private def renamed (line : String) : String :=
   match line with

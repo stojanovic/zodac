@@ -1,6 +1,8 @@
 export type AstType =
   | { readonly kind: 'int' }
   | { readonly kind: 'bool' }
+  | { readonly kind: 'text' }
+  | { readonly kind: 'choice'; readonly name: string }
   | { readonly kind: 'record'; readonly name: string; readonly args?: readonly AstType[] }
   | { readonly kind: 'union'; readonly name: string; readonly args?: readonly AstType[] }
   | { readonly kind: 'brand'; readonly name: string }
@@ -32,6 +34,7 @@ export type AstTypeDecl =
       readonly base: AstType
       readonly check: null | { readonly param: string; readonly predicate: AstExpr }
     }
+  | { readonly kind: 'choice'; readonly name: string; readonly values: readonly string[] }
 
 export type AstParam = { readonly name: string; readonly type: AstType }
 
@@ -65,7 +68,7 @@ export type AstImport = {
 }
 
 export type AstModule = {
-  readonly version: 5
+  readonly version: 6
   readonly source: string
   readonly imports?: readonly AstImport[]
   readonly types: readonly AstTypeDecl[]
@@ -79,7 +82,8 @@ export type CmpOp = 'lt' | 'le' | 'gt' | 'ge' | 'eq' | 'ne'
 export type AstExpr =
   | { readonly kind: 'int'; readonly value: string }
   | { readonly kind: 'bool'; readonly value: boolean }
-  | { readonly kind: 'str'; readonly value: string }
+  // `type` names the choice a fixed value belongs to. A tag has none.
+  | { readonly kind: 'str'; readonly value: string; readonly type?: string }
   | { readonly kind: 'null' }
   | { readonly kind: 'var'; readonly name: string }
   | { readonly kind: 'bin'; readonly op: BinOp; readonly left: AstExpr; readonly right: AstExpr }

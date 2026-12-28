@@ -1,11 +1,11 @@
 import type { AstField, AstType, AstTypeDecl } from './ast.ts'
 import { ts } from './checker.ts'
-import { type Context, declareName, EMPTY_SCOPE, isName, onlyExported, reject } from './context.ts'
-import type { DiagnosticCode } from './diagnostics.ts'
+import { type Context, declareName, EMPTY_SCOPE, onlyExported, reject } from './context.ts'
+import { type DiagnosticCode, isLeanValue, RECURSOR_NAMES } from './diagnostics.ts'
+import { mentions } from './typed.ts'
 
 const TYPE_CODES: ReadonlyMap<ts.SyntaxKind, DiagnosticCode> = new Map([
   [ts.SyntaxKind.NumberKeyword, 'S101'],
-  [ts.SyntaxKind.StringKeyword, 'S115'],
   [ts.SyntaxKind.TemplateLiteralType, 'S115'],
   [ts.SyntaxKind.AnyKeyword, 'S105'],
   [ts.SyntaxKind.UnknownKeyword, 'S105'],
@@ -43,9 +43,28 @@ function declBody(ctx: Context, node: ts.TypeAliasDeclaration): AstTypeDecl | un
     const fields = fieldsOf(ctx, node.type)
     return fields === undefined ? undefined : { kind: 'record', ...generic, fields }
   }
-  if (ts.isUnionTypeNode(node.type)) return unionDecl(ctx, generic, node.type)
+  if (ts.isUnionTypeNode(node.type)) {
+    if (textsOf(node.type.types) === undefined) return unionDecl(ctx, generic, node.type)
+    return typeParams.length === 0 ? choiceDecl(ctx, name, node.type) : reject(ctx, 'S112', node)
+  }
   if (ts.isTypeReferenceNode(node.type) && typeParams.length === 0) return brandDecl(ctx, name, node.type)
   return reject(ctx, 'S112', node)
+}
+
+/** The distinct values of a union that holds only text literals. */
+function textsOf(members: readonly ts.TypeNode[]): readonly string[] | undefined {
+  const texts = members.map(stringLiteral)
+  const defined = texts.filter((text) => text !== undefined)
+  return defined.length === texts.length && defined.length > 0 ? [...new Set(defined)] : undefined
+}
+
+function choiceDecl(ctx: Context, name: string, node: ts.UnionTypeNode): AstTypeDecl | undefined {
+  const unwritable = node.types.filter((member) => !isLeanValue(stringLiteral(member) ?? ''))
+  for (const member of unwritable) reject(ctx, 'S139', member)
+  // 'a' | 'a' is one value, which TypeScript accepts.
+  const values = textsOf(node.types) ?? []
+  if (values.length < 2) return reject(ctx, 'S115', node)
+  return unwritable.length > 0 ? undefined : { kind: 'choice', name, values }
 }
 
 function listed(typeParams: readonly string[]): { readonly typeParams?: readonly string[] } {
@@ -78,6 +97,9 @@ function unionDecl(
   const fields = variants.map((variant) => fieldsOf(ctx, variant, tag))
   const defined = fields.filter((variant) => variant !== undefined)
   if (defined.length !== fields.length) return undefined
+  const recursive = defined.some((variant) => variant.some((field) => mentions(field.type, generic.name)))
+  const clash = recursive ? variants.find((variant) => RECURSOR_NAMES.has(String(tagValue(variant, tag)))) : undefined
+  if (clash !== undefined) return reject(ctx, 'S139', clash)
   return { kind: 'union', ...generic, tag, variants: defined.map((variantFields) => ({ fields: variantFields })) }
 }
 
@@ -116,7 +138,7 @@ function brandDecl(ctx: Context, name: string, node: ts.TypeReferenceNode): AstT
   if (stringLiteral(label) !== name) return reject(ctx, 'S112', label)
   const baseType = compileType(ctx, base)
   if (baseType === undefined) return undefined
-  if (baseType.kind !== 'int') return reject(ctx, 'S112', base)
+  if (baseType.kind !== 'int' && (baseType.kind !== 'text' || kind === 'Checked')) return reject(ctx, 'S112', base)
   if (kind === 'Checked') ctx.checkedBrands.add(name)
   return { kind: 'brand', name, base: baseType, check: null }
 }
@@ -143,7 +165,7 @@ function compileField(ctx: Context, member: ts.TypeElement, tag?: string): AstFi
 function tagType(ctx: Context, node: ts.TypeNode): AstType | undefined {
   const value = literalTag(node)
   if (value === undefined) return reject(ctx, 'S124', node)
-  if (typeof value === 'string' && !isName(value)) return reject(ctx, 'S116', node)
+  if (typeof value === 'string' && !isLeanValue(value)) return reject(ctx, 'S139', node)
   return { kind: 'literal', value }
 }
 
@@ -151,18 +173,39 @@ export function compileType(ctx: Context, node: ts.TypeNode): AstType | undefine
   if (ts.isParenthesizedTypeNode(node)) return compileType(ctx, node.type)
   if (node.kind === ts.SyntaxKind.BigIntKeyword) return { kind: 'int' }
   if (node.kind === ts.SyntaxKind.BooleanKeyword) return { kind: 'bool' }
+  if (node.kind === ts.SyntaxKind.StringKeyword) return { kind: 'text' }
   if (ts.isTypeOperatorNode(node) && node.operator === ts.SyntaxKind.ReadonlyKeyword && ts.isArrayTypeNode(node.type)) {
     return arrayOf(compileType(ctx, node.type.elementType))
   }
-  if (ts.isUnionTypeNode(node)) return nullableOf(ctx, node)
+  if (ts.isUnionTypeNode(node)) {
+    const texts = textsOf(node.types.filter((member) => !isNullType(member)))
+    return texts === undefined || texts.length < 2 ? nullableOf(ctx, node) : writtenChoice(ctx, node, texts)
+  }
   if (ts.isTypeReferenceNode(node)) return compileReference(ctx, node)
   if (ts.isFunctionTypeNode(node)) return functionType(ctx, node)
   const code = ts.isLiteralTypeNode(node) ? LITERAL_TYPE_CODES.get(node.literal.kind) : TYPE_CODES.get(node.kind)
   return reject(ctx, code ?? 'S112', node)
 }
 
+function isNullType(node: ts.TypeNode): boolean {
+  return ts.isLiteralTypeNode(node) && node.literal.kind === ts.SyntaxKind.NullKeyword
+}
+
+// Fixed text written out where a type is used, `'a' | 'b'` or `'a' | 'b' | null`, is the declared type with the same values: in Lean
+// it needs a name.
+function writtenChoice(ctx: Context, node: ts.UnionTypeNode, values: readonly string[]): AstType | undefined {
+  const decl = [...ctx.types.values()].find((other) => other?.kind === 'choice' && sameValues(other.values, values))
+  if (decl === undefined) return reject(ctx, 'S119', node)
+  const type: AstType = { kind: 'choice', name: decl.name }
+  return node.types.some(isNullType) ? { kind: 'nullable', inner: type } : type
+}
+
+function sameValues(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((value) => b.includes(value))
+}
+
 function nullableOf(ctx: Context, node: ts.UnionTypeNode): AstType | undefined {
-  const others = node.types.filter((member) => !(ts.isLiteralTypeNode(member) && member.literal.kind === ts.SyntaxKind.NullKeyword))
+  const others = node.types.filter((member) => !isNullType(member))
   const [inner, ...extra] = others
   if (inner === undefined || extra.length > 0 || node.types.length !== 2) return reject(ctx, 'S105', node)
   const type = compileType(ctx, inner)
@@ -228,9 +271,9 @@ function declaresTypeParameter(node: ts.Node | undefined, name: string): boolean
 function declaredType(ctx: Context, name: string, node: ts.TypeReferenceNode): AstType | undefined {
   const decl = ctx.types.get(name)
   const written = node.typeArguments ?? []
-  const params = decl === undefined || decl.kind === 'brand' ? [] : (decl.typeParams ?? [])
+  const params = decl === undefined || decl.kind === 'brand' || decl.kind === 'choice' ? [] : (decl.typeParams ?? [])
   if (decl !== undefined && written.length !== params.length) return reject(ctx, 'S112', node)
-  if (decl?.kind === 'brand') return { kind: 'brand', name }
+  if (decl?.kind === 'brand' || decl?.kind === 'choice') return { kind: decl.kind, name }
   const kind = decl?.kind ?? 'record'
   const args = written.map((arg) => compileType(ctx, arg))
   const defined = args.filter((arg) => arg !== undefined)

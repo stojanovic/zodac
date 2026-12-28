@@ -796,15 +796,15 @@ test('50 programs from seed 1 come out the same on a second run', () => {
   expect(sampleProgramModule({ programs: 50, seed: 1 })).toEqual(sampleProgramModule({ programs: 50, seed: 1 }))
 })
 
-test('a module is version 5 from a generated source and holds every program', () => {
+test('a module is version 6 from a generated source and holds every program', () => {
   const module = sampleProgramModule({ programs: 25, seed: 3 })
-  expect(module.version).toBe(5)
+  expect(module.version).toBe(6)
   expect(module.source).toBe('generated')
   expect([...programs(module).keys()].sort()).toEqual(Array.from({ length: 25 }, (_, index) => `p${index}`).sort())
 })
 
 test('zero programs give an empty module and a bad count is rejected', () => {
-  expect(sampleProgramModule({ programs: 0, seed: 1 })).toEqual({ version: 5, source: 'generated', types: [], functions: [] })
+  expect(sampleProgramModule({ programs: 0, seed: 1 })).toEqual({ version: 6, source: 'generated', types: [], functions: [] })
   expect(() => sampleProgramModule({ programs: -1, seed: 1 })).toThrow(RangeError)
   expect(() => sampleProgramModule({ programs: 1.5, seed: 1 })).toThrow(RangeError)
 })
@@ -995,7 +995,7 @@ test('coverage counts a fold over a field read under fold:field and fold:compute
     body: { kind: 'var', name: 'acc' },
   })
   const module: AstModule = {
-    version: 5,
+    version: 6,
     source: 'generated',
     types: [{ kind: 'record', name: 'T', fields: [{ name: 'f0', type: ints }] }],
     functions: [
@@ -1017,7 +1017,7 @@ test('coverage counts a fold over a field read under fold:field and fold:compute
 
 test('coverage counts each node once and each operator under its kind', () => {
   const module: AstModule = {
-    version: 5,
+    version: 6,
     source: 'generated',
     types: [],
     functions: [
@@ -1070,7 +1070,7 @@ test('coverage reaches every child of the collection and map forms', () => {
   }
   const sorted: AstExpr = { kind: 'sortBy', array: { kind: 'range', start: x, end: x }, item: 'i', key: { kind: 'entries', map: m } }
   const counts = coverage({
-    version: 5,
+    version: 6,
     source: 'generated',
     types: [],
     functions: [
@@ -1118,7 +1118,7 @@ test('coverage reaches every child of the function-value, literal, update, uncon
       },
     },
   }
-  const counts = coverage({ version: 5, source: 'generated', types: [], functions: [{ name: 'f', params: [], result: BOOL, body }] })
+  const counts = coverage({ version: 6, source: 'generated', types: [], functions: [{ name: 'f', params: [], result: BOOL, body }] })
   expect(counts).toEqual({
     ...Object.fromEntries(COVERAGE_KEYS.map((key) => [key, 0])),
     every: 1,
@@ -1165,7 +1165,7 @@ test('coverage reaches every child of the union, nullable, result and division f
       },
     },
   }
-  const counts = coverage({ version: 5, source: 'generated', types: [], functions: [{ name: 'f', params: [], result: INT, body }] })
+  const counts = coverage({ version: 6, source: 'generated', types: [], functions: [{ name: 'f', params: [], result: INT, body }] })
   expect(counts).toEqual({
     ...Object.fromEntries(COVERAGE_KEYS.map((key) => [key, 0])),
     match: 1,

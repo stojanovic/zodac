@@ -1,7 +1,7 @@
 import type { CmpOp } from '../ast.ts'
 import { ts } from '../checker.ts'
 import { reject, type Site } from '../context.ts'
-import { BOOL, isInt, type Typed } from '../typed.ts'
+import { BOOL, isInt, isText, sameType, type Typed } from '../typed.ts'
 import { isNullLiteral, stripParens } from './literal.ts'
 import { isKnownPresent } from './nullable.ts'
 import { tagTest } from './union.ts'
@@ -39,7 +39,12 @@ export function compileComparison({ ctx, scope, narrowings }: Site, node: ts.Bin
     return { kind: 'cmp', type: BOOL, op, left: left ?? absent, right: right ?? absent }
   }
   if (left === undefined || right === undefined) return undefined
-  const ints = isInt(left.type) && isInt(right.type)
+  if (isText(ctx.types, left.type) || isText(ctx.types, right.type)) {
+    if (!equality) return reject(ctx, 'S115', node)
+    if (left.type.kind === 'nullable' || right.type.kind === 'nullable') return reject(ctx, 'S107', node)
+    return sameType(left.type, right.type) ? { kind: 'cmp', type: BOOL, op, left, right } : reject(ctx, 'S140', node)
+  }
+  const ints = isInt(ctx.types, left.type) && isInt(ctx.types, right.type)
   const bools = left.type.kind === 'bool' && right.type.kind === 'bool'
   if (!ints && !(equality && bools)) return reject(ctx, equality ? 'S107' : 'S106', node)
   return { kind: 'cmp', type: BOOL, op, left, right }

@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "source": "examples/golden/src/ledger.theorem.ts",
   "types": [
     {

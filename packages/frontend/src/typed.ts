@@ -1,10 +1,15 @@
-import type { AstExpr, AstFunction, AstType, BinOp, CmpOp } from './ast.ts'
+import type { AstExpr, AstFunction, AstType, AstTypeDecl, BinOp, CmpOp } from './ast.ts'
 
 export type Type = AstType
+
+/** The declared types by name, with undefined for one whose declaration failed. */
+export type Types = ReadonlyMap<string, AstTypeDecl | undefined>
 
 export const INT = { kind: 'int' } as const
 
 export const BOOL = { kind: 'bool' } as const
+
+export const TEXT = { kind: 'text' } as const
 
 export type Typed =
   | { readonly kind: 'int'; readonly type: typeof INT; readonly value: string }
@@ -84,20 +89,55 @@ export function isNonZero(type: Type): boolean {
   return type.kind === 'library' && type.name === 'NonZero'
 }
 
-// Brands and NonZero have an int base, so they take part in arithmetic and ordering as ints.
-export function isInt(type: Type): boolean {
-  return type.kind === 'int' || type.kind === 'brand' || isNonZero(type)
+// A brand whose declaration failed is taken for an int, so its uses add no reports.
+function baseKind(types: Types, type: Type): Type['kind'] {
+  if (type.kind !== 'brand') return type.kind
+  const decl = types.get(type.name)
+  return decl?.kind === 'brand' ? decl.base.kind : 'int'
+}
+
+// A brand over int and NonZero take part in arithmetic and ordering as ints.
+export function isInt(types: Types, type: Type): boolean {
+  return baseKind(types, type) === 'int' || isNonZero(type)
+}
+
+/** Whether the type is a text id: `string` or a brand over it. */
+export function isId(types: Types, type: Type): boolean {
+  return baseKind(types, type) === 'text'
+}
+
+/** Whether the type is text of either kind: an id or fixed text. */
+export function isText(types: Types, type: Type): boolean {
+  return type.kind === 'choice' || isId(types, type)
+}
+
+/**
+ * Whether the text inside `given` may stand where `wanted` is expected. TypeScript takes fixed text for a string, and one
+ * fixed text type for another with the same values; in Lean each of them is a type of its own.
+ */
+export function textFits(types: Types, given: Type, wanted: Type): boolean {
+  if (wanted.kind === 'nullable' && given.kind !== 'nullable') return textFits(types, given, wanted.inner)
+  if (isText(types, given) || isText(types, wanted)) return sameType(given, wanted) || (isId(types, given) && isId(types, wanted))
+  const wantedParts = parts(wanted)
+  const givenParts = parts(given)
+  if (given.kind !== wanted.kind || givenParts.length !== wantedParts.length) return true
+  return givenParts.every((part, i) => {
+    const other = wantedParts[i]
+    return other === undefined || textFits(types, part, other)
+  })
 }
 
 export function sameType(a: Type, b: Type): boolean {
   switch (a.kind) {
     case 'int':
     case 'bool':
+    case 'text':
       return b.kind === a.kind
     case 'record':
     case 'union':
       return b.kind === a.kind && b.name === a.name && sameTypes(a.args ?? [], b.args ?? [])
     case 'brand':
+    case 'choice':
     case 'library':
     case 'typeVar':
       return b.kind === a.kind && b.name === a.name
@@ -119,12 +159,20 @@ export function sameType(a: Type, b: Type): boolean {
   }
 }
 
-// The type of a value taken from one of two branches, as TypeScript widens it: a nullable branch makes it nullable, two different ints make it int.
-export function join(a: Type, b: Type): Type {
+/** Whether two branches can give one value: Lean has no type that holds two fixed text types, or fixed text and an id. */
+export function textsMeet(types: Types, a: Type, b: Type): boolean {
+  return textFits(types, a, b) || textFits(types, b, a)
+}
+
+// The type of a value taken from one of two branches, as TypeScript widens it: a nullable branch makes it nullable, two different ints make it
+// int, and two different ids make it a string.
+export function join(types: Types, a: Type, b: Type): Type {
   if (a.kind === 'nullable' || b.kind === 'nullable') {
-    return { kind: 'nullable', inner: join(a.kind === 'nullable' ? a.inner : a, b.kind === 'nullable' ? b.inner : b) }
+    return { kind: 'nullable', inner: join(types, a.kind === 'nullable' ? a.inner : a, b.kind === 'nullable' ? b.inner : b) }
   }
-  return isInt(a) && isInt(b) && !sameType(a, b) ? INT : a
+  if (sameType(a, b)) return a
+  if (isInt(types, a) && isInt(types, b)) return INT
+  return isId(types, a) && isId(types, b) ? TEXT : a
 }
 
 function sameTypes(a: readonly Type[], b: readonly Type[]): boolean {
@@ -240,7 +288,7 @@ export function toAst(node: Typed): AstExpr {
     case 'bool':
       return { kind: 'bool', value: node.value }
     case 'str':
-      return { kind: 'str', value: node.value }
+      return node.type.kind === 'choice' ? { kind: 'str', value: node.value, type: node.type.name } : { kind: 'str', value: node.value }
     case 'null':
       return { kind: 'null' }
     case 'var':

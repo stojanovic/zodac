@@ -20,7 +20,7 @@ export function nullTest(site: Site, cond: ts.Expression): Test | undefined {
   const present = bindPresent(site, name.text, type.inner)
   const ifNull = (whenNull: Typed, whenPresent: Typed): Typed => ({
     kind: 'ifNull',
-    type: join(whenNull.type, whenPresent.type),
+    type: join(site.ctx.types, whenNull.type, whenPresent.type),
     value,
     then: whenNull,
     else: whenPresent,
@@ -52,5 +52,5 @@ export function compileCoalesce(site: Site, node: ts.BinaryExpression): Typed | 
   if (value !== undefined && inner === undefined) reject(ctx, 'S105', node)
   const fallback = ctx.compile.expr({ ctx, scope, narrowings, expected: site.expected ?? inner }, node.right)
   if (value === undefined || inner === undefined || fallback === undefined) return undefined
-  return { kind: 'coalesce', type: join(inner, fallback.type), value, fallback }
+  return { kind: 'coalesce', type: join(ctx.types, inner, fallback.type), value, fallback }
 }

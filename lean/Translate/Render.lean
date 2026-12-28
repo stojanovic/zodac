@@ -1,4 +1,5 @@
 import Ast.Json
+import Semantics
 
 /-! Renders the definitions file and the equivalence file for one theorem module, as
 `docs/render-rules.md` specifies. Every function here is pure: the output
@@ -7,6 +8,22 @@ depends only on the decoded AST and the module name. -/
 namespace Translate
 
 open Semantics (BinOp)
+
+open Lean Elab Term in
+/-- The words Lean reads as tokens in a file that imports `Semantics`, from Lean's own table as this module compiles. -/
+elab "token_words%" : term => do
+  let words := (Parser.getTokenTable (← getEnv)).values.filter fun t => t.toList.all fun c => c.isAlphanum || c == '_'
+  return toExpr (words.qsort (· < ·)).toList
+
+def tokenWords : List String := token_words%
+
+/-- A tag, a fixed value or a lemma's name as one component of a Lean name: quoted unless it is a plain word that is no
+token. The quotes are no part of the name, and no name holds the closing one (S139). -/
+def writeName (n : String) : String :=
+  let plain := match n.toList with
+    | c :: rest => c.isAlpha && rest.all fun c => c.isAlphanum || c == '_'
+    | [] => false
+  if plain && !tokenWords.contains n then n else s!"«{n}»"
 
 /-- Rendered for a node that no well-typed AST contains. `for` is a keyword, so the text never parses and the
 generated module fails to build instead of stating something else. -/
@@ -20,7 +37,8 @@ private def compound : Ast.Ty → Bool
 partial def renderTy : Ast.Ty → String
   | .int => "Int"
   | .bool => "Bool"
-  | .record name | .union name | .brand name | .library name | .typeVar name => name
+  | .text => "String"
+  | .record name | .union name | .brand name | .choice name | .library name | .typeVar name => name
   | .array t => "List " ++ (if compound t then s!"({renderTy t})" else renderTy t)
   | .nullable t => "Option " ++ (if compound t then s!"({renderTy t})" else renderTy t)
   | .result v e =>
@@ -135,11 +153,11 @@ private def nullOf : Ast.Ty → Ast.Ty
   | t => .nullable t
 
 private def tagTerm : Ast.Tag → String
-  | .str s => s!".str \"{s}\""
+  | .str s => s!".str {s.quote}"
   | .bool b => s!".bool {b}"
 
 private def literalTag : Ast.Expr → Option Ast.Tag
-  | .str s => some (.str s)
+  | .str s _ => some (.str s)
   | .bool b => some (.bool b)
   | _ => none
 
@@ -170,7 +188,7 @@ private partial def reads (x f : String) : Ast.Expr → Bool
   | .ifNull v t e =>
     reads x f v || reads x f t || ((match v with | .var y => y != x | _ => true) && reads x f e)
   | .matchResult y o e => y != x && (reads x f o || reads x f e)
-  | .int _ | .var _ | .bool _ | .str _ | .null | .emptyMap _ => false
+  | .int _ | .var _ | .bool _ | .str .. | .null | .emptyMap _ => false
 
 /-- One arm of a rendered `match`: its pattern, and its body with the scope the pattern binds. -/
 structure Arm where
@@ -192,13 +210,16 @@ private def Scope.arm (s : Scope) (x : String) (c : ArmCase) : Arm :=
     body := c.body }
 
 /-- The subject and arms of a `match`, `ifNull` or `matchResult`, in the order Lean needs them: a union's arms in
-its declared order, each with its own arm or the default. `none` for anything else. -/
+its declared order, each with its own arm or the default. A choice's values bind no fields, so its default is one `_`
+arm: a chain of comparisons would otherwise repeat what follows it once per value. `none` for anything else. -/
 private def Scope.arms (s : Scope) : Ast.Expr → Option (String × List Arm)
   | .match_ x u _ arms d => match s.decl u with
     | some (.union _ tag variants) => some (x, variants.filterMap fun fields => do
         let t ← Ast.variantTag tag fields
         let body ← (arms.lookup t).orElse fun _ => d
-        pure (s.arm x ⟨"." ++ t.ctorName, fields.filter (·.name != tag), body⟩))
+        pure (s.arm x ⟨"." ++ writeName t.ctorName, fields.filter (·.name != tag), body⟩))
+    | some (.choice _ values) => some (x, (values.filterMap fun v => do
+        pure (s.arm x ⟨"." ++ writeName v, [], ← arms.lookup (.str v)⟩)) ++ (d.map fun d => ⟨"_", s, d⟩).toList)
     | _ => none
   | .ifNull (.var x) t e =>
     let inner := match s.vars.lookup x with
@@ -284,7 +305,8 @@ partial def typeOf (s : Scope) : Ast.Expr → Option Ast.Ty
     | _, _ => none
   | .uncons xs => ((typeOf s xs).bind elementTy).map fun t => .nullable (.uncons t)
   | .array (a :: _) => (typeOf s a).map .array
-  | .str _ | .null | .ok _ | .err _ | .array [] => none
+  | .str _ type => type.map .choice
+  | .null | .ok _ | .err _ | .array [] => none
   | .map xs item body => (typeOf (s.bind item ((typeOf s xs).bind elementTy)) body).map .array
   | .filter xs .. | .concat xs _ | .slice xs .. | .sortBy xs .. | .mapSet xs .. | .mapRemove xs _ => typeOf s xs
   | .elementAt xs _ => ((typeOf s xs).bind elementTy).map nullOf
@@ -419,7 +441,7 @@ def Step.text (typed : Bool) : Step → Option String
     else some s!"(fun {" ".intercalate (binders.map (·.1))} => {body})"
 
 private def children : Ast.Expr → List Ast.Expr
-  | .int _ | .var _ | .bool _ | .str _ | .null | .emptyMap _ => []
+  | .int _ | .var _ | .bool _ | .str .. | .null | .emptyMap _ => []
   | .field a _ | .not a | .cast _ a | .ok a | .err a | .length a | .size a | .entries a | .uncons a => [a]
   | .bin _ a b | .and a b | .or a b | .coalesce a b | .divide _ a b | .concat a b | .elementAt a b | .range a b
   | .equals _ _ a b | .mapGet a b | .mapRemove a b | .let_ _ _ a b | .matchResult _ a b | .map a _ b | .filter a _ b
@@ -580,7 +602,8 @@ partial def render (s : Scope) (want : Option Ast.Ty) : Ast.Expr → String
     wrap s fn (inline s none fn) ++
       String.join ((args.zip (wants ++ List.replicate args.length none)).map fun (a, w) => " " ++ argument s w a)
   | .uncons xs => s!"uncons {argument s none xs}"
-  | .str _ => unrenderable
+  | .str v (some _) => "." ++ writeName v
+  | .str _ none => unrenderable
   | e => match s.arms e with
     | some (x, arms) =>
       s!"(match {x} with" ++ String.join (arms.map fun a => s!" | {a.pattern} => {inline a.scope want a.body}") ++ ")"
@@ -626,7 +649,7 @@ partial def variant (s : Scope) (u : String) (fs : List (String × Ast.Expr)) : 
     | some t => match variants.find? (Ast.variantTag tag · == some t) with
       | some fields =>
         if fs.map (·.1) != fields.map (·.name) then unrenderable
-        else "." ++ t.ctorName ++ String.join ((fields.filter (·.name != tag)).map fun f =>
+        else "." ++ writeName t.ctorName ++ String.join ((fields.filter (·.name != tag)).map fun f =>
           match fs.lookup f.name with
           | some value => " " ++ argument s (some f.type) value
           | none => " " ++ unrenderable)
@@ -688,7 +711,7 @@ def shapeVariants : List (Semantics.Value × List (String × Shape)) → String
   | [(v, fs)] => s!"({valueTag v}, [{shapeFields fs}])"
   | (v, fs) :: rest => s!"({valueTag v}, [{shapeFields fs}]), " ++ shapeVariants rest
 def valueTag : Semantics.Value → String
-  | .str s => s!".str \"{s}\""
+  | .str s => s!".str {s.quote}"
   | .bool b => s!".bool {b}"
   | _ => "(no Lean form for this AST node)"
 end
@@ -704,7 +727,8 @@ def term : Expr → String
   | .field r name => s!".field ({term r}) \"{name}\""
   | .call f args => s!".call \"{f}\" [{termArgs args}]"
   | .foldl xs init acc item body => s!".foldl ({term xs}) ({term init}) \"{acc}\" \"{item}\" ({term body})"
-  | .str s => s!".str \"{s}\""
+  -- `nameTexts` writes the name of a constant after `»`.
+  | .str s => s!".str {if s.startsWith "»" then (s.drop 1).toString else s.quote}"
   | .null => ".null"
   | .bool b => s!".bool {b}"
   | .and a b => s!".and ({term a}) ({term b})"
@@ -741,34 +765,34 @@ end
 
 mutual
 /-- Every function a body calls or takes as a value, in pre-order, left to right, repeats included. -/
-def calls : Expr → List String
+def bodyCalls : Expr → List String
   | .int _ | .var _ | .str _ | .null | .bool _ => []
-  | .bin _ a b | .and a b | .or a b => calls a ++ calls b
-  | .not a => calls a
-  | .ite c t e => calls c ++ calls t ++ calls e
-  | .let_ _ val body => calls val ++ calls body
+  | .bin _ a b | .and a b | .or a b => bodyCalls a ++ bodyCalls b
+  | .not a => bodyCalls a
+  | .ite c t e => bodyCalls c ++ bodyCalls t ++ bodyCalls e
+  | .let_ _ val body => bodyCalls val ++ bodyCalls body
   | .record fs => fieldCalls fs
-  | .field r _ => calls r
+  | .field r _ => bodyCalls r
   | .call f args => f :: argCalls args
-  | .foldl xs init _ _ body => calls xs ++ calls init ++ calls body
+  | .foldl xs init _ _ body => bodyCalls xs ++ bodyCalls init ++ bodyCalls body
   | .map a _ b | .filter a _ b | .sortBy a _ b | .every a _ b | .any a _ b | .concat a b | .elementAt a b
-  | .range a b | .equals _ a b | .mapGet a b | .mapRemove a b => calls a ++ calls b
-  | .length a | .uncons a => calls a
-  | .slice a b c | .mapSet a b c => calls a ++ calls b ++ calls c
-  | .apply fn args => calls fn ++ argCalls args
+  | .range a b | .equals _ a b | .mapGet a b | .mapRemove a b => bodyCalls a ++ bodyCalls b
+  | .length a | .uncons a => bodyCalls a
+  | .slice a b c | .mapSet a b c => bodyCalls a ++ bodyCalls b ++ bodyCalls c
+  | .apply fn args => bodyCalls fn ++ argCalls args
   | .array items => argCalls items
   | .closure f _ => [f]
   | .emptyMap => []
 def fieldCalls : List (String × Expr) → List String
   | [] => []
-  | (_, e) :: rest => calls e ++ fieldCalls rest
+  | (_, e) :: rest => bodyCalls e ++ fieldCalls rest
 def argCalls : List Expr → List String
   | [] => []
-  | a :: rest => calls a ++ argCalls rest
+  | a :: rest => bodyCalls a ++ argCalls rest
 end
 
 def callees (body : Expr) : List String :=
-  (calls body).foldl (fun seen f => if seen.contains f then seen else seen ++ [f]) []
+  (bodyCalls body).foldl (fun seen f => if seen.contains f then seen else seen ++ [f]) []
 
 private def binders (named : List (String × Ast.Ty)) : String :=
   String.join (named.map fun (n, t) => s!" ({n} : {renderTy t})")
@@ -776,7 +800,80 @@ private def binders (named : List (String × Ast.Ty)) : String :=
 private def quoted (names : List String) : String :=
   String.intercalate ", " (names.map fun n => s!"\"{n}\"")
 
-private def unionBlock (name tag : String) (variants : List (List Ast.Field)) : List String :=
+/-- A constructor as its type declares it. A theorem named `T.encode__v` reads every name inside `T` first, so one that
+equals a name the generated text uses is `protected`: it is then reached only as `T.v` or `.v`. -/
+private def declaredCtor (types : List Ast.TypeDecl) (n : String) : String :=
+  let used := ["encode", "rfl", "Value", "Int", "Bool", "String", "List", "Option", "Except", "IntMap", "Uncons", "NonZero",
+    "DivisionByZero"] ++ types.map (·.name)
+  if used.contains n then s!"protected {writeName n}" else writeName n
+
+/-- The lemma of the encoding of a type's constructor `c`. -/
+private def encodeLemma (type c : String) : String := s!"{type}.{writeName ("encode__" ++ c)}"
+
+/-- The constant that holds a fixed value's text. -/
+private def textName (type v : String) : String := s!"{type}.{writeName ("text__" ++ v)}"
+
+/-- Each fixed value's text as the name of its constant, which `term` writes in place of the string: `»` starts it, which no
+tag or fixed value holds (S139). Two types can have a value with one text, and a proof reads from the constant which of
+them `eval` returned. The constant is that text to the kernel, so the statement checker compares the same function. -/
+private partial def nameTexts (e : Ast.Expr) : Ast.Expr :=
+  let go := nameTexts
+  let fields (fs : List (String × Ast.Expr)) := fs.map fun (n, e) => (n, go e)
+  match e with
+  | .str v (some c) => .str ("»" ++ textName c v) (some c)
+  | .match_ x u none arms d => .match_ x u none (arms.map fun
+      | (.str v, body) => (.str ("»" ++ textName u v), go body)
+      | (t, body) => (t, go body)) (d.map go)
+  | .match_ x u tag arms d => .match_ x u tag (arms.map fun (t, body) => (t, go body)) (d.map go)
+  | .int _ | .var _ | .bool _ | .str _ none | .null | .emptyMap _ | .closure .. => e
+  | .field a n => .field (go a) n
+  | .not a => .not (go a)
+  | .cast b a => .cast b (go a)
+  | .ok a => .ok (go a)
+  | .err a => .err (go a)
+  | .length a => .length (go a)
+  | .size a => .size (go a)
+  | .entries a => .entries (go a)
+  | .uncons a => .uncons (go a)
+  | .bin op a b => .bin op (go a) (go b)
+  | .and a b => .and (go a) (go b)
+  | .or a b => .or (go a) (go b)
+  | .coalesce a b => .coalesce (go a) (go b)
+  | .divide op a b => .divide op (go a) (go b)
+  | .concat a b => .concat (go a) (go b)
+  | .elementAt a b => .elementAt (go a) (go b)
+  | .range a b => .range (go a) (go b)
+  | .equals t s a b => .equals t s (go a) (go b)
+  | .mapGet a b => .mapGet (go a) (go b)
+  | .mapRemove a b => .mapRemove (go a) (go b)
+  | .let_ x t a b => .let_ x t (go a) (go b)
+  | .matchResult x a b => .matchResult x (go a) (go b)
+  | .map a x b => .map (go a) x (go b)
+  | .filter a x b => .filter (go a) x (go b)
+  | .sortBy a x b => .sortBy (go a) x (go b)
+  | .every a x b => .every (go a) x (go b)
+  | .any a x b => .any (go a) x (go b)
+  | .ite a b c => .ite (go a) (go b) (go c)
+  | .ifNull a b c => .ifNull (go a) (go b) (go c)
+  | .slice a b c => .slice (go a) (go b) (go c)
+  | .mapSet a b c => .mapSet (go a) (go b) (go c)
+  | .foldl a b x y c => .foldl (go a) (go b) x y (go c)
+  | .record t fs => .record t (fields fs)
+  | .update r t declared fs => .update r t declared (fields fs)
+  | .call f args => .call f (args.map go)
+  | .array args => .array (args.map go)
+  | .apply f args => .apply (go f) (args.map go)
+
+private def choiceBlock (types : List Ast.TypeDecl) (name : String) (values : List String) : List String :=
+  [s!"inductive {name} where" ++ String.join (values.map fun v => s!"\n  | {declaredCtor types v}") ++ "\n  deriving DecidableEq",
+   s!"instance : Encode {name} := ⟨fun" ++ String.join (values.map fun v => s!"\n  | .{writeName v} => .str {v.quote}") ++ "⟩"] ++
+  values.flatMap (fun v => [s!"def {textName name v} : String := {v.quote}",
+    s!"@[translation_simp] theorem {encodeLemma name v} : Value.str {textName name v} = encode {name}.{writeName v} := rfl"]) ++
+  [s!"instance : EncodeNotNull {name} := ⟨fun a => by cases a <;> nofun⟩",
+   s!"instance : EqualsEncode {name} .scalar :=\n" ++
+     s!"  .ofValues [{", ".intercalate (values.map fun v => "." ++ writeName v)}] fun a => by cases a <;> exact ⟨rfl, rfl⟩"]
+
+private def unionBlock (types : List Ast.TypeDecl) (name tag : String) (variants : List (List Ast.Field)) : List String :=
   let recursive := Ast.recursiveUnion name variants
   -- `self` names the encoder a recursive union's own fields go through: an instance cannot use itself.
   let record (self : String) (fields : List Ast.Field) : String :=
@@ -793,17 +890,17 @@ private def unionBlock (name tag : String) (variants : List (List Ast.Field)) : 
   let names (args : List Ast.Field) := String.join (args.map (" " ++ ·.name))
   let typed (args : List Ast.Field) := binders (args.map fun f => (f.name, f.type))
   let arms (self : String) :=
-    String.join (cases.map fun (c, args, fields) => s!"\n  | .{c}{names args} => {record self fields}")
+    String.join (cases.map fun (c, args, fields) => s!"\n  | .{writeName c}{names args} => {record self fields}")
   let encoder :=
     if recursive then
       let encoder := s!"{name}.{Ast.encoderSuffix}"
       [s!"def {encoder} : {name} → Value" ++ arms encoder, s!"instance : Encode {name} := ⟨{encoder}⟩"]
     else [s!"instance : Encode {name} := ⟨fun" ++ arms "encode" ++ "⟩"]
-  [s!"inductive {name} where" ++ String.join (cases.map fun (c, args, _) => s!"\n  | {c}{typed args}") ++
+  [s!"inductive {name} where" ++ String.join (cases.map fun (c, args, _) => s!"\n  | {declaredCtor types c}{typed args}") ++
      "\n  deriving DecidableEq"] ++ encoder ++
   cases.map fun (c, args, fields) =>
-    let applied := if args.isEmpty then s!"{name}.{c}" else s!"({name}.{c}{names args})"
-    s!"@[translation_simp] theorem {name}.encode__{c}{typed args} :\n    encode {applied} = {record "encode" fields} := rfl"
+    let applied := if args.isEmpty then s!"{name}.{writeName c}" else s!"({name}.{writeName c}{names args})"
+    s!"@[translation_simp] theorem {encodeLemma name c}{typed args} :\n    encode {applied} = {record "encode" fields} := rfl"
 
 /-- Every expression in the module: its function bodies and its brand predicates, and everything inside them. -/
 private def moduleExprs (m : Ast.Module) : List Ast.Expr :=
@@ -815,6 +912,7 @@ private def declTypes : Ast.TypeDecl → List Ast.Ty
   | .record _ fs => fs.map (·.type)
   | .union _ _ vs => vs.flatMap (·.map (·.type))
   | .brand _ base _ => [base]
+  | .choice .. => []
   | .generic _ d => declTypes d
 
 private def nullableNames : Ast.Ty → List String
@@ -892,8 +990,9 @@ private def typeBlock (m : Ast.Module) : Ast.TypeDecl → List String
   | .brand name base none => [s!"abbrev {name} := {renderTy base}"]
   | decl@(.union name tag variants) =>
     let lemmas := variants.map fun fields =>
-      s!"{name}.encode__{(Ast.variantTag tag fields).elim unrenderable Ast.Tag.ctorName}"
-    unionBlock name tag variants ++ instances m decl (", ".intercalate lemmas)
+      (Ast.variantTag tag fields).elim unrenderable fun t => encodeLemma name t.ctorName
+    unionBlock (m.imports.flatMap (·.types) ++ m.types) name tag variants ++ instances m decl (", ".intercalate lemmas)
+  | .choice name values => choiceBlock (m.imports.flatMap (·.types) ++ m.types) name values
   | .generic .. => [unrenderable]
 
 private def params (f : Ast.Function) : List (String × Ast.Ty) :=
@@ -942,7 +1041,7 @@ private def definition (m : Ast.Module) (f : Ast.Function) : String :=
 
 private def astDecl (f : Ast.Function) : String :=
   s!"def {f.name}__ast : FunDecl where\n  name := \"{f.name}\"\n" ++
-    s!"  params := [{quoted (f.params.map (·.name))}]\n  body := {term f.body.erase}"
+    s!"  params := [{quoted (f.params.map (·.name))}]\n  body := {term (nameTexts f.body).erase}"
 
 /-- The module's call table: the last import's table, then the module's functions in source order. A module without
 functions still has one, so a module importing it can extend it. -/
@@ -969,12 +1068,12 @@ private def hints (m : Ast.Module) (f : Ast.Function) : List String :=
   loops ++ maps.eraseDups.map (s!"Semantics.encode_emptyMap (V := {renderTy ·})")
 
 private partial def tyNames : Ast.Ty → List String
-  | .record n | .union n | .brand n => [n]
+  | .record n | .union n | .brand n | .choice n => [n]
   | .array t | .nullable t | .orderedMap t | .entry t | .uncons t => tyNames t
   | .result v e => tyNames v ++ tyNames e
   | .function ps r => ps.flatMap tyNames ++ tyNames r
   | .app h args => tyNames h ++ args.flatMap tyNames
-  | .int | .bool | .library _ | .literal _ | .typeVar _ => []
+  | .int | .bool | .text | .library _ | .literal _ | .typeVar _ => []
 
 /-- The imports the module names a type or function of, and the last import, whose table the module's extends. -/
 private def usedImports (m : Ast.Module) : List Ast.Import :=
@@ -984,6 +1083,7 @@ private def usedImports (m : Ast.Module) : List Ast.Import :=
       | .call g _ | .closure g _ => [g]
       | .record t _ | .update _ t _ _ | .cast t _ | .match_ _ t _ _ _ => [t]
       | .let_ _ t _ _ | .emptyMap t | .equals t .. => tyNames t
+      | .str _ (some t) => [t]
       | _ => []
   let last := m.imports.getLast?.map (·.module)
   m.imports.filter fun i =>
@@ -1054,7 +1154,7 @@ private def importedLemma (types : List Ast.TypeDecl) (i : Ast.Import) (g : Ast.
 /-- Each imported function the module calls, restated at the module's table, in import order. One with a
 function-typed parameter is used through its `__within` instead, and one returning a function gets none. -/
 private def importedLemmas (m : Ast.Module) : List String :=
-  let called := m.functions.flatMap (calls ·.body.erase)
+  let called := m.functions.flatMap (bodyCalls ·.body.erase)
   let lemmas := m.imports.flatMap fun i =>
     (i.functions.filter fun g => called.contains g.name && !higherOrder g && !isFunction g.result).map (importedLemma (m.imports.flatMap (·.types) ++ m.types) i)
   match lemmas with

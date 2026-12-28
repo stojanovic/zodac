@@ -117,11 +117,6 @@ test.each([
   expect(found(compileSource(lines(source)))).toStrictEqual(['S124:1'])
 })
 
-test.each(['not-a-name', 'match'])('a tag value %s that is not a valid name is S116', (tag) => {
-  const source = lines(`export type U = { readonly kind: '${tag}' } | { readonly kind: 'b' }`)
-  expect(found(compileSource(source))).toStrictEqual(['S116:1'])
-})
-
 test('of two common literal fields the first declared is the tag, and the other stays S115', () => {
   const source = lines("export type U = { readonly kind: 'a'; readonly sub: 'x' } | { readonly kind: 'b'; readonly sub: 'y' }")
   expect(found(compileSource(source))).toStrictEqual(['S115:1', 'S115:1'])

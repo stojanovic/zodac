@@ -13,7 +13,7 @@ export function compileDivision({ ctx, scope, narrowings }: Site, node: ts.Binar
   const right = ctx.compile.expr({ ctx, scope, narrowings }, node.right)
   if (right !== undefined && !isNonZero(right.type)) return reject(ctx, 'S110', node)
   if (left === undefined || right === undefined) return undefined
-  if (!isInt(left.type)) return reject(ctx, 'S112', node)
+  if (!isInt(ctx.types, left.type)) return reject(ctx, 'S112', node)
   return { kind: 'bin', type: INT, op, left, right }
 }
 
@@ -21,14 +21,14 @@ export function compileDivide({ ctx, scope, narrowings }: Site, node: ts.CallExp
   const op = ts.isIdentifier(node.expression) && node.expression.text === 'divide' ? 'div' : 'mod'
   const [left, right] = node.arguments.map((argument) => ctx.compile.expr({ ctx, scope, narrowings, expected: INT }, argument))
   if (left === undefined || right === undefined) return undefined
-  if (!isInt(left.type) || !isInt(right.type)) return reject(ctx, 'S112', node)
+  if (!isInt(ctx.types, left.type) || !isInt(ctx.types, right.type)) return reject(ctx, 'S112', node)
   return { kind: 'divide', type: DIVISION_RESULT, op, left, right }
 }
 
 export function compileNonZero({ ctx, scope, narrowings }: Site, node: ts.CallExpression): Typed | undefined {
   const [value] = node.arguments.map((argument) => ctx.compile.expr({ ctx, scope, narrowings, expected: INT }, argument))
   if (value === undefined) return undefined
-  if (!isInt(value.type)) return reject(ctx, 'S112', node)
+  if (!isInt(ctx.types, value.type)) return reject(ctx, 'S112', node)
   const type = { kind: 'nullable', inner: NON_ZERO } as const
   return {
     kind: 'if',

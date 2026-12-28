@@ -26,7 +26,7 @@ type Session = {
   readonly diagnostics: Diagnostic[]
 }
 
-// `modules` maps a source-root-relative path to its Lean module name, for the imports a version 5 AST lists.
+// `modules` maps a source-root-relative path to its Lean module name, for the imports an AST lists.
 type CompileOptions = { readonly sourceRoot: string; readonly modules?: Readonly<Record<string, string>> }
 
 export function compileFile(file: string, options: CompileOptions): CompileResult {
@@ -127,7 +127,7 @@ function compileOne(session: Session, file: string): CompileResult {
     definedFunctions.filter((fn) => fn.lifted === undefined).map((fn) => fn.name),
   )
   const listed = imports.length > 0 ? { imports } : {}
-  return { ok: true, module: { version: 5, source, ...listed, types: [...definedTypes, ...loops], functions: definedFunctions } }
+  return { ok: true, module: { version: 6, source, ...listed, types: [...definedTypes, ...loops], functions: definedFunctions } }
 }
 
 function twinOf(file: string): string | undefined {
