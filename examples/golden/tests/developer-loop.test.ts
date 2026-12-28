@@ -19,7 +19,14 @@ type Report = {
 const TIMEOUT = 600_000
 const repoRoot = path.resolve(import.meta.dirname, '../../..')
 const main = path.join(repoRoot, 'packages/cli/src/main.ts')
-const COPIED = ['.gitignore', 'zodac.config.json', 'zodac.lock', 'lean', ...['package.json', 'src', 'fixtures'].map((part) => `examples/golden/${part}`)]
+const COPIED = [
+  '.gitignore',
+  'zodac.config.json',
+  'zodac.lock',
+  'lean',
+  ...['package.json', 'src'].map((part) => `packages/stdlib/${part}`),
+  ...['package.json', 'src', 'fixtures'].map((part) => `examples/golden/${part}`),
+]
 const WALLET = 'examples/golden/src/credit-wallet/wallet.lean.ts'
 const MONEY = 'examples/golden/src/credit-wallet/money.lean.ts'
 const RULES = 'examples/golden/src/credit-wallet/rules.lean.ts'
@@ -135,10 +142,10 @@ afterEach(() => {
 
 afterAll(() => fs.rmSync(temporary, { recursive: true, force: true }))
 
-test('the committed project verifies: 49 functions proven, 38 properties proven and approved, five through the full process', { timeout: TIMEOUT }, () => {
+test('the committed project verifies: 72 functions proven, 38 properties proven and approved, five through the full process', { timeout: TIMEOUT }, () => {
   const { modules, properties: files, approvals } = verifiedReport()
   const sum = (key: 'proven' | 'total') => modules.reduce((total, each) => total + each[key], 0)
-  expect([sum('proven'), sum('total')]).toEqual([49, 49])
+  expect([sum('proven'), sum('total')]).toEqual([72, 72])
   const properties = files.flatMap((file) => file.properties)
   expect(properties).toHaveLength(38)
   const throughFullProcess = [
