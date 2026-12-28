@@ -41,11 +41,28 @@ private def tagValue (e : Expr) : MetaM (Option Json) := do
   | (``Semantics.Value.bool, #[b]) => return some (.bool ((← whnf b).isConstOf ``Bool.true))
   | _ => return none
 
+/-- The `Encode` instance of `t`. Lean takes the last one declared, so a property file could replace the one its type came
+with: the inputs would then be read as other cases than their JSON names, or never as one of them. -/
+private def encodeInstance? (t : Expr) : MetaM (Option Expr) := do
+  let some inst ← synthInstance? (mkApp (mkConst ``Semantics.Encode) t) | return none
+  let env ← getEnv
+  let moduleOf (n : Name) := (env.getModuleIdxFor? n).map fun i => env.header.moduleNames[i.toNat]!
+  for n in inst.getUsedConstants do
+    if (moduleOf n).any (·.getRoot == `Semantics) then continue
+    let some info := env.find? n | continue
+    let isOwn ← forallTelescopeReducing info.type fun _ result => do
+      -- Unfolded, as an alias of the class or of the type can be declared beside the instance.
+      let (``Semantics.Encode, #[type]) := (← whnf result).getAppFnArgs | return true
+      let some home := (← whnf type).getAppFn.constName? | return false
+      return moduleOf home == moduleOf n
+    unless isOwn do throwError "the Encode instance {n} is not declared in the module of its type: remove it"
+  return some inst
+
 /-- The constructors of a record or union, with the JSON keys its `Encode` instance writes. -/
 def shapesOf (t : Expr) : MetaM (List Shape) := do
   let some (.inductInfo info) := (t.getAppFn.constName?).bind (← getEnv).find? | throwError "no JSON form for the type {t}"
-  let some inst ← synthInstance? (mkApp (mkConst ``Semantics.Encode) t) | throwError "no Encode instance for the type {t}"
-  info.ctors.mapM fun ctor => do
+  let some inst ← encodeInstance? t | throwError "no Encode instance for the type {t}"
+  let shapes ← info.ctors.mapM fun ctor => do
     let make := mkAppN (mkConst ctor t.getAppFn.constLevels!) t.getAppArgs
     forallTelescopeReducing (← inferType make) fun xs _ => do
       let value ← whnf (mkApp3 (mkConst ``Semantics.Encode.encode) t inst (mkAppN make xs))
@@ -62,6 +79,26 @@ def shapesOf (t : Expr) : MetaM (List Shape) := do
       let types ← xs.mapM inferType
       if types.any (·.hasFVar) then throwError "{ctor} has a field whose type depends on another field"
       return { ctor, tag, fields := keys.zip types }
+  let tags := shapes.filterMap (·.tag)
+  for ((_, tag), i) in tags.zipIdx do
+    if (tags.take i).any (·.2 == tag) then throwError "two cases of {t} are encoded with the tag {tag.compress}"
+  return shapes
+
+/-- The constructors of a fixed text type with the text its `Encode` instance writes for each; none for another type. -/
+def textsOf? (t : Expr) : MetaM (Option (List (Name × String))) := do
+  let some (.inductInfo info) := (t.getAppFn.constName?).bind (← getEnv).find? | return none
+  if info.ctors.isEmpty || info.numIndices > 0 then return none
+  for ctor in info.ctors do
+    if (← getConstInfoCtor ctor).numFields > 0 then return none
+  let some inst ← encodeInstance? t | return none
+  let mut texts := []
+  for ctor in info.ctors do
+    let value := mkAppN (mkConst ctor t.getAppFn.constLevels!) t.getAppArgs
+    let (``Semantics.Value.str, #[s]) := (← whnf (mkApp3 (mkConst ``Semantics.Encode.encode) t inst value)).getAppFnArgs | return none
+    let .lit (.strVal text) ← whnf s | return none
+    if texts.any (·.2 == text) then throwError "two constructors of {t} are encoded as {repr text}"
+    texts := texts ++ [(ctor, text)]
+  return some texts
 
 /-- `t` with abbreviations unfolded down to a type the readers know. An `IntMap` stays one: its keys must increase. -/
 partial def headType (t : Expr) : MetaM Expr := do
@@ -101,6 +138,10 @@ private def jsonExpr : Json → MetaM Expr
   | .bool b => return mkApp (mkConst ``Lean.Json.bool) (toExpr b)
   | _ => throwError "a union tag is neither a string nor a boolean"
 
+private def choiceReader (t : Expr) (texts : List (Name × String)) : Expr :=
+  texts.foldr (init := mkApp (mkConst ``noVariant) t) fun (ctor, text) next =>
+    mkApp4 (mkConst ``readChoice) t (mkStrLit text) (mkAppN (mkConst ctor t.getAppFn.constLevels!) t.getAppArgs) next
+
 mutual
 /-- The Lean term of type `Read t`. -/
 partial def readerFor (t : Expr) : BuildM Expr := do
@@ -131,7 +172,9 @@ partial def readerFor (t : Expr) : BuildM Expr := do
     let name := (← read) ++ .mkSimple s!"read{(← get).readers.length}"
     -- Registered before the body is built, so a recursive union's reader can name itself.
     modify fun s => { s with readers := (t, name) :: s.readers }
-    let body ← inductiveReader t
+    let body ← match ← textsOf? t with
+      | some texts => pure (choiceReader t texts)
+      | none => inductiveReader t
     modify fun s => { s with bodies := (name, readType t, body) :: s.bodies }
     return mkConst name
 
@@ -197,7 +240,7 @@ private def leafFor (p : Expr) : BuildM Expr := do
   let held := mkApp2 (mkConst ``Decidable.decide) p (← decidable p)
   let instance? (t : Expr) : BuildM (Option Expr) := try synthInstance? t catch _ => pure none
   let sidesOf (t a b : Expr) : BuildM Expr := do
-    let some inst ← instance? (mkApp (mkConst ``Semantics.Encode) t) | return mkStrLit ""
+    let some inst ← (try encodeInstance? t catch _ => pure none) | return mkStrLit ""
     return mkApp4 (mkConst ``showSides) t inst a b
   let sides ← match p.getAppFnArgs with
     | (``Eq, #[t, a, b]) | (``LE.le, #[t, _, a, b]) | (``LT.lt, #[t, _, a, b])

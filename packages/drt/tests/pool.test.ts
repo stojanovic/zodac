@@ -38,8 +38,12 @@ const decls: readonly AstTypeDecl[] = [
     ],
   },
   { kind: 'brand', name: 'Id', base: int, check: null },
+  { kind: 'brand', name: 'TicketId', base: { kind: 'text' }, check: null },
+  { kind: 'choice', name: 'State', values: ['it\'s "new"', 'open'] },
   BOX_DECL,
 ]
+const text: AstType = { kind: 'text' }
+const state: AstType = { kind: 'choice', name: 'State' }
 const types = new Map(decls.map((decl) => [decl.name, decl]))
 
 type Printed = Readonly<Record<string, (...args: unknown[]) => unknown>>
@@ -136,6 +140,14 @@ describe('createPool', () => {
     })
   })
 
+  test('a type that returns an id gets the empty text, and one that returns a choice its first value', () => {
+    expect(bodies(fn([text], text))).toEqual([{ kind: 'str', value: '' }])
+    expect(bodies(fn([text], { kind: 'brand', name: 'TicketId' }))).toEqual([{ kind: 'cast', brand: 'TicketId', value: { kind: 'str', value: '' } }])
+    expect(bodies(fn([state], state))).toEqual([{ kind: 'str', value: 'it\'s "new"' }])
+    expect(() => createPool().candidates(fn([int], { kind: 'choice', name: 'Shape' }), types)).toThrow(/no pool function/)
+    expect(() => createPool().candidates(fn([int], { kind: 'choice', name: 'Missing' }), types)).toThrow(/no pool function/)
+  })
+
   test('the same type twice gives the same candidates and makes no new functions', () => {
     const pool = createPool()
     const first = pool.candidates(fn([int], int), types)
@@ -175,6 +187,15 @@ describe('printPool', () => {
       [false, true, true, true],
     ])
     expect(made.slice(9).map((entry) => run(entry.name, { qty: 3n, paid: true, price: 2n ** 70n }))).toEqual([0n, 3n, 2n ** 70n])
+  })
+
+  test('a printed function that returns an id or a choice returns that text', async () => {
+    const pool = createPool()
+    pool.candidates(fn([text], text), types)
+    pool.candidates(fn([int], state), types)
+    const printed = await load(pool.functions())
+    expect(printed['pool__0']?.('id0')).toBe('')
+    expect(printed['pool__1']?.(1n)).toBe('it\'s "new"')
   })
 
   test('an empty pool prints an empty table, and a name outside the pool is refused', async () => {
@@ -238,6 +259,7 @@ describe('instantiate and shapesOf', () => {
     expect(() => shapesOf({ kind: 'record', name: 'Item', args: [int] }, types)).toThrow(/Item/)
     expect(() => shapesOf({ kind: 'union', name: 'Item' }, types)).toThrow(/Item/)
     expect(() => shapesOf({ kind: 'record', name: 'Id' }, types)).toThrow(/Id/)
+    expect(() => shapesOf({ kind: 'union', name: 'State' }, types)).toThrow(/State is a choice/)
     expect(() => shapesOf({ kind: 'record', name: 'Missing' }, types)).toThrow(/Missing/)
   })
 })

@@ -577,12 +577,67 @@ private def openNamespaces (items : Array Item) (thm : Name) : List OpenDecl :=
   let spaces := items.filterMap fun i => if i.kind == "inductive" || i.kind == "generated" || i.kind == "def" then some i.name.getPrefix else none
   (spaces.push thm.getPrefix).toList.eraseDups.filter (!·.isAnonymous) |>.map (.simple · [])
 
+/-- Whether `c` is a constructor without arguments whose own name a reader can take as a text. -/
+private def isTextValue (env : Environment) (c : Name) : Bool := Id.run do
+  let .str _ n := c | return false
+  let some (ConstantInfo.ctorInfo i) := env.find? c | return false
+  return i.numParams + i.numFields == 0 && n.toList.all fun c => 32 ≤ c.toNat && c.toNat ≤ 126
+
+/-- Whether one of `names`, or a variable that `terms` bind, holds one of `marks` in the name itself. Lean cannot put such
+a name in quotes and prints it as it is, so it can read as any text. -/
+private def isNamedWith (marks : String) (names : List Name) (terms : List Expr) : Bool :=
+  let holds (n : Name) := n.eraseMacroScopes.components.any fun part => (part.toString (escape := false)).toList.any marks.toList.contains
+  names.any holds || terms.any fun e => (e.find? fun
+    | .lam n .. | .forallE n .. | .letE n .. => holds n
+    | _ => false).isSome
+
+/-- Each name in quotes in `text`, between what stands before and after it, or `none` when the quotes do not pair up. -/
+private def quotes (text : String) : Option (List (String × String × String)) := do
+  let before :: rest := text.splitOn "«" | none
+  guard !(before.contains '»')
+  go before rest
+where
+  go (before : String) : List String → Option (List (String × String × String))
+    | [] => some []
+    | part :: rest => do
+      let [n, after] := part.splitOn "»" | none
+      return (before, n, after) :: (← go after rest)
+
+/-- Whether the name in quotes `n` is one of `values`, as `T.«n»` or in the list of the cases `own` of a type. The name is
+resolved, as a definition or a case with arguments can have the same last part. -/
+private def isExplained (values own : List Name) : String × String × String → MetaM Bool
+  | (before, n, after) => do
+    if before.endsWith "\n  | " && (after.isEmpty || after.startsWith "\n") then return own.any (·.getString! == n)
+    let '.' :: start := before.toList.reverse | return false
+    if after.toList.head?.any fun c => c == '.' || isIdRest c then return false
+    let type := (String.ofList (start.takeWhile fun c => c == '.' || isIdRest c).reverse).toName
+    if type.isAnonymous then return false
+    let [(c, [])] ← resolveGlobalName (.str type n) | return false
+    return values.contains c
+
+/-- A line for each value in quotes in `texts`, which come with the cases their list of constructors may show. There is
+none when any other name is in quotes: it may imitate other syntax. -/
+private def quotedValues (texts : List (List Name × String)) : MetaM (List String) := do
+  let values := texts.flatMap (·.1)
+  let mut found := []
+  for (own, text) in texts do
+    let some names := quotes text | return []
+    unless ← names.allM (isExplained values own) do return []
+    found := found ++ names.map (·.2.1)
+  return (values.map (·.getString!)).filter found.contains |>.eraseDups.map fun n =>
+    s!"  «{n}» is the text {(Json.str n).compress}"
+
+private def imitationNote : String := "a name is written in quotes, so it may imitate other syntax"
+
 structure Printer where
   /-- The toolchain with its notation, and nothing else. -/
   toolchain : Environment
   replayer : StatementCheck.Replayer
   /-- The untrusted environment, read only for the constants of the property itself. -/
   env : Environment
+  /-- The modules made from the TypeScript. Only there is the name of a case known to be its text: a type written by hand
+  can encode a case as any other text. -/
+  generated : List Name
 
 def printProperty (p : Printer) (d : Description) (thm : Name) (label : String) : IO (String × Array String) := do
   let body (n : Name) := match p.env.find? (n ++ `_unsafe_rec) with
@@ -627,15 +682,36 @@ def printProperty (p : Printer) (d : Description) (thm : Name) (label : String) 
     let parts := section_ "TYPES" (· == "inductive") ++ section_ "FUNCTIONS (signatures only)" (· == "generated")
       ++ section_ "DEFINITIONS" (fun k => k != "inductive" && k != "generated") ++ [s!"PROPERTY\n\n{statement}"]
     let text := "\n\n".intercalate parts ++ "\n"
-    let odd := (text.toList.filter fun c => c.toNat ≥ 128 && !"≤≥≠∀∃∧∨¬→↔↑∈∉×⟨⟩⋯λ∘∣∅∪∩⊆₁₂₃αβ▸✝∑←".contains c).eraseDups
+    let isGenerated (n : Name) := (p.env.getModuleIdxFor? n).any fun i => p.generated.contains p.env.header.moduleNames[i.toNat]!
+    let casesOf (i : Item) : List Name := match known.find? i.name with
+      | some (.inductInfo t) => if isGenerated i.name then t.ctors.filter (isTextValue known) else []
+      | _ => []
+    let shown := (listed.zip texts).toList.map fun (i, _, t) => (casesOf i, t)
+    let terms := constants.toList.flatMap fun (n, info) => info.type :: ((body n).toList ++ match info with
+      | .defnInfo d => [d.value]
+      | _ => [])
+    let names := closure ++ constants.values.flatMap (·.levelParams)
+    if isNamedWith "✝" names terms then notes := notes.push "a name holds ✝, so it is printed without quotes and may imitate other syntax"
+    let quoted ← if isNamedWith "«»" names terms then pure [] else quotedValues (shown ++ [([], statement)])
+    let usual := "≤≥≠∀∃∧∨¬→↔↑∈∉×⟨⟩⋯λ∘∣∅∪∩⊆₁₂₃αβ▸✝∑←" ++ if quoted.isEmpty then "" else "«»"
+    let odd := (text.toList.filter fun c => c.toNat ≥ 128 && !usual.contains c).eraseDups
     let codes := odd.map fun c => "U+" ++ String.ofList (Nat.toDigits 16 c.toNat)
     unless odd.isEmpty do notes := notes.push s!"unexpected characters: {", ".intercalate codes}"
-    if text.contains '«' then notes := notes.push "a name is written in quotes, so it may imitate other syntax"
+    unless quoted.isEmpty do return (s!"VALUES IN QUOTES\n\n{"\n".intercalate quoted}\n\n{text}", notes)
+    if text.contains '«' then notes := notes.push imitationNote
     return (text, notes)
-  let ctx : Core.Context := {
-    fileName := "<property>", fileMap := default, options := printOptions, maxHeartbeats := 0
-    openDecls := openNamespaces d.items thm }
-  let ((text, notes), _, _) ← act.toIO ctx { env := p.toolchain }
-  return (text, notes)
+  let print (openDecls : List OpenDecl) : IO (String × Array String) := do
+    let ctx : Core.Context := {
+      fileName := "<property>", fileMap := default, options := printOptions, maxHeartbeats := 0, openDecls }
+    return (← act.toIO ctx { env := p.toolchain }).1
+  let spaces := openNamespaces d.items thm
+  let usual ← print spaces
+  -- With a note besides the two on quotes nothing can be approved, and a variable named like a case gets its note only here.
+  if !usual.2.contains imitationNote || usual.2.size != 2 then return usual
+  -- A `match` on a type leaves the type off its cases, and a name in quotes alone could be a variable. So they are
+  -- written in full where that leaves no name in quotes without an explanation.
+  let isType (n : Name) := d.items.any fun i => i.kind == "inductive" && i.name == n
+  let full ← print <| spaces.filter fun | .simple n _ => !isType n | _ => true
+  return if full.2.contains imitationNote then usual else full
 
 end PropertyCheck

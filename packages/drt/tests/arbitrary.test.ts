@@ -1,8 +1,8 @@
 import fc from 'fast-check'
 import type { AstExpr, AstFunction, AstModule, AstType, AstTypeDecl } from '@zodac/frontend'
-import { FunctionRef, type Value } from '@zodac/codec'
+import { decode, encode, FunctionRef, type Value } from '@zodac/codec'
 import { describe, expect, test } from 'vitest'
-import { argumentsFor, arbitraryFor, sampleCalls } from '../src/arbitrary.ts'
+import { argumentsFor, arbitraryFor, sampleCalls, TEXT_IDS } from '../src/arbitrary.ts'
 import { BOX, BOX_DECL, createPool } from '../src/pool.ts'
 import { requestLine, type Call } from '../src/protocol.ts'
 
@@ -68,7 +68,21 @@ const decls: readonly AstTypeDecl[] = [
     left: cmp('eq', { kind: 'bin', op: 'mod', left: n(), right: lit('2') }, lit('1')),
     right: cmp('eq', { kind: 'bin', op: 'mod', left: n(), right: lit('2') }, lit('-1')),
   }),
+  { kind: 'brand', name: 'TicketId', base: { kind: 'text' }, check: null },
+  { kind: 'choice', name: 'State', values: ['open', 'in-progress', 'it\'s "done" 🙂', ''] },
+  {
+    kind: 'record',
+    name: 'Ticket',
+    fields: [
+      { name: 'id', type: { kind: 'brand', name: 'TicketId' } },
+      { name: 'title', type: { kind: 'text' } },
+      { name: 'state', type: { kind: 'choice', name: 'State' } },
+    ],
+  },
 ]
+const text: AstType = { kind: 'text' }
+const state: AstType = { kind: 'choice', name: 'State' }
+const ticketId: AstType = { kind: 'brand', name: 'TicketId' }
 const types = new Map(decls.map((decl) => [decl.name, decl]))
 
 const body = { kind: 'int', value: '0' } as const
@@ -183,6 +197,52 @@ describe('arbitraryFor', () => {
         conforms(value, type),
         JSON.stringify(value, (_key, item: unknown) => (typeof item === 'bigint' ? `${item}n` : item)),
       ).toBe(true)
+  })
+
+  test.each([
+    ['an id', text],
+    ['a branded id', ticketId],
+    ['a choice', state],
+    ['a list of ids', { kind: 'array', element: text } as AstType],
+    ['a list of branded ids', { kind: 'array', element: ticketId } as AstType],
+    ['a list of choices', { kind: 'array', element: state } as AstType],
+    ['a record with a field of each', named('Ticket')],
+    ['a nullable id', { kind: 'nullable', inner: text } as AstType],
+    ['a nullable branded id', { kind: 'nullable', inner: ticketId } as AstType],
+    ['a nullable choice', { kind: 'nullable', inner: state } as AstType],
+    ['an ordered map of ids', { kind: 'orderedMap', value: text } as AstType],
+    ['a result of an id or a choice', { kind: 'result', value: text, error: state } as AstType],
+  ])('every drawn value of %s is of its type, and the codec decodes it to itself', (_, type) => {
+    for (const value of sample(type, 1000)) {
+      expect(
+        conforms(value, type),
+        JSON.stringify(value, (_key, item: unknown) => (typeof item === 'bigint' ? `${item}n` : item)),
+      ).toBe(true)
+      expect(decode(encode(value))).toEqual(value)
+    }
+  })
+
+  test('two drawn ids are often equal and often different', () => {
+    const pairs = fc.sample(fc.tuple(arbitraryFor(text, types), arbitraryFor(text, types)), { numRuns: 2000, seed: 1 })
+    const equal = pairs.filter(([a, b]) => a === b).length / pairs.length
+    expect(equal).toBeGreaterThanOrEqual(0.2)
+    expect(1 - equal).toBeGreaterThanOrEqual(0.2)
+  })
+
+  test('ids hold no lone surrogate, and the shared ids, empty, non-ASCII and other text are all drawn', () => {
+    const values = sample(text, 2000, 1) as string[]
+    expect(values.filter((value) => /\p{Cs}/u.test(value))).toEqual([])
+    for (const expected of [...TEXT_IDS, '', 'in-progress', 'é', '🙂']) expect(values).toContain(expected)
+    const listed = new Set([...TEXT_IDS, '', 'in-progress', 'é', '🙂'])
+    expect(values.some((value) => !listed.has(value))).toBe(true)
+  })
+
+  test('a branded id draws the same ids as its base', () => {
+    expect(sample(ticketId, 200)).toEqual(sample(text, 200))
+  })
+
+  test('a choice draws every value and nothing else', () => {
+    expect(new Set(sample(state))).toEqual(new Set(['open', 'in-progress', 'it\'s "done" 🙂', '']))
   })
 
   test('generates small integers and integers beyond 64 bits', () => {
@@ -409,6 +469,9 @@ describe('arbitraryFor', () => {
     expect(() => arbitraryFor(named('Shape'), types)).toThrow(/Shape/)
     expect(() => arbitraryFor({ kind: 'union', name: 'Limits' }, types)).toThrow(/Limits/)
     expect(() => arbitraryFor({ kind: 'brand', name: 'Shape' }, types)).toThrow(/Shape/)
+    expect(() => arbitraryFor({ kind: 'choice', name: 'Missing' }, types)).toThrow(/Missing/)
+    expect(() => arbitraryFor({ kind: 'choice', name: 'Shape' }, types)).toThrow(/Shape/)
+    expect(() => arbitraryFor({ kind: 'union', name: 'State' }, types)).toThrow(/State/)
     expect(() => arbitraryFor({ kind: 'library', name: 'Other' } as unknown as AstType, types)).toThrow(/Other/)
     expect(() => arbitraryFor({ kind: 'mystery' } as unknown as AstType, types)).toThrow(/mystery/)
   })

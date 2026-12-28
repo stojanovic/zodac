@@ -1,14 +1,7 @@
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-import { compileFiles, formatDiagnostic } from '@zodac/frontend'
-import { afterAll, expect, test } from 'vitest'
-import { type Program, printProgram } from '../../src/programs/program.ts'
-import { randomFrom } from '../../src/programs/random.ts'
+import { expect, test } from 'vitest'
+import { printProgram } from '../../src/programs/program.ts'
 import { VALUE_SHAPES } from '../../src/programs/shapes-values.ts'
-import { createWorld, type ShapeWriter, type World } from '../../src/programs/world.ts'
-
-const SEEDS = Array.from({ length: 60 }, (_, seed) => seed)
+import { examples, fixtureFor, SEEDS } from './shape-fixture.ts'
 
 /** What makes each shape that shape. The reference example has to match too, so a pattern cannot drift from it. */
 const STRUCTURE: Readonly<Record<string, RegExp>> = {
@@ -61,36 +54,7 @@ const STRUCTURE: Readonly<Record<string, RegExp>> = {
 }
 const NAMES = Object.keys(STRUCTURE)
 
-const reference = fs.readFileSync(path.resolve(import.meta.dirname, 'shapes.theorem.ts.txt'), 'utf8')
-const examples = new Map([...reference.matchAll(/^\/\/ ([a-z-]+)\n(export function [^]*?\n\})$/gm)].map(([, shape = '', text = '']) => [shape, text]))
-
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zodac-shapes-values-'))
-fs.mkdirSync(path.join(dir, 'node_modules/@zodac'), { recursive: true })
-fs.symlinkSync(path.resolve(import.meta.dirname, '../../../stdlib'), path.join(dir, 'node_modules/@zodac/stdlib'))
-afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
-
-const writer = (shape: string): ShapeWriter => {
-  const found = VALUE_SHAPES.find((candidate) => candidate.shape === shape)
-  if (found === undefined) throw new Error(`no writer for ${shape}`)
-  return found
-}
-const worldOf = (...parts: readonly (string | number)[]): World => createWorld(randomFrom('values test', ...parts), writer)
-
-/** Fails with the source and the diagnostics of the first programs the frontend rejects. */
-function expectAccepted(group: string, programs: readonly Program[]): void {
-  const sources = programs.map((program, seed) => ({ seed, file: `${group.replaceAll('-', '')}${seed}.theorem.ts`, text: printProgram(program) }))
-  for (const { file, text } of sources) fs.writeFileSync(path.join(dir, file), text)
-  const { diagnostics } = compileFiles(
-    sources.map(({ file }) => path.join(dir, file)),
-    { sourceRoot: dir },
-  )
-  const rejected = sources.flatMap(({ seed, file, text }) => {
-    const found = diagnostics.filter((diagnostic) => diagnostic.file === file).map(formatDiagnostic)
-    return found.length === 0 ? [] : [`${group}, seed ${seed}\n${found.join('\n')}\n\n${text}`]
-  })
-  if (rejected.length > 0) throw new Error(`${rejected.length} of ${sources.length} programs rejected\n\n${rejected.slice(0, 3).join('\n')}`)
-  expect(diagnostics).toEqual([])
-}
+const { writer, worldOf, writtenAlone, expectAccepted } = fixtureFor(VALUE_SHAPES, 'values test')
 
 test('VALUE_SHAPES has exactly the 44 names, each once, and the reference file has an example of each', () => {
   expect(NAMES).toHaveLength(44)
@@ -101,11 +65,7 @@ test('VALUE_SHAPES has exactly the 44 names, each once, and the reference file h
 test.each(NAMES)('%s: the frontend accepts it for 60 seeds, and it keeps the structure of the example', { timeout: 120_000 }, (shape) => {
   const pattern = STRUCTURE[shape] as RegExp
   expect(examples.get(shape)).toMatch(pattern)
-  const written = SEEDS.map((seed) => {
-    const world = worldOf(shape, seed)
-    const fn = writer(shape).write(world)
-    return { fn, program: world.program() }
-  })
+  const written = writtenAlone(shape)
   for (const { fn, program } of written) {
     expect(fn.shape).toBe(shape)
     expect(program.functions.at(-1)).toBe(fn)

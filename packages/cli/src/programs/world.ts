@@ -1,5 +1,5 @@
 import { RESERVED_NAMES } from '@zodac/frontend'
-import { type Field, type FunctionDecl, type Program, type RecordType, type Type, type TypeDecl, typeText, type UnionType } from './program.ts'
+import { type ChoiceType, type Field, type FunctionDecl, type Program, type RecordType, type Type, type TypeDecl, typeText, type UnionType } from './program.ts'
 import type { Random } from './random.ts'
 import { ADJECTIVES, NOUNS, VERBS } from './words.ts'
 
@@ -13,10 +13,17 @@ export type World = {
   readonly random: Random
   /** A name nothing in the program has yet. */
   readonly name: (role: 'function' | 'type' | 'field' | 'tag' | 'local') => string
-  /** A record with a field of each of these types, an existing one when there is one, and the field for each. */
+  /**
+   * A record with a field of each of these types, an existing one when there is one, and the field for each. One that holds
+   * an id is only for who asks for an id: others may need a value of the record, and nobody can make up an id.
+   */
   readonly record: (...types: readonly Type[]) => { readonly type: RecordType; readonly fields: readonly Field[] }
   /** `plain`: no variant has fields. `payload`: at least one variant has an int field and at least one has none. */
   readonly union: (kind: 'plain' | 'payload') => UnionType
+  /** A type of three or four fixed texts, two of them no plain names. */
+  readonly choice: () => ChoiceType
+  /** `string`, or the one brand of it that the program has. */
+  readonly idType: () => Type
   /** Declares a type written by hand, such as a brand or a recursive union. */
   readonly declareType: (decl: TypeDecl) => void
   /** Adds the function to the program, with `uses` worked out from its text. */
@@ -26,7 +33,7 @@ export type World = {
   /** Expressions over what is in scope, at most `depth` operators deep. One with an operator is in parentheses, so it fits anywhere. */
   readonly int: (scope: Scope, depth?: number) => string
   readonly bool: (scope: Scope, depth?: number) => string
-  /** An expression of any type but `text`, for a place whose type TypeScript knows. */
+  /** An expression for a place whose type TypeScript knows. A `text` or an `id` has to be in scope. */
   readonly value: (type: Type, scope: Scope) => string
   /** What was declared so far. */
   readonly program: () => Program
@@ -34,6 +41,7 @@ export type World = {
 
 const INT: Type = { kind: 'int' }
 const BOOL: Type = { kind: 'bool' }
+const SPECIAL_TEXTS = ['in-progress', 'people:read', '2xx', 'open', 'not found']
 
 export function createWorld(random: Random, writer: (shape: string) => ShapeWriter): World {
   const names = new Set<string>()
@@ -41,6 +49,8 @@ export function createWorld(random: Random, writer: (shape: string) => ShapeWrit
   const functions: FunctionDecl[] = []
   const records: RecordType[] = []
   const unions: UnionType[] = []
+  const choices: ChoiceType[] = []
+  let brand: Type | undefined
   const expressions = expressionWriter(random)
 
   const name: World['name'] = (role) => {
@@ -65,7 +75,7 @@ export function createWorld(random: Random, writer: (shape: string) => ShapeWrit
     claim(decl.name)
     types.push(decl)
   }
-  const declareAs = (type: RecordType | UnionType, body: string): void =>
+  const declareAs = (type: RecordType | UnionType | ChoiceType, body: string): void =>
     declareType({ name: type.name, text: `export type ${type.name} = ${body}`, uses: usesOf(body, type.name) })
 
   const smallFields = (count: number): readonly Field[] => Array.from({ length: count }, () => ({ name: name('field'), type: random.pick([INT, INT, BOOL]) }))
@@ -74,7 +84,9 @@ export function createWorld(random: Random, writer: (shape: string) => ShapeWrit
     random,
     name,
     record: (...wanted) => {
-      const found = records.flatMap((type) => {
+      const isId = (type: Type) => type.kind === 'id'
+      const usable = wanted.some(isId) ? records : records.filter((type) => !type.fields.some((field) => isId(field.type)))
+      const found = usable.flatMap((type) => {
         const fields = fieldsFor(random.shuffled(type.fields), wanted)
         return fields === undefined ? [] : [{ type, fields }]
       })
@@ -100,6 +112,24 @@ export function createWorld(random: Random, writer: (shape: string) => ShapeWrit
       declareAs(type, type.variants.map(({ tag, fields }) => `{ ${[`readonly kind: '${tag}'`, ...fields.map(fieldText)].join('; ')} }`).join(' | '))
       unions.push(type)
       return type
+    },
+    choice: () => {
+      if (choices.length > 0 && random.chance(50)) return random.pick(choices)
+      const plain = Array.from({ length: random.int(1, 2) }, () => name('tag'))
+      const values = random.shuffled([...random.shuffled(SPECIAL_TEXTS).slice(0, 2), ...plain])
+      const type: ChoiceType = { kind: 'choice', name: name('type'), values }
+      declareAs(type, values.map((value) => `'${value}'`).join(' | '))
+      choices.push(type)
+      return type
+    },
+    idType: () => {
+      if (random.chance(50)) return { kind: 'id' }
+      if (brand === undefined) {
+        const declared = name('type')
+        declareType({ name: declared, text: `export type ${declared} = Brand<string, '${declared}'>`, uses: [] })
+        brand = { kind: 'id', name: declared }
+      }
+      return brand
     },
     declareType,
     declare: (fn) => {
@@ -215,13 +245,15 @@ function expressionWriter(random: Random): Pick<World, 'int' | 'bool' | 'value'>
 
   const value = (type: Type, scope: Scope): string => {
     const known = reads(scope, type)
-    if (known.length > 0 && (type.kind === 'text' || random.chance(50))) return random.pick(known)
+    if (known.length > 0 && (type.kind === 'text' || type.kind === 'id' || random.chance(50))) return random.pick(known)
     const fieldValues = (fields: readonly Field[]) => fields.map((field) => `${field.name}: ${value(field.type, scope)}`)
     switch (type.kind) {
       case 'int':
         return int(scope)
       case 'bool':
         return random.chance(30) ? random.pick(['true', 'false']) : bool(scope)
+      case 'choice':
+        return `'${random.pick(type.values)}'`
       case 'record':
         return `{ ${fieldValues(type.fields).join(', ')} }`
       case 'union': {
@@ -235,8 +267,9 @@ function expressionWriter(random: Random): Pick<World, 'int' | 'bool' | 'value'>
         const element = () => (type.of.kind === 'nullable' ? random.pick(['null', ...reads(scope, type.of)]) : value(type.of, scope))
         return `[${Array.from({ length: random.int(0, 3) }, element).join(', ')}]`
       }
+      case 'id':
       case 'text':
-        throw new Error(`no value of the type ${type.text} is in scope, and one written by hand cannot be made up`)
+        throw new Error(`no value of the type ${typeText(type)} is in scope, and one written by hand cannot be made up`)
     }
   }
 

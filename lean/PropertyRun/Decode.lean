@@ -68,6 +68,10 @@ def readVariant {α : Type} (key : String) (tag : Json) (read next : Read α) : 
 
 def noVariant {α : Type} : Read α := fun j => throw s!"no variant has this tag: {j.compress}"
 
+/-- One value of a fixed text type, or the next one when the text differs. -/
+def readChoice {α : Type} (text : String) (value : α) (next : Read α) : Read α := fun j =>
+  if j == .str text then .ok value else next j
+
 def readExcept {ε α : Type} (error : Read ε) (value : Read α) : Read (Except ε α) :=
   readVariant "ok" (.bool true) (withKeys ["ok", "value"] fun j => .ok <$> readField value "value" j) <|
   readVariant "ok" (.bool false) (withKeys ["ok", "error"] fun j => .error <$> readField error "error" j) noVariant

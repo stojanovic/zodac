@@ -1,10 +1,12 @@
 import type { AstExpr, AstField, AstFunction, AstModule, AstType, AstTypeDecl } from '@zodac/frontend'
 import { expect, test } from 'vitest'
+import { TEXT_IDS } from '../src/arbitrary.ts'
 import { BODY_SIZE, coverage, sampleProgramModule } from '../src/generate.ts'
 import { poolServes } from '../src/pool.ts'
 
 const INT: AstType = { kind: 'int' }
 const BOOL: AstType = { kind: 'bool' }
+const TEXT: AstType = { kind: 'text' }
 const NON_ZERO: AstType = { kind: 'library', name: 'NonZero' }
 const DIVISION_BY_ZERO: AstType = { kind: 'library', name: 'DivisionByZero' }
 const OUTCOME: AstType = { kind: 'result', value: INT, error: DIVISION_BY_ZERO }
@@ -72,6 +74,9 @@ const COVERAGE_KEYS = [
   'cmp:ge',
   'cmp:eq',
   'cmp:ne',
+  'cmp:text',
+  'cmp:choice',
+  'match:choice',
   'field:nested',
   'fold:computed',
   'fold:field',
@@ -195,10 +200,12 @@ function passes(run: () => void): boolean {
   }
 }
 
-function union(scope: Scope, name: string): Extract<AstTypeDecl, { kind: 'union' }> {
+// What the arms of a match on `name` tell apart, each with the fields a read inside its arm may name.
+function casesOf(scope: Scope, name: string): readonly { readonly tag: string | boolean; readonly fields: readonly AstField[] }[] {
   const decl = scope.types.get(name)
-  if (decl?.kind !== 'union') throw new Error(`${name} is not a union`)
-  return decl
+  if (decl?.kind === 'choice') return decl.values.map((tag) => ({ tag, fields: [] }))
+  if (decl?.kind !== 'union') throw new Error(`${name} is neither a union nor a choice`)
+  return decl.variants.map(({ fields }) => ({ tag: tagOf(decl, fields), fields: fields.filter((entry) => entry.name !== decl.tag) }))
 }
 
 function tagOf(decl: Extract<AstTypeDecl, { kind: 'union' }>, fields: readonly AstField[]): string | boolean {
@@ -242,19 +249,18 @@ function branches(expr: AstExpr, scope: Scope): readonly { readonly expr: AstExp
       ]
     }
     case 'match': {
-      const decl = union(scope, expr.union)
-      expect(scope.vars.get(expr.on)).toEqual({ kind: 'union', name: expr.union })
+      const cases = casesOf(scope, expr.union)
+      expect(scope.vars.get(expr.on)).toEqual({ kind: scope.types.get(expr.union)?.kind, name: expr.union })
       const tags = expr.arms.map((arm) => arm.tag)
       expect(new Set(tags).size).toBe(tags.length)
-      const variants = decl.variants.map((variant) => tagOf(decl, variant.fields))
-      expect(variants).toEqual(expect.arrayContaining(tags))
+      expect(cases.map((entry) => entry.tag)).toEqual(expect.arrayContaining(tags))
       expect(tags.length).toBeGreaterThanOrEqual(1)
-      if (expr.default === null) expect(tags.length).toBe(variants.length)
-      else expect(tags.length).toBeLessThan(variants.length)
-      const arms = expr.arms.map((arm) => {
-        const variant = decl.variants.find((candidate) => tagOf(decl, candidate.fields) === arm.tag)
-        return { expr: arm.body, scope: narrow(scope, expr.on, variant?.fields.filter((entry) => entry.name !== decl.tag) ?? []) }
-      })
+      if (expr.default === null) expect(tags.length).toBe(cases.length)
+      else expect(tags.length).toBeLessThan(cases.length)
+      const arms = expr.arms.map((arm) => ({
+        expr: arm.body,
+        scope: narrow(scope, expr.on, cases.find((entry) => entry.tag === arm.tag)?.fields ?? []),
+      }))
       return expr.default === null ? arms : [...arms, { expr: expr.default, scope: narrow(scope, expr.on, []) }]
     }
     case 'matchResult': {
@@ -391,6 +397,11 @@ function infer(expr: AstExpr, scope: Scope): AstType {
     case 'bin':
       check(expr, INT, scope)
       return INT
+    case 'str': {
+      const type: AstType = expr.type === undefined ? TEXT : { kind: 'choice', name: expr.type }
+      check(expr, type, scope)
+      return type
+    }
     case 'bool':
     case 'cmp':
     case 'and':
@@ -442,13 +453,25 @@ function checkValue(expr: AstExpr, expected: AstType, scope: Scope): void {
     case 'bool':
       expect(expected).toEqual(BOOL)
       return expect(typeof expr.value).toBe('boolean')
+    case 'str': {
+      if (expected.kind === 'text') {
+        expect(expr.type).toBeUndefined()
+        return expect(TEXT_IDS).toContain(expr.value)
+      }
+      if (expected.kind !== 'choice') throw new Error(`a str where a ${expected.kind} is expected`)
+      expect(expr.type).toBe(expected.name)
+      return expect(casesOf(scope, expected.name).map((entry) => entry.tag)).toContain(expr.value)
+    }
     case 'bin':
       expect(expected).toEqual(INT)
       check(expr.left, INT, scope)
       return check(expr.right, expr.op === 'div' || expr.op === 'mod' ? NON_ZERO : INT, scope)
     case 'cmp': {
       expect(expected).toEqual(BOOL)
-      const operand = expr.op === 'eq' || expr.op === 'ne' ? (passes(() => check(expr.left, INT, scope)) ? INT : BOOL) : INT
+      const choices = [...scope.types.values()].flatMap((decl): AstType[] => (decl.kind === 'choice' ? [{ kind: 'choice', name: decl.name }] : []))
+      const operands = expr.op === 'eq' || expr.op === 'ne' ? [INT, BOOL, TEXT, ...choices] : [INT]
+      const operand = operands.find((type) => passes(() => check(expr.left, type, { ...scope, accumulators: [] })))
+      if (operand === undefined) throw new Error(`${expr.op} on ${JSON.stringify(expr.left)}, which has no type it compares`)
       check(expr.left, operand, scope)
       return check(expr.right, operand, scope)
     }
@@ -685,7 +708,7 @@ function calls(expr: AstExpr): readonly string[] {
 }
 
 function programOf(name: string): string {
-  const match = /^(p\d+)[Tf]\d+$/.exec(name)
+  const match = /^(p\d+)(?:C|[Tf]\d+)$/.exec(name)
   if (match?.[1] === undefined) throw new Error(`${name} is not a generated name`)
   return match[1]
 }
@@ -710,15 +733,19 @@ function expressions(module: AstModule): readonly AstExpr[] {
 }
 
 function checkTypes(types: readonly AstTypeDecl[]): readonly AstType[] {
-  const records = types.slice(0, -1)
+  const [first] = types
+  expect(first).toEqual({ kind: 'choice', name: expect.stringMatching(/^p\d+C$/), values: ['v0', 'in-progress', 'open'] })
+  const choice: AstType = { kind: 'choice', name: first?.name ?? '' }
+  const records = types.slice(1, -1)
   expect(records.length).toBeGreaterThanOrEqual(1)
   expect(records.length).toBeLessThanOrEqual(3)
   const named: AstType[] = []
   for (const decl of records) {
     if (decl.kind !== 'record') throw new Error(`${decl.name} is a ${decl.kind} before the union`)
     // A field is a scalar, a record type declared earlier, an array of either or a nullable scalar, so no type reaches itself.
-    const elements = [INT, BOOL, ...named]
-    const fieldTypes = [...elements, ...elements.map(array), nullable(INT), nullable(BOOL)]
+    const scalars = [INT, BOOL, TEXT, choice]
+    const elements = [...scalars, ...named]
+    const fieldTypes = [...elements, ...elements.map(array), ...scalars.map(nullable)]
     decl.fields.forEach((field, index) => {
       expect(field.name).toBe(`f${index}`)
       expect(fieldTypes).toContainEqual(field.type)
@@ -737,13 +764,15 @@ function checkTypes(types: readonly AstTypeDecl[]): readonly AstType[] {
     expect(variant.fields.length).toBeLessThanOrEqual(3)
     variant.fields.slice(1).forEach((field, position) => {
       expect(field.name).toBe(`f${position}`)
-      expect([INT, BOOL, ...named]).toContainEqual(field.type)
+      expect([INT, BOOL, TEXT, choice, ...named]).toContainEqual(field.type)
     })
   })
   const maps = [orderedMap(INT), orderedMap(named[0] ?? INT)]
   return [
     INT,
     BOOL,
+    TEXT,
+    choice,
     ...named,
     { kind: 'union', name: last.name },
     NON_ZERO,
@@ -814,7 +843,7 @@ test('type, function and binder names are unique', () => {
   const names = [...module.types.map((decl) => decl.name), ...module.functions.map((fn) => fn.name)]
   expect(new Set(names).size).toBe(names.length)
   for (const [key, program] of programs(module)) {
-    program.types.forEach((decl, index) => expect(decl.name).toBe(`${key}T${index}`))
+    program.types.forEach((decl, index) => expect(decl.name).toBe(index === 0 ? `${key}C` : `${key}T${index - 1}`))
     program.functions.forEach((fn, index) => expect(fn.name).toBe(`${key}f${index}`))
   }
 })
@@ -937,7 +966,11 @@ test('200 programs use booleans as values, every union, nullable, result and div
     bodies((fn, expr) => expr.kind === 'matchResult' && paramOf(fn, expr.on)?.kind === 'result'),
     'matchResult on a parameter',
   ).toBe(true)
-  const unionLiterals = new Set(exprs.flatMap((expr) => (expr.kind === 'record' && expr.fields[0]?.value.kind === 'str' ? [expr.fields[0].value.value] : [])))
+  const unionLiterals = new Set(
+    exprs.flatMap((expr) =>
+      expr.kind === 'record' && expr.fields[0]?.name === 'tag' && expr.fields[0].value.kind === 'str' ? [expr.fields[0].value.value] : [],
+    ),
+  )
   expect([...unionLiterals].sort()).toEqual(['v0', 'v1', 'v2'])
 })
 
@@ -961,6 +994,65 @@ test('200 programs have folds that build an array and a map by one step, map par
   const accumulators = [...programs(module).values()].flatMap((program) => checkProgram(program).map((type) => type.kind))
   expect(accumulators).toContain('array')
   expect(accumulators).toContain('orderedMap')
+})
+
+test('200 programs compare and match text: eq and ne on ids and on fixed values, every value as an arm, with and without a default', () => {
+  const module = sampleProgramModule({ programs: 200, seed: 1 })
+  const exprs = expressions(module)
+  const comparisons = exprs.flatMap((expr) => (expr.kind === 'cmp' ? [expr] : []))
+  const isText = (expr: AstExpr) => expr.kind === 'str' && expr.type === undefined
+  const isFixed = (expr: AstExpr) => expr.kind === 'str' && expr.type !== undefined
+  for (const op of ['eq', 'ne'] as const) {
+    const operands = comparisons.filter((expr) => expr.op === op).flatMap((expr) => [expr.left, expr.right])
+    expect(operands.some(isText), `${op} on ids`).toBe(true)
+    expect(operands.some(isFixed), `${op} on fixed values`).toBe(true)
+  }
+  const onChoice = exprs.flatMap((expr) => (expr.kind === 'match' && expr.union.endsWith('C') ? [expr] : []))
+  expect(onChoice.some((expr) => expr.default === null)).toBe(true)
+  expect(onChoice.some((expr) => expr.default !== null)).toBe(true)
+  expect([...new Set(onChoice.flatMap((expr) => expr.arms.map((arm) => arm.tag)))].sort()).toEqual(['in-progress', 'open', 'v0'])
+  const recordFields = module.types.flatMap((decl) => (decl.kind === 'record' ? decl.fields.map((entry) => entry.type.kind) : []))
+  const variantFields = module.types.flatMap((decl) =>
+    decl.kind === 'union' ? decl.variants.flatMap((variant) => variant.fields.map((entry) => entry.type.kind)) : [],
+  )
+  for (const kinds of [recordFields, variantFields]) expect(kinds).toEqual(expect.arrayContaining(['text', 'choice']))
+})
+
+test('the check on generated programs refuses a comparison of two different types', () => {
+  const values = ['id0', 'open']
+  const scope: Scope = {
+    types: new Map([
+      ['C', { kind: 'choice', name: 'C', values }],
+      ['D', { kind: 'choice', name: 'D', values }],
+    ]),
+    earlier: new Map(),
+    vars: new Map([
+      ['id', TEXT],
+      ['c', { kind: 'choice', name: 'C' }],
+      ['d', { kind: 'choice', name: 'D' }],
+      ['n', INT],
+      ['b', BOOL],
+      ['maybe', nullable(TEXT)],
+    ]),
+    narrowed: new Map(),
+    accumulators: [],
+    allowed: [],
+    small: false,
+  }
+  const read = (name: string): AstExpr => ({ kind: 'var', name })
+  const accepts = (op: 'eq' | 'lt', left: AstExpr, right: AstExpr) => passes(() => check({ kind: 'cmp', op, left, right }, BOOL, scope))
+  const id: AstExpr = { kind: 'str', value: 'id0' }
+  const fixed: AstExpr = { kind: 'str', value: 'id0', type: 'C' }
+  expect(accepts('eq', read('id'), id)).toBe(true)
+  expect(accepts('eq', read('c'), fixed)).toBe(true)
+  const names = [...scope.vars.keys()]
+  for (const left of names) for (const right of names) if (left !== right) expect(accepts('eq', read(left), read(right)), `${left} === ${right}`).toBe(false)
+  expect(accepts('eq', read('id'), fixed)).toBe(false)
+  expect(accepts('eq', read('c'), id)).toBe(false)
+  expect(accepts('eq', read('d'), fixed)).toBe(false)
+  expect(accepts('eq', read('c'), { kind: 'str', value: 'closed', type: 'C' })).toBe(false)
+  expect(accepts('lt', read('id'), id)).toBe(false)
+  expect(accepts('lt', read('c'), fixed)).toBe(false)
 })
 
 test('every cast is the nonZero shape: a non-zero test, the cast of the same value, and null', () => {
@@ -1045,6 +1137,47 @@ test('coverage counts each node once and each operator under its kind', () => {
     var: 3,
     int: 2,
   })
+})
+
+test('coverage tells ids from fixed text by a literal or a parameter, and counts no comparison whose operands tell nothing', () => {
+  const read = (name: string): AstExpr => ({ kind: 'var', name })
+  const eq = (left: AstExpr, right: AstExpr): AstExpr => ({ kind: 'cmp', op: 'eq', left, right })
+  const field: AstExpr = { kind: 'field', record: read('r'), name: 'f0' }
+  const match = (on: string, union: string): AstExpr => ({ kind: 'match', on, union, arms: [{ tag: 'v0', body: read('n') }], default: read('n') })
+  const count = (body: AstExpr) => {
+    const counts = coverage({
+      version: 6,
+      source: 'generated',
+      types: [
+        { kind: 'choice', name: 'C', values: ['v0', 'open'] },
+        { kind: 'union', name: 'U', tag: 'tag', variants: [{ fields: [{ name: 'tag', type: { kind: 'literal', value: 'v0' } }] }] },
+      ],
+      functions: [
+        // Another function's parameter of the same name says nothing about this one's.
+        { name: 'f', params: [{ name: 'n', type: TEXT }], result: INT, body: { kind: 'int', value: '0' } },
+        {
+          name: 'g',
+          params: [
+            { name: 'id', type: TEXT },
+            { name: 'c', type: { kind: 'choice', name: 'C' } },
+            { name: 'n', type: INT },
+          ],
+          result: BOOL,
+          body,
+        },
+      ],
+    })
+    return [counts['cmp:text'], counts['cmp:choice'], counts['match:choice']]
+  }
+  expect(count(eq(read('id'), field))).toEqual([1, 0, 0])
+  expect(count(eq(field, { kind: 'str', value: 'id0' }))).toEqual([1, 0, 0])
+  expect(count(eq(field, read('c')))).toEqual([0, 1, 0])
+  expect(count(eq({ kind: 'str', value: 'open', type: 'C' }, field))).toEqual([0, 1, 0])
+  expect(count(eq({ kind: 'str', value: 'open' }, read('c')))).toEqual([0, 1, 0])
+  expect(count(eq(read('n'), { kind: 'int', value: '0' }))).toEqual([0, 0, 0])
+  expect(count(eq(field, read('local')))).toEqual([0, 0, 0])
+  expect(count(match('c', 'C'))).toEqual([0, 0, 1])
+  expect(count(match('u', 'U'))).toEqual([0, 0, 0])
 })
 
 test('coverage reaches every child of the collection and map forms', () => {

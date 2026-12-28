@@ -16,7 +16,7 @@ type Written = {
   readonly body: readonly string[]
 }
 
-function shape(shapeName: string, write: (world: World) => Written): ShapeWriter {
+export function shape(shapeName: string, write: (world: World) => Written): ShapeWriter {
   return {
     shape: shapeName,
     write: (world) => {
@@ -28,7 +28,7 @@ function shape(shapeName: string, write: (world: World) => Written): ShapeWriter
   }
 }
 
-const local = (world: World, type: Type): Field => ({ name: world.name('local'), type })
+export const local = (world: World, type: Type): Field => ({ name: world.name('local'), type })
 
 /** The type of the elements of a list: mostly a record, sometimes a plain number. */
 function itemType(world: World): Type {
@@ -67,6 +67,7 @@ function update(world: World, accumulator: string, value: string): string {
 function hasText(type: Type): boolean {
   switch (type.kind) {
     case 'text':
+    case 'id':
       return true
     case 'nullable':
     case 'array':
@@ -77,6 +78,7 @@ function hasText(type: Type): boolean {
       return type.variants.some((variant) => variant.fields.some((field) => hasText(field.type)))
     case 'int':
     case 'bool':
+    case 'choice':
       return false
   }
 }

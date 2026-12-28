@@ -254,10 +254,10 @@ const PHASE_TWO: AstModule = {
 
 const PHASE_TWO_JS = [
   'export function logic(a, x) { return ((a && (x < 0n)) || (!(a === (x !== 0n)))); }',
-  "export function measure(s) { return (s.kind === 'line' ? (s).size : (s.kind === 'dot' ? ((s).on ? 1n : 0n) : (-1n))); }",
-  "export function isLine(s) { return (s.kind === 'line' ? true : false); }",
+  'export function measure(s) { return (s.kind === "line" ? (s).size : (s.kind === "dot" ? ((s).on ? 1n : 0n) : (-1n))); }',
+  'export function isLine(s) { return (s.kind === "line" ? true : false); }',
   'export function flag(f) { return (f.set === false ? 0n : 1n); }',
-  "export function grow(n, b) { return (n === null ? ({ kind: 'dot', on: b }) : ({ kind: 'line', size: (null ?? n) })); }",
+  'export function grow(n, b) { return (n === null ? ({ kind: "dot", on: b }) : ({ kind: "line", size: (null ?? n) })); }',
   "export function safe(l, r, d) { return ({ q: (r === 0n ? { ok: false, error: { kind: 'divisionByZero' } } : { ok: true, value: (l / r) }), m: (r === 0n ? { ok: false, error: { kind: 'divisionByZero' } } : { ok: true, value: (l % r) }), bq: (l / d), bm: (l % d) }); }",
   'export function settle(o) { return (o.ok ? ({ ok: true, value: ((o).value * 2n) }) : ({ ok: false, error: (o).error })); }',
   'export function nonZero(x) { return ((x !== 0n) ? x : null); }',
@@ -670,6 +670,81 @@ test('those printed forms compute what their erased eval expressions compute', a
   expect([run('high', 1n, 2n), run('high', -big, 0n), run('high', -3n, -3n)]).toEqual([2n, 0n, -3n])
 })
 
+const TEXT: AstType = { kind: 'text' }
+const STATE: AstType = { kind: 'choice', name: 'State' }
+const AWKWARD = 'it\'s "a" \\ b\nc\r\u2028${d}`🙂'
+const str = (value: string): AstExpr => ({ kind: 'str', value })
+
+const TEXTS: AstModule = {
+  version: 6,
+  source: 'hand-built',
+  types: [
+    { kind: 'choice', name: 'State', values: ['open', 'in-progress', AWKWARD] },
+    {
+      kind: 'union',
+      name: 'Step',
+      tag: 'kind',
+      variants: [
+        { fields: [{ name: 'kind', type: { kind: 'literal', value: 'not started' } }] },
+        { fields: [{ name: 'kind', type: { kind: 'literal', value: AWKWARD } }] },
+      ],
+    },
+  ],
+  functions: [
+    fn(
+      'sameId',
+      [
+        ['a', TEXT],
+        ['b', TEXT],
+      ],
+      { result: BOOL, body: cmp('eq', v('a'), v('b')) },
+    ),
+    fn('awkward', [], { result: TEXT, body: str(AWKWARD) }),
+    fn('empty', [], { result: TEXT, body: str('') }),
+    fn('typed', [], { result: STATE, body: { kind: 'str', value: 'in-progress', type: 'State' } }),
+    fn('started', [['c', STATE]], {
+      result: BOOL,
+      body: { kind: 'match', on: 'c', union: 'State', arms: [{ tag: 'in-progress', body: bool(true) }], default: bool(false) },
+    }),
+    fn('rank', [['c', STATE]], {
+      result: INT,
+      body: {
+        kind: 'match',
+        on: 'c',
+        union: 'State',
+        arms: [
+          { tag: AWKWARD, body: int('2') },
+          { tag: 'open', body: int('0') },
+          { tag: 'in-progress', body: int('1') },
+        ],
+        default: null,
+      },
+    }),
+    fn('stepRank', [['s', { kind: 'union', name: 'Step' }]], {
+      result: INT,
+      body: { kind: 'match', on: 's', union: 'Step', arms: [{ tag: AWKWARD, body: int('1') }], default: int('0') },
+    }),
+  ],
+}
+
+test('a match on a choice prints a comparison of the variable itself, and text prints as a JSON string', () => {
+  const lines = printModule(TEXTS).split('\n')
+  expect(lines).toContain('export function started(c) { return (c === "in-progress" ? true : false); }')
+  expect(lines).toContain(`export function rank(c) { return (c === ${JSON.stringify(AWKWARD)} ? 2n : (c === "open" ? 0n : 1n)); }`)
+  expect(lines).toContain(`export function awkward() { return ${JSON.stringify(AWKWARD)}; }`)
+  expect(lines).toContain('export function typed() { return "in-progress"; }')
+})
+
+test('printed text, evaluated in Node, is the same text, and comparisons and matches on it take the right branch', async () => {
+  const exports = await load(printModule(TEXTS))
+  const run = (name: string, ...args: unknown[]) => callable(exports, name)(...args)
+  expect([run('sameId', 'id0', 'id0'), run('sameId', 'id0', 'id1'), run('sameId', '', ''), run('sameId', 'é', 'e\u0301')]).toEqual([true, false, true, false])
+  expect([run('awkward'), run('empty'), run('typed')]).toEqual([AWKWARD, '', 'in-progress'])
+  expect([run('started', 'in-progress'), run('started', 'open'), run('started', AWKWARD)]).toEqual([true, false, false])
+  expect([run('rank', 'open'), run('rank', 'in-progress'), run('rank', AWKWARD)]).toEqual([0n, 1n, 2n])
+  expect([run('stepRank', { kind: AWKWARD }), run('stepRank', { kind: 'not started' })]).toEqual([1n, 0n])
+})
+
 test('the import line names exactly the standard-library functions a module calls', () => {
   const module: AstModule = {
     ...PHASE_THREE,
@@ -711,7 +786,8 @@ test('malformed literals, names and kinds are rejected rather than printed', () 
       expect(() => printModule(withBody({ kind, op, left: int('1'), right: int('2') } as unknown as AstExpr))).toThrow()
     }
   }
-  expect(() => printModule(withBody({ kind: 'str', value: "a'; x = '" }))).toThrow()
+  expect(printModule(withBody({ kind: 'str', value: "a'; x = '" }))).toBe('export function f() { return "a\'; x = \'"; }\n')
+  expect(printModule(withBody({ kind: 'str', value: '"; x = "' }))).toBe('export function f() { return "\\"; x = \\""; }\n')
   expect(() => printModule(withBody({ kind: 'str', value: true } as unknown as AstExpr))).toThrow(/string/)
   expect(() => printModule(withBody({ kind: 'bool', value: 'true' } as unknown as AstExpr))).toThrow()
   expect(() => printModule(withBody({ kind: 'cast', brand: 'Non Zero', value: int('1') }))).toThrow()
@@ -727,7 +803,9 @@ test('malformed literals, names and kinds are rejected rather than printed', () 
   expect(() => printModule(withBody(match({ union: 'Quotients', arms: [{ tag: 'line', body: int('1') }] })))).toThrow(/Quotients/)
   expect(() => printModule(withBody(match({})))).toThrow(/arm/)
   expect(() => printModule(withBody(match({ on: 's.x', arms: [{ tag: 'line', body: int('1') }] })))).toThrow()
-  expect(() => printModule(withBody(match({ arms: [{ tag: 'a b', body: int('1') }], default: int('0') })))).toThrow()
+  expect(printModule(withBody(match({ arms: [{ tag: 'a b', body: int('1') }], default: int('0') })))).toBe(
+    'export function f() { return (s.kind === "a b" ? 1n : 0n); }\n',
+  )
   expect(() => printModule(withBody(match({ arms: [{ tag: 1 as unknown as string, body: int('1') }], default: int('0') })))).toThrow()
   expect(() => printModule(withBody({ kind: 'matchResult', on: 'o()', ok: int('1'), err: int('0') }))).toThrow()
   expect(() => printModule(withBody({ kind: 'closure', fn: 'f(); g', captures: [] }))).toThrow()

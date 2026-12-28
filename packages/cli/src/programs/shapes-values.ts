@@ -538,7 +538,7 @@ function local(world: World, type: Type): Field {
 }
 
 /** A parameter that holds a record with a field of each type, and those fields. */
-function holding<const T extends readonly Type[]>(
+export function holding<const T extends readonly Type[]>(
   world: World,
   ...types: T
 ): { readonly type: RecordType; readonly param: Field; readonly fields: { readonly [K in keyof T]: Field } } {
@@ -546,7 +546,7 @@ function holding<const T extends readonly Type[]>(
   return { type, param: local(world, type), fields: fields as { readonly [K in keyof T]: Field } }
 }
 
-function read(variable: Field, field: Field): string {
+export function read(variable: Field, field: Field): string {
   return `${variable.name}.${field.name}`
 }
 
@@ -573,7 +573,7 @@ function operationWithoutProduct(world: World, left: string, right: string): str
   return operator === '+' ? `${left} + ${right}` : `${operator}(${left}, ${right})`
 }
 
-function comparison(world: World, left: string, right: string): string {
+export function comparison(world: World, left: string, right: string): string {
   return `${left} ${world.random.pick(['<', '<=', '>', '>='])} ${right}`
 }
 
@@ -590,7 +590,7 @@ function variantValue(world: World, { tag, fields }: Variant, scope: Scope): str
   return `{ ${[`kind: '${tag}'`, ...fields.map((field) => `${field.name}: ${world.value(field.type, scope)}`)].join(', ')} }`
 }
 
-function caseOf(label: string, answer: string): readonly string[] {
+export function caseOf(label: string, answer: string): readonly string[] {
   return [`  ${label}:`, `    return ${answer}`]
 }
 

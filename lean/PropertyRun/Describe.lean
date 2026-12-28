@@ -25,6 +25,12 @@ private def arithmetic : List (Name × String) :=
 private def isFalse (j : Json) : Bool := j == kind "bool" [("value", .bool false)]
 private def isTrue (j : Json) : Bool := j == kind "bool" [("value", .bool true)]
 
+/-- The text of a constructor of a fixed text type. -/
+private def choiceText? (e : Expr) : MetaM (Option String) := do
+  let some (.ctorInfo ctor) := (e.getAppFn.constName?).bind (← getEnv).find? | return none
+  if ctor.numFields > 0 then return none
+  return (← textsOf? (← inferType e)).bind (·.lookup ctor.name)
+
 /-- A term or a proposition. `Option.some` and `Subtype.val` leave no trace, as neither does in the codec's JSON. -/
 partial def termJson (e : Expr) : MetaM Json := do
   let e ← instantiateMVars e
@@ -32,7 +38,9 @@ partial def termJson (e : Expr) : MetaM Json := do
   match e with
   | .fvar id => return kind "var" [("name", .str (toString (← id.getUserName).eraseMacroScopes))]
   | .mdata _ e => return ← termJson e
+  | .lit (.strVal s) => return kind "str" [("value", .str s)]
   | _ => pure ()
+  if let some text ← choiceText? e then return kind "str" [("value", .str text)]
   let binary (k : String) (op : Option String) (a b : Expr) : MetaM Json := do
     let op := op.toList.map fun o => ("op", Json.str o)
     return kind k (op ++ [("left", ← termJson a), ("right", ← termJson b)])
@@ -87,6 +95,7 @@ partial def typeJson (t : Expr) : DescribeM Json := do
   | (``Int, _) => return kind "int"
   | (``Nat, _) => return kind "nat"
   | (``Bool, _) => return kind "bool"
+  | (``String, _) => return kind "text"
   | (``List, #[a]) => return kind "array" [("element", ← typeJson a)]
   | (``Option, #[a]) => return kind "nullable" [("inner", ← typeJson a)]
   | (``Except, #[e, a]) => return kind "result" [("value", ← typeJson a), ("error", ← typeJson e)]
@@ -103,13 +112,17 @@ partial def typeJson (t : Expr) : DescribeM Json := do
       return kind "brand" [("name", .str name), ("base", base), ("check", Json.mkObj [("param", .str "x"), ("predicate", predicate)])]
     return kind "brand" [("name", .str name)]
   | _ =>
-    let shapes ← shapesOf t
+    let texts ← textsOf? t
+    let shapes ← if texts.isSome then pure [] else shapesOf t
     let base := toString t.getAppFn.constName!
     let known ← get
     -- Each instance of a generic type has fields of its own, so it is declared under a name of its own.
     let name := match known.find? (·.1 == t) with
       | some (_, n, _) => n
       | none => if known.any (·.2.1 == base) then s!"{base}#{known.length}" else base
+    if let some texts := texts then
+      declare t name do return kind "choice" [("name", .str name), ("values", toJson (texts.map (·.2)))]
+      return kind "choice" [("name", .str name)]
     let field (f : String × Expr) : DescribeM Json := return Json.mkObj [("name", .str f.1), ("type", ← typeJson f.2)]
     let isUnion := shapes.any (·.tag.isSome)
     declare t name do

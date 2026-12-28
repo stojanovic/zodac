@@ -48,6 +48,17 @@ export class UndrawableError extends Error {}
 
 export const integers = (): fc.Arbitrary<bigint> => fc.oneof(fc.bigInt({ min: -1000n, max: 1000n }), fc.bigInt({ min: -(2n ** 70n), max: 2n ** 70n }))
 
+export const TEXT_IDS: readonly string[] = ['id0', 'id1', 'id2', 'id3']
+
+// Two draws are equal at least a fifth of the time only when over nine in ten are one of the four shared ids.
+// `fc.string` draws printable ASCII, so it never holds a lone surrogate, which the codec refuses.
+export const texts = (): fc.Arbitrary<string> =>
+  fc.oneof(
+    { arbitrary: fc.constantFrom(...TEXT_IDS), weight: 30 },
+    { arbitrary: fc.constantFrom('', 'in-progress', 'é', '🙂'), weight: 1 },
+    { arbitrary: fc.string({ maxLength: 6 }), weight: 1 },
+  )
+
 // Keys in [-2, 9] are mixed in because generated programs write their indices and keys there, so `get`, `set` and
 // `remove` often find the key.
 const mapKeys = (): fc.Arbitrary<bigint> => fc.oneof(fc.bigInt({ min: -2n, max: 9n }), integers())
@@ -69,6 +80,10 @@ function drawFor(type: AstType, scope: Scope): fc.Arbitrary<Value> {
       return (scope.ints ?? integers)()
     case 'bool':
       return fc.boolean()
+    case 'text':
+      return texts()
+    case 'choice':
+      return fc.constantFrom(...declOf(type, types, 'choice').values)
     case 'literal':
       return fc.constant(type.value)
     case 'array':

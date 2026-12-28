@@ -213,6 +213,148 @@ test('no repair or near miss leaves a value its type refuses: a negative natural
   }
 })
 
+const VALUES = ['open', 'in-progress', 'closed']
+const text: AstType = { kind: 'text' }
+const idType: AstType = { kind: 'brand', name: 'M.Id' }
+const stateType: AstType = { kind: 'choice', name: 'M.State' }
+const holdType: AstType = { kind: 'record', name: 'M.Hold' }
+const str = (value: string): AstExpr => ({ kind: 'str', value })
+const texted: readonly AstTypeDecl[] = [
+  { kind: 'brand', name: 'M.Id', base: text, check: null },
+  { kind: 'choice', name: 'M.State', values: VALUES },
+  {
+    kind: 'record',
+    name: 'M.Hold',
+    fields: [
+      { name: 'id', type: idType },
+      { name: 'state', type: stateType },
+      { name: 'before', type: { kind: 'nullable', inner: stateType } },
+    ],
+  },
+]
+type Hold = { readonly id: string; readonly state: string; readonly before: string | null }
+
+const holdsOnlyItsValues = (hold: Hold): boolean => VALUES.includes(hold.state) && (hold.before === null || VALUES.includes(hold.before))
+const share = <T>(inputs: readonly T[], isMet: (input: T) => boolean): number => inputs.filter(isMet).length / inputs.length
+
+test('two ids that must be equal are, as binders and as fields', () => {
+  const plain = draw<[string, string]>(spec({ a: text, b: text }, [cmp('eq', v('a'), v('b'))], []))
+  expect(share(plain, ([a, b]) => a === b)).toBeGreaterThanOrEqual(0.9)
+  const inField = draw<[Hold, string]>(spec({ h: holdType, id: idType }, [cmp('eq', field(v('h'), 'id'), v('id'))], texted))
+  expect(share(inField, ([h, id]) => h.id === id)).toBeGreaterThanOrEqual(0.9)
+})
+
+test('two ids or two fixed values that start equal and must differ are made to', () => {
+  const inputs = { 'M.Id': fc.constant('id0'), 'M.State': fc.constant('open') }
+  const ids = draw<[string, string]>(spec({ a: idType, b: idType }, [cmp('ne', v('a'), v('b'))], texted), { inputs })
+  expect(share(ids, ([a, b]) => a !== b)).toBeGreaterThanOrEqual(0.9)
+  const states = draw<[string, string]>(spec({ a: stateType, b: stateType }, [cmp('ne', v('a'), v('b'))], texted), { inputs })
+  expect(share(states, ([a, b]) => a !== b)).toBeGreaterThanOrEqual(0.9)
+  expect(states.flat().every((state) => VALUES.includes(state))).toBe(true)
+})
+
+test('a field is made equal to a fixed value, or moved to each of the other values', () => {
+  const start = fc.constant({ id: 'id0', state: 'closed', before: null })
+  const state = field(v('h'), 'state')
+  const equal = draw<[Hold]>(spec({ h: holdType }, [cmp('eq', state, str('in-progress'))], texted), { inputs: { 'M.Hold': start } })
+  expect(share(equal, ([h]) => h.state === 'in-progress')).toBe(1)
+  const other = draw<[Hold]>(spec({ h: holdType }, [cmp('ne', state, str('closed'))], texted), { inputs: { 'M.Hold': start } })
+  expect(new Set(other.map(([h]) => h.state))).toEqual(new Set(['open', 'in-progress']))
+})
+
+test('a value two fixed text types share is replaced by one its own type has', () => {
+  const door: AstTypeDecl = { kind: 'choice', name: 'M.Door', values: ['open', 'shut'] }
+  const from = spec(
+    { d: { kind: 'choice', name: 'M.Door' }, s: stateType },
+    [cmp('ne', v('d'), str('open')), cmp('ne', v('s'), str('open'))],
+    [door, ...texted],
+  )
+  const inputs = draw<[string, string]>(from, { inputs: { 'M.Door': fc.constant('open'), 'M.State': fc.constant('open') } })
+  expect(share(inputs, ([d, s]) => d === 'shut' && VALUES.includes(s) && s !== 'open')).toBeGreaterThanOrEqual(0.9)
+  for (const [d, s] of inputs) expect(['open', 'shut'].includes(d) && VALUES.includes(s), `${d} ${s}`).toBe(true)
+})
+
+test('every id of a list is repaired', () => {
+  const each: AstExpr = { kind: 'every', array: v('ids'), item: 'x', body: cmp('ne', v('x'), v('id')) }
+  const from = spec({ ids: { kind: 'array', element: idType }, id: idType }, [each], texted)
+  const inputs = draw<[string[], string]>(from, { inputs: { 'M.Id': fc.constant('id0') } })
+  expect(share(inputs, ([ids, id]) => !ids.includes(id))).toBeGreaterThanOrEqual(0.9)
+  expect(inputs.some(([ids]) => ids.length > 1)).toBe(true)
+})
+
+test('a called function that matches on a fixed text is met through the arm of the value, also where the match is a condition', () => {
+  const state: AstType = { kind: 'choice', name: 'State' }
+  const isOpen: AstExpr = {
+    kind: 'match',
+    on: 's',
+    union: 'State',
+    arms: [{ tag: 'open', body: { kind: 'bool', value: true } }],
+    default: { kind: 'bool', value: false },
+  }
+  const [far, near] = [cmp('gt', v('n'), lit(500_000)), cmp('lt', v('n'), lit(-500_000))]
+  const run = (s: string, n: bigint) => (s === 'open' ? n > 500_000n : n < -500_000n)
+  const bodies: readonly AstExpr[] = [
+    { kind: 'match', on: 's', union: 'State', arms: [{ tag: 'open', body: far }], default: near },
+    { kind: 'if', cond: isOpen, then: far, else: near },
+  ]
+  for (const body of bodies) {
+    const functions = new Map([['M.isFar', { run, ast: fn('isFar', { s: state, n: int }, body) }]])
+    const from = spec({ s: stateType, n: int }, [{ kind: 'call', fn: 'M.isFar', args: [v('s'), v('n')] }], texted)
+    const inputs = draw<[string, bigint]>(from, { functions, smallOnly: true })
+    for (const [s, n] of inputs) expect(run(s, n), `${s} ${n}`).toBe(true)
+    expect(new Set(inputs.map(([s]) => s))).toEqual(new Set(VALUES))
+  }
+})
+
+test('a called function that matches on a union still reads its tag field, next to a fixed text type with the same values', () => {
+  const variant = (tag: string) => ({
+    fields: [
+      { name: 'state', type: { kind: 'literal', value: tag } },
+      { name: 'n', type: int },
+    ] as const,
+  })
+  const door: AstTypeDecl = { kind: 'union', name: 'M.Door', tag: 'state', variants: [variant('open'), variant('closed')] }
+  const n = field(v('d'), 'n')
+  const body: AstExpr = {
+    kind: 'match',
+    on: 'd',
+    union: 'Door',
+    arms: [
+      { tag: 'open', body: cmp('gt', n, lit(500_000)) },
+      { tag: 'closed', body: cmp('lt', n, lit(-500_000)) },
+    ],
+    default: null,
+  }
+  type Door = { readonly state: string; readonly n: bigint }
+  const run = (d: Door) => (d.state === 'open' ? d.n > 500_000n : d.n < -500_000n)
+  const functions = new Map([['M.isFar', { run, ast: fn('isFar', { d: { kind: 'union', name: 'Door' } }, body) }]])
+  const from = spec({ d: { kind: 'union', name: 'M.Door' } }, [{ kind: 'call', fn: 'M.isFar', args: [v('d')] }], [door, ...texted])
+  const inputs = draw<[Door]>(from, { functions, smallOnly: true })
+  for (const [d] of inputs) expect(run(d), `${d.state} ${d.n}`).toBe(true)
+  expect(new Set(inputs.map(([d]) => d.state))).toEqual(new Set(['open', 'closed']))
+})
+
+test('no input holds a text its fixed text type does not have, or a text Lean cannot hold', () => {
+  const [state, before] = [field(v('h'), 'state'), field(v('h'), 'before')]
+  const hypotheses: readonly (readonly Term[])[] = [
+    [],
+    [cmp('ne', state, v('s'))],
+    [cmp('eq', before, v('s'))],
+    [cmp('ne', before, v('s')), cmp('ne', state, before)],
+    [{ kind: 'every', array: v('hs'), item: 'x', body: cmp('ne', field(v('x'), 'state'), v('s')) }],
+  ]
+  for (const each of hypotheses) {
+    for (const nearMiss of [0, 1]) {
+      const from = spec({ h: holdType, s: stateType, hs: { kind: 'array', element: holdType } }, each, texted)
+      for (const [h, s, hs] of draw<[Hold, string, Hold[]]>(from, { nearMiss })) expect(VALUES.includes(s) && [h, ...hs].every(holdsOnlyItsValues)).toBe(true)
+    }
+  }
+  // Half of the tries are readable, so none of the draws runs out of them.
+  const strange = { 'M.Id': fc.constantFrom('\ud800', 'a\udc00', '🙂', '🙂', '🙂', '🙂'), 'M.State': fc.constantFrom('gone', 'closed', 'closed', 'closed') }
+  const kept = draw<[string, string]>(spec({ id: idType, s: stateType }, [cmp('ne', v('id'), str('none'))], texted), { inputs: strange })
+  expect(new Set(kept.map((input) => input.join()))).toEqual(new Set(['🙂,closed']))
+})
+
 test('hypotheses no input can meet still end, with inputs of the right types', () => {
   const never = spec({ n: int }, [cmp('lt', v('n'), lit(0)), cmp('gt', v('n'), lit(0))])
   for (const [n] of draw<[Value]>(never)) expect(typeof n).toBe('bigint')

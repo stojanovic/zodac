@@ -103,6 +103,20 @@ def balance (n : Int) : Balance := if n < 0 then .closed else .open n
 
 theorem field_equality (n : Int) (h : n < 0) : balance n = .closed := by simp [balance, h]
 
+theorem text_binder (a b : String) (h : a = b) : b = a := h.symm
+
+/-- Fixed text, encoded as the text itself. -/
+inductive Channel where
+  | mail | «in-person»
+  deriving DecidableEq
+
+instance : Encode Channel := ⟨fun | .mail => .str "mail" | .«in-person» => .str "in-person"⟩
+
+theorem choice_binder (c : Channel) (h : c ≠ .mail) : c = .«in-person» := by cases c <;> simp_all
+
+set_option linter.unusedVariables false in
+theorem choice_in_list (cs : List Channel) (o : Option Channel) (h : o = some .mail) : o ≠ none := by simp [h]
+
 set_option genCtorIdx false in
 inductive Stage where
   | first (n : Int) | last

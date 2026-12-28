@@ -1,5 +1,5 @@
 import { encode, type Value } from '@zodac/codec'
-import { arbitraryFor, shapesOf, UndrawableError } from '@zodac/drt'
+import { arbitraryFor, shapesOf, texts, UndrawableError } from '@zodac/drt'
 import type { AstExpr, AstField, AstFunction, AstType, AstTypeDecl } from '@zodac/frontend'
 import fc from 'fast-check'
 import type { BinderType, Requests, Spec, Term } from './runner.ts'
@@ -129,6 +129,13 @@ function truth(term: Term, scope: Scope): boolean {
   return evaluate(term, scope) === true
 }
 
+/** The arm a match takes. A fixed text is compared itself, a union by its tag field. */
+function armOf({ on, union, arms, default: otherwise }: Extract<Term, { kind: 'match' }>, scope: Scope): AstExpr | null {
+  const value = evaluate({ kind: 'var', name: on }, scope)
+  const tag = typeof value === 'string' ? value : fieldOf(value, scope.tags.get(shortName(union)) ?? 'kind')
+  return arms.find((arm) => arm.tag === tag)?.body ?? otherwise
+}
+
 function placeOf(term: Term, scope: Scope): Place {
   const value = (t: Term) => evaluate(t, scope)
   switch (term.kind) {
@@ -146,6 +153,7 @@ function placeOf(term: Term, scope: Scope): Place {
     case 'int':
       return constant(BigInt(term.value))
     case 'bool':
+    case 'str':
       return constant(term.value)
     case 'null':
       return constant(null)
@@ -183,6 +191,11 @@ function placeOf(term: Term, scope: Scope): Place {
       const fn = scope.functions.get(term.fn)
       if (fn === undefined) throw new Unknown(term.fn)
       return constant(fn.run(...(term.args.map(value) as never[])))
+    }
+    case 'match': {
+      const arm = armOf(term, scope)
+      if (arm === null) throw new Unknown('no arm')
+      return constant(value(arm))
     }
     default:
       throw new Unknown(term.kind)
@@ -265,6 +278,17 @@ function repairComparison(term: Extract<Term, { kind: 'cmp' }>, op: string, scop
     const place = pick(scope, [...left, ...right])
     const current = place.get()
     if (typeof current === 'boolean') return place.set(!current)
+    if (typeof current === 'string') {
+      // Types that share a value are told apart by `readable`, which refuses a value of the wrong one.
+      const choices = [...scope.types.values()].flatMap((decl) => (decl.kind === 'choice' && decl.values.includes(current) ? [decl.values] : []))
+      if (choices.length === 0) return place.set(scope.g(texts))
+      return place.set(
+        pick(
+          scope,
+          pick(scope, choices).filter((value) => value !== current),
+        ),
+      )
+    }
     if (typeof current !== 'bigint') throw new Unrepairable('ne')
     return place.set(scope.g(scope.ints))
   }
@@ -326,8 +350,7 @@ function repair(term: Term, want: boolean, scope: Scope): void {
     case 'ifNull':
       return next(evaluate(term.value, scope) === null ? term.then : term.else)
     case 'match': {
-      const tag = fieldOf(evaluate({ kind: 'var', name: term.on }, scope), scope.tags.get(shortName(term.union)) ?? 'kind')
-      const arm = term.arms.find((each) => each.tag === tag)?.body ?? term.default
+      const arm = armOf(term, scope)
       if (arm === null) throw new Unrepairable('no arm')
       return next(arm)
     }
@@ -373,6 +396,12 @@ function readable(value: Value, type: BinderType, scope: Scope): boolean {
       return typeof value === 'bigint'
     case 'bool':
       return typeof value === 'boolean'
+    case 'text':
+      return typeof value === 'string' && !/\p{Cs}/u.test(value)
+    case 'choice': {
+      const decl = scope.types.get(type.name)
+      return decl?.kind === 'choice' && typeof value === 'string' && decl.values.includes(value)
+    }
     case 'literal':
       return value === type.value
     case 'nullable':

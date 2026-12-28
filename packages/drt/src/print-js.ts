@@ -4,8 +4,9 @@ const BIN = { add: '+', sub: '-', mul: '*', div: '/', mod: '%' } as const
 const DIVIDE = { div: '/', mod: '%' } as const
 const CMP = { lt: '<', le: '<=', gt: '>', ge: '>=', eq: '===', ne: '!==' } as const
 
-// Each union's tag field name, by union name: `match` reads it.
-type Unions = ReadonlyMap<string, string>
+// What `match` compares, by the declared name: a union's tag field, or undefined for a choice, whose value is itself
+// the text.
+type Unions = ReadonlyMap<string, string | undefined>
 
 // The printed module is written outside this package, where the bare specifier would not resolve.
 const STDLIB = import.meta.resolve('@zodac/stdlib')
@@ -14,7 +15,11 @@ const IMPORTABLE = ['elementAt', 'equals', 'get', 'max', 'min', 'range', 'remove
 type Importable = (typeof IMPORTABLE)[number]
 
 export function printModule(module: AstModule): string {
-  const unions = new Map(module.types.flatMap((decl): [string, string][] => (decl.kind === 'union' ? [[decl.name, decl.tag]] : [])))
+  const unions = new Map(
+    module.types.flatMap((decl): [string, string | undefined][] =>
+      decl.kind === 'union' ? [[decl.name, decl.tag]] : decl.kind === 'choice' ? [[decl.name, undefined]] : [],
+    ),
+  )
   const used = new Set<Importable>()
   const functions = module.functions.map((fn) => printFunction(fn, printer(unions, used))).join('\n')
   const header = used.size === 0 ? '' : `import { ${[...used].sort().join(', ')} } from ${JSON.stringify(STDLIB)};\n`
@@ -51,7 +56,7 @@ function truthValue(value: unknown): string {
 }
 
 function tag(value: unknown): string {
-  return typeof value === 'string' ? `'${name(value)}'` : truthValue(value)
+  return typeof value === 'string' ? JSON.stringify(value) : truthValue(value)
 }
 
 function operator(table: Readonly<Record<string, string>>, op: string): string {
@@ -60,10 +65,10 @@ function operator(table: Readonly<Record<string, string>>, op: string): string {
   return symbol
 }
 
-function tagField(unions: Unions, union: string): string {
+function matched(unions: Unions, on: string, union: string): string {
+  if (!unions.has(union)) throw new Error(`no union named ${union}`)
   const field = unions.get(union)
-  if (field === undefined) throw new Error(`no union named ${union}`)
-  return name(field)
+  return field === undefined ? identifier(on) : `${identifier(on)}.${name(field)}`
 }
 
 // Each form prints as plain JavaScript with the meaning of its erased `eval` expression in docs/ast-schema.md.
@@ -81,7 +86,7 @@ function printer(unions: Unions, used: Set<Importable>): (expr: AstExpr) => stri
       case 'str': {
         const value: unknown = expr.value
         if (typeof value !== 'string') throw new Error(`not a string tag: ${JSON.stringify(value)}`)
-        return `'${name(value)}'`
+        return JSON.stringify(value)
       }
       case 'null':
         return 'null'
@@ -111,7 +116,7 @@ function printer(unions: Unions, used: Set<Importable>): (expr: AstExpr) => stri
       case 'fold':
         return `(${print(expr.array)}).reduce((${identifier(expr.acc)}, ${identifier(expr.item)}) => ${print(expr.body)}, ${print(expr.init)})`
       case 'match': {
-        const subject = `${identifier(expr.on)}.${tagField(unions, expr.union)}`
+        const subject = matched(unions, expr.on, expr.union)
         // Without a default, the last arm is the untested fallback, as in the erasure.
         const tested = expr.default === null ? expr.arms.slice(0, -1) : expr.arms
         const fallback = expr.default ?? expr.arms.at(-1)?.body

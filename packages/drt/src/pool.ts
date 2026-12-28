@@ -59,6 +59,13 @@ function constantOf(type: AstType, types: Types, depth: number): AstExpr | undef
       return intLiteral(0n)
     case 'bool':
       return { kind: 'bool', value: false }
+    case 'text':
+      return { kind: 'str', value: '' }
+    case 'choice': {
+      const decl = types.get(type.name)
+      const value = decl?.kind === 'choice' ? decl.values[0] : undefined
+      return value === undefined ? undefined : { kind: 'str', value }
+    }
     case 'literal':
       return typeof type.value === 'string' ? { kind: 'str', value: type.value } : { kind: 'bool', value: type.value }
     case 'nullable':

@@ -87,7 +87,7 @@ Each item starts with a failing test.
 
 The steps of the run. Each one builds on the finished foundation.
 
-### Step s1: Random ids and fixed text reach the comparison with Node
+### Step s1: Random ids and fixed text reach the comparison with Node ✅ COMPLETED (2026-12-28)
 
 Ids have to be equal often. With independent random strings `===` is nearly always false, and the comparison would test nothing.
 
@@ -126,7 +126,7 @@ context:
   patterns: "the 'bool' and 'literal' cases in arbitrary.ts and pool.ts"
 ```
 
-### Step s2: Property tests read ids and fixed text in Lean
+### Step s2: Property tests read ids and fixed text in Lean ✅ COMPLETED (2026-12-28)
 
 This is what `zodac test` and `zodac mutate` run. It reads a type from its `Encode` instance, and today it expects every declared type to be a record.
 
@@ -165,7 +165,7 @@ context:
   patterns: "readVariant and inductiveReader for the readers, two_instances and union_equality in Fixtures.lean for the theorems"
 ```
 
-### Step s3: A property about a quoted value can be shown and signed
+### Step s3: A property about a quoted value can be shown and signed ✅ COMPLETED (2026-12-28)
 
 Today every quoted name gives a warning, and a property with a warning cannot be approved. Without this step no rule about `people:read` could be signed. The warning stays for every other quoted name.
 
@@ -205,7 +205,7 @@ context:
   patterns: "the by_name expectation in PropertyCheck/Tests.lean and the fixture Misleading.lean. PropertyFixtures is built by a glob, so a new module needs no entry in lakefile.toml"
 ```
 
-### Step s4: Random AST programs use text
+### Step s4: Random AST programs use text ✅ COMPLETED (2026-12-28)
 
 These programs compare the meaning of the language in Lean with Node, below the frontend. So they may use a text literal as an id, which a theorem file may not.
 
@@ -246,7 +246,7 @@ context:
   patterns: "the union match at the end of choices(), and the NON_ZERO constants"
 ```
 
-### Step s5: Random inputs for properties can hold and repair text
+### Step s5: Random inputs for properties can hold and repair text ✅ COMPLETED (2026-12-28)
 
 An assumption such as `hold.worker = id` is seldom met by chance. The generator repairs an input until it holds.
 
@@ -283,7 +283,7 @@ context:
   patterns: "the 'bool' handling in repairComparison and the 'literal' case of readable"
 ```
 
-### Step s6: Random TypeScript programs with ids and fixed text
+### Step s6: Random TypeScript programs with ids and fixed text ✅ COMPLETED (2026-12-28)
 
 Earlier shapes missed ordinary code twice, because nobody had listed it. These six come from the code an outside trial could not write. The main session writes the shares file after the run, because it needs a command the agents cannot run.
 
@@ -341,7 +341,7 @@ context:
   patterns: "shapes-values.ts and its test"
 ```
 
-### Step s7: Broken ids behave like valid ones
+### Step s7: Broken ids behave like valid ones ✅ COMPLETED (2026-12-28)
 
 The argument for keeping the Lean `String`: a function can only ask whether two ids are equal. This test holds the frontend to it.
 
@@ -406,6 +406,9 @@ The foundation delivers 1 to 3 before the run, and its files are in the tree. Th
 8. **A fixed value in the AST names its type.** [Repair] Found while building. `str` has an optional `type`, and the generated Lean reads each text from a constant, `Leave.text__sick`. Chose it over working the type out in the renderer, because two types can share a value and the renderer could not tell them apart. The checker drops the key. A step may leave it out: without it, a `str` is still compared by its text.
 9. **More values are rejected than the ten names and `»`.** [Migrate] Approved by the developer. Also `below` and `brecOn` in a union that contains itself, `true__`, `false__`, anything that starts with `encode__` or `text__`, a carriage return, and half of a surrogate pair. **Options**: (a) reject them with S139 (built); (b) let Lean fail on them; (c) a documented suffix later.
 10. **The statement checker reads values only through what the kernel makes.** [Migrate] Approved by the developer. A review forged a `casesOn`, which Lean writes as an ordinary definition, and a wrong function was reported as proven. Unions had the same weakness before this plan. **Options**: (a) the recursor and the primitive projections (built); (b) compare each `casesOn` and projection with Lean's own; (c) leave it, since the translator never writes such a module.
+11. **`zodac test` accepts an `Encode` instance only from the module of its type.** [Migrate] Approved by the developer. A property file could declare its own, and then a wrong claim passed on every input. Two cases of a union with one tag are refused too. **Options**: (a) both checks (built); (b) also refuse a `casesOn` that is not Lean's; (c) leave it. `zodac mutate` cannot tell such an instance apart, as it elaborates the modules together.
+12. **The signing screen writes the type before a quoted case, and explains quoted values of generated types only.** [Migrate] Open. It changes decision 6, which keeps the printed text as it is. **Options**: (a) built; (b) decision 6 to the letter, so a helper that matches on a quoted value cannot be approved; (c) explain bare names in quotes too, which a variable could imitate.
+13. **Nine in ten random ids come from four shared ones, and random programs get more divisors.** [Migrate] Open. **Options**: (a) weights 30, 1, 1: about 22% equal pairs and 6% unusual text (built); (b) the planned 6, 1, 1 and a lower bound in the test: about 16% and 25%.
 
 ## Open risks for the end-of-run review
 
@@ -494,3 +497,183 @@ Not touched: the registries, `approvers`, `lean/PropertyCheck/Freeze.lean`, and 
 7. When the plan is complete and the developer agrees, move it to `roadmap/archive/` and delete its script.
 
 ## Progress
+
+---
+**Progress Update - Step s1** (2026-12-28)
+
+✅ Completed
+- Random draws, pool constants and printed JavaScript for text ids and fixed text.
+- Files: `packages/drt/src/arbitrary.ts`, `pool.ts`, `print-js.ts`; tests `packages/drt/tests/arbitrary.test.ts`, `pool.test.ts`, `print-js.test.ts`.
+- 24 tests added or updated. `make step-test` on the three test files: 98 passed. `make step-check`: passed.
+- Invariant (every drawn value is one the codec encodes and decodes to itself): tested with 1000 draws for each of 12 types, on the TypeScript codec only. The Lean codec was not run in this step.
+
+📝 Important notes:
+- "1. Weights in texts() are 30:1:1, not the planned 6:1:1. The plan's generator and the plan's test contradict each other: at 6:1:1 two ids are equal with probability 0.75^2/4 + 0.125^2/4, about 0.145, and the test measured 0.1555 against the required 0.2. With four ids, more than nine draws in ten must be shared ids. At 30:1:1 the expected rate is about 0.22. I kept the required fifth, TEXT_IDS and the three value sources, and changed only the weight.
+Cost: about 6% of drawn ids are now other text (empty, non-ASCII, random ASCII) instead of 25%, so short runs try unusual text less often. The alternative is to restore weight 6 and lower the test's threshold to about 0.12. Either is a one-line change (Undo class), but the developer should see it, since it affects what the differential tests explore."
+- "2. Pool constants for a choice are written without the optional `type` key of decision 8, exactly as the step goal gives them. The user's message says a str without the key is still valid. drt-eval was not run on them here."
+- "3. For the agent that makes generated programs use text: expectOfType in packages/drt/tests/print-js.test.ts has no 'text' or 'choice' case, so results of those types would pass that test unchecked. I added none because generated programs did not draw text in this step."
+- "4. I wrote a scratch script, /tmp/claude-transient/pair-rate.mjs, to measure the equal rate. The agent guard denied running it, so it was never run; the rate was measured by the test instead. It is outside the repository and can be deleted."
+
+🔍 Considerations for next steps:
+- Not covered: a checked brand with a text base (the AST schema forbids it, but `brandFor` would mix bigint candidates in); what the generator does with a choice that has no values; a boolean tag in a match on a choice, which the printer prints as a comparison instead of refusing; a choice value holding a lone surrogate, which the codec's `encode` refuses.
+---
+
+---
+**Progress Update - Step s2** (2026-12-28)
+
+✅ Completed
+- PropertyRun reads and describes `String` and fixed text, taking each text from the `Encode` instance.
+- Files: `lean/PropertyRun/Compile.lean`, `Decode.lean`, `Literal.lean`, `Describe.lean`, `Fixtures.lean`, `Tests.lean`.
+- 3 tests added or updated. `make step-test` on `PropertyRun.Tests`: passed. `make step-check`: passed, no `sorry` in the listed files.
+- Invariant (a value read back from JSON encodes to the same JSON): shown by tests on chosen inputs, not by a theorem.
+
+📝 Important notes:
+- "No deviation from the goal's behaviour. Small additions:
+  - `Channel` derives DecidableEq, which its theorems need to be evaluated.
+  - `choice_in_list` has `set_option linter.unusedVariables false in`, because its binder `cs` is unused and the goal fixes its name.
+  - Tests.lean now imports PropertyRun.Describe.
+  - I added two test groups beyond item 5, `readBack` and `refusedChoices`."
+- "For the open question about a forged `Encode` instance: this code trusts the instance, as the goal asks. An instance that swaps the texts of two constructors one for one is accepted and read consistently as swapped; `Swapped` in the tests does exactly that. PropertyRun itself does not detect such a swap. I did not check whether another part of the pipeline does."
+
+🔍 Considerations for next steps:
+- The forged `Encode` instance question is open: whether another part of the pipeline detects a swap was not checked.
+- Not covered by a test: a fixed text type with exactly one constructor; a choice as a record field, a union field, a map value or the base of a checked brand; a generic or indexed fixed text type; an inductive type without constructors; a lone surrogate in a text id.
+---
+
+---
+**Progress Update - Step s3** (2026-12-28)
+
+✅ Completed
+- A quoted fixed value gets the section VALUES IN QUOTES instead of a note; other names in quotes keep both notes.
+- Files: `lean/PropertyFixtures/Quoted.lean` (new), `lean/PropertyCheck/Print.lean`, `lean/PropertyCheck/Tests.lean`, `docs/properties.md`.
+- 12 tests added or updated (`quotedPrints`). `make step-test` on `PropertyCheck.Tests`: passed. `make step-check`: passed, no `sorry` in the listed files.
+- Invariant (a quoted name that is not a listed value without arguments still prevents an approval): tested by those 12 cases. The implementer did not break the code on purpose to watch each case fail.
+
+📝 Important notes:
+- "1. For the developer to confirm: some names now print in full, although decision 6 says the printed Lean stays as it is. The goal's rule and its own test for the def that matches contradicted each other. A `match` on a type makes the printer leave the type off its cases, so they came out as bare `«in-progress»`, which stands in neither of the two allowed places. I did not add a third place, because a bare name could be a variable. Instead, `printProperty` prints as today first. Only if the two quote notes are the only notes does it print again with the listed types written before their cases (`Permission.«in-progress»`). It uses that second text only if no imitation note is left; otherwise today's text and notes stay. Texts without « are unchanged, and so is the frozen text. So only properties that could not be approved before can print differently. Reverting this restores the old behaviour."
+- "2. Stricter than the literal rule: a name after a full stop is resolved the way Lean resolves it, and must be exactly the listed value. Matching only the last part would have explained Other.«in-progress», a definition, as a text. A name that itself contains « or » also keeps the notes."
+- "3. Lean words such as `open`: `State.open` prints without quotes, so it gets no section and no note. When a `match` made it print as bare `«open»`, the second print writes `State.open`, and the property can now be approved without a section."
+- "4. Fixture: `«café»` is not printed in quotes, since Lean accepts é in a plain name, so the case uses `«café au lait»`. I also added cases beyond the six in the goal: keyword, keyword_case, pattern_name, same_part, same_field and raw_quotes."
+- "5. It took more than three step-test runs. The failures were two compile errors in a new helper, one syntax error in the fixture, wrong expectations of mine about the printed text, and the contradiction in item 1."
+- "6. Not run: the check-properties executable, the TypeScript tests and anything repo-wide, as these are outside my allowed commands. If any TypeScript code or test relies on the printed text starting with TYPES, the gate should check it."
+
+🔍 Considerations for next steps:
+- The developer has to confirm deviation 1, which touches decision 6.
+- Without a test of their own: quotation marks that do not pair up, a quoted name followed by a further name part, a constructor of a type with parameters, an empty quoted name, a value containing `"` or `\`, and two types that share a value.
+- A string literal that itself contains text like `Permission.«in-progress»` counts as explained when that value is listed.
+---
+
+---
+**Progress Update - Step s4** (2026-12-28)
+
+✅ Completed
+- Random AST programs hold text ids and fixed text.
+- Files: `packages/drt/src/generate.ts`; tests `packages/drt/tests/generate.test.ts`, `semantics.test.ts`.
+- 9 tests added or updated. `make step-test` on the two test files: 37 passed. `make step-check`: passed.
+- Invariant (a generated program never compares values of two different types): checked on 200 programs for each of 12 seeds. `semantics.test.ts` found no disagreement between Lean and Node on 200 programs with 20 runs per function.
+
+📝 Important notes:
+- "1. Fixed-value literals carry the optional `type` key of decision 8: { kind: 'str', value, type: <choice name> }. The step goal, written earlier, shows them without it. Ids have no `type`. Coverage uses the key to tell the two apart, and an untyped literal next to a choice parameter still counts as cmp:choice. Anything that reads generated programs, such as packages/cli/src/programs, will now see this key; I did not check that code."
+- "2. I added a constant the step did not mention, DIVISION_WEIGHT = 6, for `/` and `%` on a NonZero and for `err`. With the two new types, `err` and `bin:mod` fell to 0 in the 200 programs of seed 1, and the step requires every existing key to stay above 0. Weight 3 still left bin:mod at 0."
+- "3. The margin for `err` is thin. With the final weight seed 1 has err=1, and over seeds 1 to 8 it ranges from 0 (seed 5) to 7. The weight barely moves it, because few places can build a DivisionByZero. A later change to the generator can bring it back to 0 at seed 1 and fail both coverage tests. On the same 8 seeds cmp:text is 30 to 57, cmp:choice 26 to 37 and match:choice 73 to 83."
+- "4. Generated programs differ from before for the same seed, so any numbers pinned to them elsewhere, such as packages/cli/programs/shares.json, may move. I did not run or check those."
+- "5. semantics.test.ts pinned no seed-dependent numbers. I only added the three new keys to its list of expected keys."
+
+🔍 Considerations for next steps:
+- A later change to the generator can turn the coverage tests red through `err`.
+- Not covered: brands with a text base; `equals` directly on two texts or two fixed values; no test asserts that text inside compared records and arrays is generated; the smallest budget that forces a default on a choice match has no test of its own.
+---
+
+---
+**Progress Update - Step s5** (2026-12-28)
+
+✅ Completed
+- The property input generator holds, checks and repairs ids and fixed text; `texts` is exported from `@zodac/drt`.
+- Files: `packages/properties/src/inputs.ts`, `packages/properties/tests/inputs.test.ts`, `packages/drt/src/index.ts`.
+- 8 tests added or updated. `make step-test` on `inputs.test.ts`: 34 passed. `make step-check`: passed.
+- Invariant (every input handed to Lean is readable for its type): holds with the exception the implementer names as unchanged by this step. Values from a module's own inputs file are not checked when the statement has no hypotheses, or when all tries for a draw fail and the fallback is used.
+
+📝 Important notes:
+- "1. The goal mentions a 'match' case in evaluation, but `placeOf` had none; only `repair` did. I added one. Both now use one helper, `armOf`, so matches on unions are evaluated too, where they were Unknown before. For a function whose body matches on a union, the same seed can therefore give different inputs. The four pinned seed hashes in inputs.test.ts still pass, but none of them contains a match, and I could not run tests outside this file."
+- "2. When several choices declare the current value, the 'ne' repair picks one of them at random. A value of the wrong type is refused by `readable`, and another input is drawn."
+- Seven of the eight new tests were run before the implementation and failed. The eighth, on union matches, was added afterwards and was never seen failing.
+
+🔍 Considerations for next steps:
+- Not covered by a test: a choice declared with one value; a match on a choice missing from the statement's types; a repair never changes the matched variable to reach another arm; a body that reads a fixed text through a field is written with `let`, which is still neither evaluated nor repaired; near misses move ints only.
+---
+
+---
+**Progress Update - Step s6** (2026-12-28)
+
+✅ Completed
+- Six shapes with text in the generator of random TypeScript programs.
+- Files: `packages/cli/src/programs/shapes-text.ts` (new), `program.ts`, `world.ts`, `generate.ts`, `shapes-lists.ts`; in `packages/cli/tests/programs/`: `shapes-text.test.ts` (new), `shapes.theorem.ts.txt`, `program.test.ts`, `world.test.ts`, `generate.test.ts`, `shapes-lists.test.ts`.
+- 30 tests added or updated. `make step-test`: 6 test files, 168 passed. `make step-check`: passed.
+- Number for `pnpm programs update --programs`: 290. It holds every one of the 79 shapes at least 20 times (seed 1). `shares.json` was not written.
+
+📝 Important notes:
+- "1. Addition the plan does not name: world.record() gives a record that holds an id only to a caller that asks for an id. Otherwise the existing shape record-build could be given such a record and would throw, because no id can be made up for the field (shapes-values.ts was not in my files). The effect is that the existing shapes never work on records with an id field, so the random programs do not cover, for example, a spread update or a filter over records with ids. Records with a choice field are shared with every shape. A test in world.test.ts covers the rule. Class: Undo."
+- "2. shapes-text.ts imports `shape` and `local` from shapes-lists.ts, where I exported them, instead of adding a third copy."
+- "3. run.test.ts needed no change. All six new reference examples are proven in Lean and agree with Node, and the 12 generated programs it runs are judged. Whether the new shapes prove across all 290 random programs is not measured yet: `pnpm programs update` will show it."
+- "4. step-check reformatted world.ts after the step-test run (formatting only); step-test was not repeated after that."
+
+🔍 Considerations for next steps:
+- Run `pnpm programs update --programs 290`. A lower share needs a decision of the developer.
+---
+
+---
+**Progress Update - Step s7** (2026-12-28)
+
+✅ Completed
+- A test that broken ids behave like valid ones: `packages/drt/tests/broken-text.test.ts` (new).
+- 77 tests added or updated. `make step-test` on that file: 77 passed. `make step-check`: passed.
+
+📝 Important notes:
+- "1. The plan keeps calls whose strings are all in TEXT_IDS or among choice values. Union tags such as 'team-lead' and 'Hold' are strings too but not choice values, so every call passing a union would have been dropped, and isLead, which takes an id, could never reach 100. The test therefore also counts the unions' tags as fixed values, and asserts that no tag or choice value is in TEXT_IDS. It reads the tags with shapesOf from packages/drt/src/pool.ts, which I imported without reading, as it was not in the read list; the test asserts that 'team-lead' is among the values found."
+- "2. The number of runs is a fixed 1000 per function and instantiation, with an assertion that at least 100 calls are kept, not a loop that raises it. Whether a function takes an id is read from its drawn calls (any string in TEXT_IDS), not from its parameter types. Functions without an id must keep at least 1 call."
+- "3. applyTo is the only function of the fixture left out for having a function type."
+
+🔍 Considerations for next steps:
+- None reported beyond the notes above.
+---
+
+---
+**Progress Update - Run** (2026-12-28)
+
+✅ Completed
+- All 7 steps reported `done`.
+- Gate verdict: green, with no failures and no unexpected files. The verdict does not list the commands the gate ran, and reports no repair round.
+- Acceptance report: `gaps`, all findings graded `note`. They are declared deviations, not failures.
+
+📝 Important notes:
+- Plan, Success Criterion 6 ("`zodac test` finds a counterexample to a wrong rule about ids"): supported but not demonstrated. No step goal names a test or run that shows it, and nothing in the run's diff takes a false rule about ids and shows a counterexample. The new Lean tests on `text_binder`, `choice_binder` and `choice_in_list` use true theorems; the one new failing case, `named` in `readBack`, is about a fixed text value, not an id.
+- s1: the first weight in `texts()` is 30, not 6, so about 6% of drawn ids are unusual text instead of 25%. This affects every differential and property test that draws ids.
+- s3: the second print of `printProperty` is for the developer to confirm, since the step is class migrate and touches decision 6. A property matching on a Lean word such as `open` now prints `State.open` with no section and no note, so it can be approved.
+- s4: choice literals carry the `type` key of decision 8. `DIVISION_WEIGHT = 6` was added; `err` is 1 at seed 1 and 0 at seed 5.
+- s5: matches on unions are now evaluated too, so the same seed can give different inputs for properties whose functions match on a union.
+- s6: `World.record()` returns a record with an id field only to a caller that asks for an id, so the existing 73 shapes never work on records that hold an id.
+- s6: `packages/cli/tests/programs/run.test.ts` is unchanged, which the step goal allows.
+- s7: union tags count as known fixed values; the number of runs is fixed at 1000; whether a function takes an id is read from its drawn calls.
+
+🔍 Considerations for next steps:
+- Run `zodac test` once on a wrong rule about ids, to settle Success Criterion 6.
+- Success Criterion 4 needs the shares, written with `pnpm programs update --programs 290`.
+- The developer confirms the s3 change to what is printed.
+- The forged `Encode` instance question from s2 is still open.
+---
+
+---
+**Progress Update - After the run** (2026-12-28)
+
+✅ Completed
+- Shares written with 290 programs: no share is lower, and the six new shapes prove at 100% (criterion 4).
+- Property tests on the generated types of `Acceptance.TextValues`: five wrong rules, three of them about ids, each get a counterexample (criterion 6).
+- Forged `casesOn` and `Encode`: the signing screen refuses a property that reaches a forged `casesOn`. `zodac test` could be misled by an `Encode` instance in a property file, which it now refuses (decision 11).
+- `/simplify`: one test fixture for the shape tests, shared helpers for the text shapes, and `DIVISION_WEIGHT` of s4 replaced by `SCARCE_WEIGHT` on the parameters.
+- Review, two passes: four findings, each fixed with a test. A variable whose name holds `»` could print free text into a statement, and so could one that holds `✝`, which is older than this plan. A hand-written type was explained by its case names. An alias of `Encode` got past the check of decision 11. A fifth, on a variable named like a type, did not hold, and its test stays.
+- The 57 theorems of the golden property files print, freeze and get notes as before the run.
+
+🔍 Considerations for next steps:
+- Decisions 12 and 13 are open.
+- The committed results of `zodac drt`, `zodac test` and `zodac mutate` are stale, since Zodac changed after them.
+---

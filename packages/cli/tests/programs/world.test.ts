@@ -276,6 +276,89 @@ test('a value of a type written by hand is a variable of that type, or refused',
   expect(() => world.value(type, [])).toThrow('OrderedMap<bigint>')
 })
 
+test('a choice has three or four different values, two of them no plain names, and is reused about half of the time', () => {
+  const special = ['in-progress', 'people:read', '2xx', 'open', 'not found']
+  const seen = new Set<string>()
+  let reused = 0
+  for (const seed of seeds(100)) {
+    const world = worldOf(seed)
+    const [first, second] = [world.choice(), world.choice()]
+    if (first === second) reused += 1
+    for (const { name, values } of [first, second]) {
+      expect([3, 4]).toContain(values.length)
+      expect(new Set(values).size).toBe(values.length)
+      expect(values.filter((value) => special.includes(value))).toHaveLength(2)
+      const text = `export type ${name} = ${values.map((value) => `'${value}'`).join(' | ')}`
+      expect(world.program().types).toContainEqual({ name, text, uses: [] })
+      for (const value of values) seen.add(value)
+    }
+  }
+  expect(special.filter((value) => !seen.has(value))).toEqual([])
+  expect(reused).toBeGreaterThan(25)
+  expect(reused).toBeLessThan(75)
+})
+
+test('an id is a string or the one brand of the program', () => {
+  const branded = seeds(50).flatMap((seed) => {
+    const world = worldOf(seed)
+    const names = seeds(10).map(() => typeText(world.idType()))
+    const brands = names.filter((name) => name !== 'string')
+    expect(new Set(brands).size).toBeLessThanOrEqual(1)
+    const [brand] = brands
+    expect(world.program().types).toEqual(brand === undefined ? [] : [{ name: brand, text: `export type ${brand} = Brand<string, '${brand}'>`, uses: [] }])
+    return brands
+  })
+  expect(branded.length).toBeGreaterThan(150)
+  expect(branded.length).toBeLessThan(350)
+})
+
+test('a value of a choice is a read or one of its values in quotes', () => {
+  const world = worldOf(6)
+  const type = world.choice()
+  const quoted = type.values.map((value) => `'${value}'`)
+  const written = new Set(seeds(200).map(() => world.value(type, [{ name: 'state', type }])))
+  expect([...written].toSorted()).toEqual([...quoted, 'state'].toSorted())
+})
+
+test.each<Type>([{ kind: 'id' }, { kind: 'id', name: 'WorkerId' }])('a value of the id %j is a read, or refused', (type) => {
+  const world = worldOf(7)
+  const scope: Scope = [{ name: 'hold', type: { kind: 'record', name: 'Hold', fields: [{ name: 'owner', type }] } }]
+  expect(new Set(seeds(20).map(() => world.value(type, scope)))).toEqual(new Set(['hold.owner']))
+  expect(() => world.value(type, [])).toThrow(`no value of the type ${typeText(type)} is in scope`)
+})
+
+test('a record with an id is given only to who asks for an id, because nobody else can write one', () => {
+  for (const seed of seeds(50)) {
+    const world = worldOf(seed)
+    const id = world.idType()
+    const { type } = world.record(id, int)
+    const other = world.record(int).type
+    expect(other).not.toBe(type)
+    expect(() => world.value(other, [])).not.toThrow()
+    expect(world.record(id).type).toBe(type)
+  }
+})
+
+test('the frontend accepts choices and ids wherever a value fits, for 100 seeds', { timeout: 120_000 }, () => {
+  const programs = seeds(100).map((seed) => {
+    const world = worldOf(seed)
+    const choice = world.choice()
+    const { type: holder } = world.record(choice, nullable(choice), array(choice), int)
+    for (const type of [choice, holder, nullable(choice), array(choice), array(holder)]) {
+      const params = [local(world, holder), local(world, choice)]
+      declare(world, { params, result: type, body: `  return ${world.value(type, params)}` })
+    }
+    const id = world.idType()
+    const { type: owned } = world.record(id, int)
+    for (const type of [id, owned, nullable(id), array(id)]) {
+      const params = [local(world, owned), local(world, id)]
+      declare(world, { params, result: type, body: `  return ${world.value(type, params)}` })
+    }
+    return world.program()
+  })
+  expect(reports(programs).slice(0, 5)).toEqual([])
+})
+
 test('the same seed writes the same program', () => {
   const written = (seed: number) => {
     const world = worldOf(seed)

@@ -57,6 +57,9 @@ test('eval agrees with Node on 200 generated programs, and every expression kind
       'cmp:ge',
       'cmp:eq',
       'cmp:ne',
+      'cmp:text',
+      'cmp:choice',
+      'match:choice',
     ]),
   )
 }, 600000)

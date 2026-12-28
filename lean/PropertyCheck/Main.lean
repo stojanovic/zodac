@@ -47,17 +47,17 @@ private def generatedFunctions (modules : List GeneratedModule) : IO (Std.HashMa
 private def attempt (act : IO α) : IO (Except String α) := do
   try return .ok (← act) catch e => return .error (toString e)
 
-/-- `printing` is the toolchain with its notation, and is there when the file is to be printed. -/
-private def fileJson (session : StatementCheck.Session) (printing : Option Environment) (file : CheckedFile) : IO (List (String × Json)) := do
+/-- `printer` makes one from the file's environment, and is there when the file is to be printed. -/
+private def fileJson (printer : Option (Environment → Printer)) (file : CheckedFile) : IO (List (String × Json)) := do
   let theorems ← file.theorems.zipIdx.mapM fun (t, i) => do
     let some d := t.description | return Json.mkObj [("name", t.name), ("reasons", toJson t.reasons)]
     let fields : List (String × Json) := [("name", t.name), ("reasons", toJson t.reasons), ("freeze", d.text), ("statement", d.statement),
       ("items", .arr (d.items.map fun i => .mkObj [("kind", i.kind), ("name", toString i.name), ("text", i.text)])),
       ("assumes", .arr (d.assumed.map fun (n, text) => .mkObj [("name", toString n), ("text", text)]))]
-    let some toolchain := printing | return .mkObj fields
+    let some printer := printer | return .mkObj fields
     unless t.reasons.isEmpty do return .mkObj fields
     -- A property that cannot be shown cannot be approved either, and says nothing of the others.
-    let (text, notes) ← try printProperty ⟨toolchain, session.replayer, file.env⟩ d t.name.toName s!"property_{i + 1}"
+    let (text, notes) ← try printProperty (printer file.env) d t.name.toName s!"property_{i + 1}"
       catch e => pure ("", #[s!"it cannot be printed: {e}"])
     return .mkObj (fields ++ [("print", .str text), ("notes", toJson notes)])
   return [("lean", Lean.versionString), ("theorems", .arr theorems.toArray)]
@@ -70,11 +70,13 @@ private unsafe def run (request : Request) : IO UInt32 := do
     return (f, ← attempt (checkFile session generated f.module.toName f.theorems))
   -- Every verdict and every text to hash exists before the first extension is filled or initializer run.
   let printing ← if request.files.any (·.print) then some <$> printingToolchain else pure none
+  let printer := printing.map fun toolchain env =>
+    { toolchain, replayer := session.replayer, env, generated := request.generated.map (·.module.toName) : Printer }
   let mut code : UInt32 := 0
   for (f, result) in checked do
     let described ← attempt do
       let file ← IO.ofExcept result
-      return (← fileJson session (if f.print then printing else none) file, file.theorems.all (·.reasons.isEmpty))
+      return (← fileJson (if f.print then printer else none) file, file.theorems.all (·.reasons.isEmpty))
     let (fields, fileCode) : List (String × Json) × UInt32 := match described with
       | .ok (fields, true) => (fields, 0)
       | .ok (fields, false) => (fields, 1)

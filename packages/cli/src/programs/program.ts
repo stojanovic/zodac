@@ -3,6 +3,9 @@ import { STDLIB_NAMES } from '@zodac/frontend'
 export type Type =
   | { readonly kind: 'int' }
   | { readonly kind: 'bool' }
+  /** A `string`, or the brand of that name. */
+  | { readonly kind: 'id'; readonly name?: string }
+  | ChoiceType
   | RecordType
   | UnionType
   | { readonly kind: 'nullable'; readonly of: Type }
@@ -10,6 +13,7 @@ export type Type =
   /** Anything a shape writes by hand, such as `Result<bigint, Refusal>`. */
   | { readonly kind: 'text'; readonly text: string }
 export type Field = { readonly name: string; readonly type: Type }
+export type ChoiceType = { readonly kind: 'choice'; readonly name: string; readonly values: readonly string[] }
 export type RecordType = { readonly kind: 'record'; readonly name: string; readonly fields: readonly Field[] }
 export type UnionType = {
   readonly kind: 'union'
@@ -36,6 +40,9 @@ export function typeText(type: Type): string {
       return 'bigint'
     case 'bool':
       return 'boolean'
+    case 'id':
+      return type.name ?? 'string'
+    case 'choice':
     case 'record':
     case 'union':
       return type.name

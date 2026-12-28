@@ -7,6 +7,7 @@ import { generateProgram, SHAPES, SHAPES_PER_PROGRAM } from '../../src/programs/
 import { type Program, printProgram } from '../../src/programs/program.ts'
 import { randomFrom } from '../../src/programs/random.ts'
 import { LIST_SHAPES } from '../../src/programs/shapes-lists.ts'
+import { TEXT_SHAPES } from '../../src/programs/shapes-text.ts'
 import { VALUE_SHAPES } from '../../src/programs/shapes-values.ts'
 
 const SEED = 1
@@ -18,9 +19,10 @@ fs.mkdirSync(path.join(dir, 'node_modules/@zodac'), { recursive: true })
 fs.symlinkSync(path.resolve(import.meta.dirname, '../../../stdlib'), path.join(dir, 'node_modules/@zodac/stdlib'))
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
 
-test('SHAPES has every shape once, values first', () => {
-  expect(SHAPES).toEqual([...VALUE_SHAPES, ...LIST_SHAPES].map((writer) => writer.shape))
-  expect(new Set(SHAPES).size).toBe(73)
+test('SHAPES has every shape once: values, then lists, then texts', () => {
+  expect(SHAPES).toEqual([...VALUE_SHAPES, ...LIST_SHAPES, ...TEXT_SHAPES].map((writer) => writer.shape))
+  expect(SHAPES).toHaveLength(79)
+  expect(new Set(SHAPES).size).toBe(79)
 })
 
 test('the frontend accepts 300 programs of one seed', { timeout: 300_000 }, () => {
@@ -64,14 +66,14 @@ test('a program has the shapes of its six slots in the deck, also where one roun
   }
 })
 
-test('260 programs have every shape at least 20 times', () => {
-  const written = run(SEED, 260).flatMap((program) => program.functions.map((fn) => fn.shape))
+test('290 programs have every shape at least 20 times', () => {
+  const written = run(SEED, 290).flatMap((program) => program.functions.map((fn) => fn.shape))
   const counts = SHAPES.map((shape) => ({ shape, count: written.filter((other) => other === shape).length }))
   expect(counts.filter(({ count }) => count < 20)).toEqual([])
 })
 
 test('no program has a function twice, by name or by shape, and every shape is a known one', () => {
-  for (const program of run(SEED, 260)) {
+  for (const program of run(SEED, 290)) {
     const names = program.functions.map((fn) => fn.name)
     expect(new Set(names).size).toBe(names.length)
     expect(shapesIn(program).size).toBe(names.length)

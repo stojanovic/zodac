@@ -3,6 +3,7 @@ import PropertyFixtures.Ambiguous
 import PropertyFixtures.ForgedAxioms
 import PropertyFixtures.Misleading
 import PropertyFixtures.Patterns
+import PropertyFixtures.Quoted
 import PropertyFixtures.ReplacedAxiom
 import PropertyFixtures.Variants
 import Golden.CreditWallet.Properties
@@ -117,11 +118,11 @@ private def goldenAssumptions (session : StatementCheck.Session) : IO Unit := do
 
 /-! ## Printing -/
 
-private def printed (session : StatementCheck.Session) (toolchain : Environment) (generated : Std.HashMap Name Name) (module home : Name) (names : List String) :
-    IO (List (String × List String)) := do
+private def printed (session : StatementCheck.Session) (toolchain : Environment) (generated : Std.HashMap Name Name) (module home : Name) (names : List String)
+    (types : List Name := []) : IO (List (String × List String)) := do
   let file ← checkFile session generated module (named home names)
   file.theorems.mapM fun t => do
-    let (text, notes) ← printProperty ⟨toolchain, session.replayer, file.env⟩ (← described "print" t) t.name.toName "property_1"
+    let (text, notes) ← printProperty ⟨toolchain, session.replayer, file.env, types⟩ (← described "print" t) t.name.toName "property_1"
     return (text, notes.toList)
 
 private def unread (what : String) : String := s!"{what} is printed in a form that Lean cannot read"
@@ -187,6 +188,44 @@ private def misleadingPrints (session : StatementCheck.Session) (toolchain : Env
     catch e => pure e.toString
   unless refused.contains "nonNegative was made by a macro" do throw (.userError s!"by_macro: {refused}")
 
+-- A quoted value is explained above the statement. Any other name in quotes keeps the notes, which prevent an approval.
+private def quotedPrints (session : StatementCheck.Session) (toolchain : Environment) : IO Unit := do
+  let home := `PropertyFixtures.Quoted
+  let peopleRead := "  «people:read» is the text \"people:read\"\n"
+  let inProgress := "  «in-progress» is the text \"in-progress\"\n"
+  let explained : List (String × List String) := [
+    ("direct", ["p ≠ Permission.«people:read»\n"]),
+    ("through_def", ["  | Permission.«people:read» => true\n  | Permission.«in-progress» => false\n", "p = Permission.«in-progress»\n"]),
+    ("in_list", ["[Permission.«people:read», Permission.«in-progress»]"])]
+  let prints ← printed session toolchain {} home home (explained.map (·.1)) [home]
+  for ((name, shows), print) in explained.zip prints do
+    expectPrint name print shows []
+    let start := s!"VALUES IN QUOTES\n\n{peopleRead}{inProgress}\nTYPES\n\ninductive Permission : Type where\n  | read\n  | «people:read»\n  | «in-progress»\n"
+    unless print.1.startsWith start do throw (.userError s!"{name}: expected at the start {start}\nin\n{print.1}")
+  let imitates := "a name is written in quotes, so it may imitate other syntax"
+  let kept : List (String × List String × List String) := [
+    ("beside_name", ["«0 ≤ balance ∧ True»", "Permission.«in-progress»"], ["unexpected characters: U+ab, U+bb", imitates]),
+    ("accented", ["Drink.«café au lait»"], ["unexpected characters: U+ab, U+e9, U+bb", imitates]),
+    ("with_argument", ["Shift.«on-call» (1 : Int)"], ["unexpected characters: U+ab, U+bb", imitates]),
+    -- A word of Lean's own needs quotes only where its type is left off.
+    ("keyword", ["  | open\n", "s = State.open)"], []),
+    ("keyword_case", ["  | State.open => true\n"], []),
+    ("pattern_name", ["  | closed => True\n"],
+      ["in Ended: closed is a variable that fits every value, not the case closed", unread "Ended", "unexpected characters: U+ab, U+bb", imitates]),
+    ("same_part",["def Other.«in-progress» : Permission :=\n", "p ≠ Other.«in-progress» ∧ p ≠ Another.«in-progress»\n"], ["unexpected characters: U+ab, U+bb", imitates]),
+    ("same_field", ["g.«people:read» = true"], ["unexpected characters: U+ab, U+bb", imitates]),
+    ("raw_quotes", ["p ≠ Permission.«in-progress»"], [differs "property_1", "unexpected characters: U+ab, U+bb", imitates]),
+    ("raw_variable", ["-/ : p = Permission.«in-progress»"], ["unexpected characters: U+ab, U+bb", imitates]),
+    ("marked_variable", ["(amount /- is never negative ✝ -/ : Int)"], ["a name holds ✝, so it is printed without quotes and may imitate other syntax"]),
+    ("shadowed", ["Permission.«people:read» = true"], ["unexpected characters: U+ab, U+bb", imitates])]
+  let prints ← printed session toolchain {} home home (kept.map (·.1)) [home]
+  for ((name, shows, notes), print) in kept.zip prints do
+    expectPrint name print shows notes
+    if print.1.contains "VALUES IN QUOTES" then throw (.userError s!"{name}: a section in\n{print.1}")
+  -- A type written by hand can encode a case as any other text.
+  for print in ← printed session toolchain {} home home (explained.map (·.1)) do
+    expectPrint "written by hand" print [] ["unexpected characters: U+ab, U+bb", imitates]
+
 -- Recursive helpers print as their source, by structural and by well-founded recursion, with one parameter and with two.
 private def recursivePrints (session : StatementCheck.Session) (toolchain : Environment) : IO Unit := do
   let cases : List (String × String) := [
@@ -231,6 +270,7 @@ private def matchPrints (session : StatementCheck.Session) (toolchain : Environm
   for test in [rejection, absentModule, freezing, ambiguousNames, generatedModules, goldenAssumptions] do test session
   let toolchain ← printingToolchain
   misleadingPrints session toolchain
+  quotedPrints session toolchain
   recursivePrints session toolchain
   matchPrints session toolchain
 

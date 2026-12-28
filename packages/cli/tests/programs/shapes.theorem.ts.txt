@@ -1,4 +1,5 @@
 import {
+  type Brand,
   type Checked,
   type DivisionByZero,
   type OrderedMap,
@@ -33,6 +34,9 @@ export type Refusal = { readonly kind: 'tooHigh'; readonly allowed: bigint } | {
 export type Tier = { readonly kind: 'base'; readonly amount: bigint } | { readonly kind: 'plus'; readonly bonus: bigint; readonly inner: Tier }
 export type Points = Checked<bigint, 'Points'>
 export type Offer = { readonly line: Line | null; readonly rate: bigint | null; readonly least: bigint; readonly bulk: boolean | null }
+export type WorkerId = Brand<string, 'WorkerId'>
+export type State = 'open' | 'in-progress' | 'people:read' | '2xx'
+export type Hold = { readonly worker: WorkerId; readonly state: State; readonly hours: bigint }
 
 // arithmetic
 export function lineTotal(line: Line, rate: bigint): bigint {
@@ -529,4 +533,44 @@ export function largeFixed(discount: Discount, least: bigint): bigint {
 // tag-through-field
 export function openTotal(order: Order): bigint {
   return order.status.kind === 'active' ? order.total : 0n
+}
+
+// id-compared
+export function hoursOf(hold: Hold, worker: WorkerId): bigint {
+  return hold.worker === worker ? hold.hours : 0n
+}
+
+// id-kept
+export function knownWorker(hold: Hold, workers: readonly WorkerId[]): WorkerId | null {
+  return workers.includes(hold.worker) ? hold.worker : null
+}
+
+// choice-switched
+export function stateRank(state: State, base: bigint): bigint {
+  switch (state) {
+    case 'open':
+      return base
+    case 'in-progress':
+      return base + 1n
+    case 'people:read':
+      return base * 2n
+    case '2xx':
+      return 0n
+  }
+}
+
+// choice-compared
+export function isStarted(hold: Hold, confirmed: boolean): boolean {
+  return hold.state === 'in-progress' && confirmed
+}
+
+// choice-or-null
+export function stateWithin(hold: Hold, most: bigint): State | null {
+  if (hold.hours > most) return null
+  return hold.state
+}
+
+// choice-in-list
+export function hasOpenOr(states: readonly State[], state: State): boolean {
+  return states.includes('open') || states.includes(state)
 }

@@ -63,10 +63,13 @@ function awkwardStandIn(world: World, shape: string): FunctionDecl {
   world.declareType({ name: brand, text: `export type ${brand} = Brand<bigint, '${brand}'>`, uses: [] })
   const branded: Type = { kind: 'text', text: brand }
   const { type: record } = world.record(int, world.union('payload'))
+  const id: Type = { kind: 'id' }
   const types = [
     int,
     bool,
     branded,
+    id,
+    world.choice(),
     record,
     world.union('plain'),
     { kind: 'nullable', of: int },
@@ -77,7 +80,7 @@ function awkwardStandIn(world: World, shape: string): FunctionDecl {
     .shuffled(types)
     .slice(0, world.random.int(0, types.length))
     .map((type) => local(world, type))
-  const result = world.random.pick(types.filter((type) => type !== branded))
+  const result = world.random.pick(types.filter((type) => type !== branded && type !== id))
   return declareStandIn(world, shape, { params, result, body: world.value(result, []) })
 }
 

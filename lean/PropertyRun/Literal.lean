@@ -34,7 +34,10 @@ partial def literal (t : Expr) (j : Json) : MetaM Expr := do
     if ← ofExcept (readBool (← field "ok")) then return mkApp3 (mkConst ``Except.ok [0, 0]) e a (← literal a (← field "value"))
     return mkApp3 (mkConst ``Except.error [0, 0]) e a (← literal e (← field "error"))
   | _ =>
-    for s in ← shapesOf t do
+    if let some texts ← textsOf? t then
+      if let some (ctor, _) := texts.find? fun (_, text) => j == .str text then
+        return mkAppN (mkConst ctor t.getAppFn.constLevels!) t.getAppArgs
+    else for s in ← shapesOf t do
       if let some (key, value) := s.tag then
         unless (← field key) == value do continue
       let args ← s.fields.mapM fun (key, ty) => do literal ty (← field key)

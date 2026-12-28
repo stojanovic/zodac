@@ -1,4 +1,5 @@
 import PropertyRun.Mutate
+import PropertyRun.Describe
 import PropertyRun.Fixtures
 import Golden.Decision.Properties
 
@@ -20,6 +21,11 @@ private def only (keys : List String) (line : List (String × Json)) : Json :=
   .mkObj (line.filter (keys.contains ·.1))
 
 private def json (text : String) : IO Json := IO.ofExcept (Json.parse text)
+
+private def expectUntestable (label : String) (line : List (String × Json)) (reason : String) : IO Unit := do
+  expect label (only ["status"] line) (.mkObj [("status", "untestable")])
+  unless (((Json.mkObj line).getObjValAs? String "reason").toOption.getD "").contains reason do
+    throw (.userError s!"{label}: {(only ["reason"] line).compress}")
 
 private def request (text : String) : IO Request := do IO.ofExcept (Request.ofJson (← json text))
 
@@ -69,8 +75,7 @@ private unsafe def fixtures (env : Environment) : IO Unit := do
       ("extern_override", "it has @[extern]"), ("partial_function", "opaque or partial"), ("csimp_override", "is @[csimp]"),
       ("unproven_instance", "it rests on sorryAx"), ("function_binder", "cannot be read"), ("exists_conclusion", "no Decidable instance")] do
     let line ← runFixture env s!"\{\"theorem\":\"{name}\",\"inputs\":[]}"
-    expect name (only ["status"] line) (← json "{\"status\":\"untestable\"}")
-    unless ((only ["reason"] line).compress).contains reason do throw (.userError s!"{name}: {(only ["reason"] line).compress}")
+    expectUntestable name line reason
 
 -- A failing case and the counterexample carry the same text.
 private unsafe def failingCase (env : Environment) : IO Unit := do
@@ -142,6 +147,109 @@ theorem arm (n : Int) (o : Option Int) (h : 0 < n) : match o with | some v => v 
     let decided ← inMeta env (kernelDecides info.type (← IO.ofExcept (← json input).getArr?))
     expect s!"{name} {input}" (toJson decided) (toJson expected)
 
+private def statementOf (env : Environment) (name : Name) : IO Expr := do
+  let some info := env.find? name | throw (.userError s!"no {name}")
+  return info.type
+
+private unsafe def textAndChoices (env : Environment) : IO Unit := do
+  let keys := ["status", "held", "failed", "noPremise", "invalid", "firstInvalid", "hypotheses"]
+  let ids ← runFixture env r#"{"theorem":"text_binder","inputs":[["w-1","w-1"],["w-1","w-2"],["",""],["w-1",7]]}"#
+  expect "text" (only keys ids) (← json r#"{"status":"tested","held":2,"failed":0,"noPremise":0,"invalid":1,
+    "firstInvalid":"argument 1: expected a string, got 7","hypotheses":[{"text":"a = b","firstUnmet":1}]}"#)
+  let choice ← runFixture env r#"{"theorem":"choice_binder","inputs":[["in-person"],["mail"],["phone"],["«in-person»"],["Mail"],[""],[null],[{}]]}"#
+  expect "choice" (only keys choice) (← json r#"{"status":"tested","held":1,"failed":0,"noPremise":0,"invalid":6,
+    "firstInvalid":"argument 0: no variant has this tag: \"phone\"","hypotheses":[{"text":"c ≠ PropertyRun.Channel.mail","firstUnmet":1}]}"#)
+  let nested ← runFixture env r#"{"theorem":"choice_in_list","inputs":[[["mail","in-person"],"mail"],[[],"mail"],[[],null],
+    [["mail"],"in-person"],[["mail","phone"],"mail"],[[],"phone"]]}"#
+  expect "choices in a list" (only keys nested) (← json r#"{"status":"tested","held":2,"failed":0,"noPremise":0,"invalid":2,
+    "firstInvalid":"argument 0: no variant has this tag: \"phone\"","hypotheses":[{"text":"o = some PropertyRun.Channel.mail","firstUnmet":2}]}"#)
+  let described (name : Name) : IO Json := do inMeta env (describe (← statementOf env name))
+  expect "text described" (← described ``text_binder) (← json r#"{"binders":[{"name":"a","type":{"kind":"text"}},{"name":"b","type":{"kind":"text"}}],
+    "hypotheses":[{"kind":"cmp","op":"eq","left":{"kind":"var","name":"a"},"right":{"kind":"var","name":"b"}}],"types":[]}"#)
+  expect "choice described" (← described ``choice_binder) (← json r#"{"binders":[{"name":"c","type":{"kind":"choice","name":"PropertyRun.Channel"}}],
+    "hypotheses":[{"kind":"cmp","op":"ne","left":{"kind":"var","name":"c"},"right":{"kind":"str","value":"mail"}}],
+    "types":[{"kind":"choice","name":"PropertyRun.Channel","values":["mail","in-person"]}]}"#)
+  let atInput (text : String) : IO (Option Bool) := do
+    inMeta env (kernelDecides (← statementOf env ``choice_binder) #[.str text])
+  expect "choice in the kernel" (toJson (← atInput "in-person")) (toJson (some true))
+  expectError "no such choice in the kernel" (atInput "phone") "no variant of PropertyRun.Channel matches \"phone\""
+
+-- What is read encodes to the JSON it was read from, also where a constructor has the name of another one's text.
+private unsafe def readBack (env : Environment) : IO Unit := do
+  let text := r#"inductive Swapped where | left | right | empty
+  deriving DecidableEq
+instance : Semantics.Encode Swapped := ⟨fun | .left => .str "right" | .right => .str "left" | .empty => .str ""⟩
+theorem echo (s : Swapped) (t : String) (o : Option Swapped) (xs : List Swapped) : s = s ∧ t = t ∧ o = o ∧ xs = xs := by decide
+theorem named (s : Swapped) (h : s ≠ .right) (t : String) (g : t ≠ "a \"b\"") : s = .left := by decide"#
+  let env ← IO.ofExcept (← elaborate env "readBack" text .statements)
+  let inputs ← #[r#"["right","a \"b\" \\ é 😀\n",null,["left","","right"]]"#, r#"["left","","",[]]"#, r#"["","null","left",[""]]"#].mapM fun input => do
+    IO.ofExcept (← json input).getArr?
+  let line ← runTheorem env 0 `echo { name := `echo, inputs, each := true }
+  let cases := inputs.map fun input =>
+    let parts := (#["s", "t", "o", "xs"].zip input).map fun (x, j) =>
+      Json.mkObj [("conjunct", .str s!"{x} = {x}"), ("sides", .str s!"left {j.compress}, right {j.compress}")]
+    Json.mkObj [("outcome", "held"), ("parts", .arr parts)] |>.mergeObj parts[0]!
+  expect "read back" (only ["cases"] line) (.mkObj [("cases", .arr cases)])
+  let named ← statementOf env `named
+  for (input, expected) in [("right", some true), ("", some false), ("left", some true)] do
+    expect s!"kernel {input}" (toJson (← inMeta env (kernelDecides named #[.str input, .str "x"]))) (toJson expected)
+  let judged ← runTheorem env 1 `named { name := `named, inputs := #["right", "", "left"].map fun s => #[.str s, .str "x"] }
+  expect "named" (only ["held", "failed", "hypotheses"] judged) (← json r#"{"held":1,"failed":1,
+    "hypotheses":[{"text":"s ≠ Swapped.right","firstUnmet":1},{"text":"t ≠ \"a \\\"b\\\"\"","firstUnmet":0}]}"#)
+  let description ← inMeta env (describe named)
+  expect "named described" description (← json r#"{"binders":[{"name":"s","type":{"kind":"choice","name":"Swapped"}},{"name":"t","type":{"kind":"text"}}],
+    "hypotheses":[{"kind":"cmp","op":"ne","left":{"kind":"var","name":"s"},"right":{"kind":"str","value":"left"}},
+      {"kind":"cmp","op":"ne","left":{"kind":"var","name":"t"},"right":{"kind":"str","value":"a \"b\""}}],
+    "types":[{"kind":"choice","name":"Swapped","values":["right","left",""]}]}"#)
+
+-- A type whose text does not tell its values apart, or that is text only in part, is refused.
+private unsafe def refusedChoices (env : Environment) : IO Unit := do
+  let text := r#"inductive Blurred where | a | b
+  deriving DecidableEq
+instance : Semantics.Encode Blurred := ⟨fun | .a => .str "x" | .b => .str "x"⟩
+theorem blurred (v : Blurred) : v = v := by decide
+inductive Partly where | a | b (n : Int)
+  deriving DecidableEq
+instance : Semantics.Encode Partly := ⟨fun | .a => .str "a" | .b n => .int n⟩
+theorem partly (v : Partly) : v = v := by decide
+inductive Mixed where | a | b
+  deriving DecidableEq
+instance : Semantics.Encode Mixed := ⟨fun | .a => .str "a" | .b => .null⟩
+theorem mixed (v : Mixed) : v = v := by decide"#
+  let env ← IO.ofExcept (← elaborate env "refusedChoices" text .statements)
+  for (name, reason) in [(`blurred, "two constructors of Blurred are encoded as \"x\""), (`partly, "Partly is not encoded as a record"),
+      (`mixed, "Mixed is not encoded as a record")] do
+    let type ← statementOf env name
+    expectUntestable name.toString (← runTheorem env 0 name { name, inputs := #[#["x"]] }) reason
+    expectError s!"{name} described" (inMeta env (describe type)) reason
+    expectError s!"{name} in the kernel" (inMeta env (kernelDecides type #["x"])) reason
+
+-- With another instance the inputs and the counterexample would name the wrong cases, or leave one out.
+private unsafe def refusedInstances (env : Environment) : IO Unit := do
+  let merged := r#"inductive Toggle where | on | off
+  deriving DecidableEq
+instance : Semantics.Encode Toggle := ⟨fun _ => .record [("kind", .str "on")]⟩
+theorem always_on (t : Toggle) : t = .on := by decide"#
+  let elsewhere (type : String) (encode : String := "Semantics.Encode") := s!"open PropertyRun
+abbrev Mine := Channel
+abbrev Shown (T : Type) := Semantics.Encode T
+instance : {encode} {type} := ⟨fun _ => .str \"mail\"⟩
+theorem swapped (c : Channel) : c = .mail := by decide
+theorem in_list (cs : List Channel) : cs = [] := by decide
+theorem by_result (n : Int) : (if n = 0 then Channel.mail else .«in-person») = .mail := by decide"
+  let foreign := "is not declared in the module of its type"
+  for (text, name, reason) in [(merged, `always_on, "two cases of Toggle are encoded with the tag \"on\""),
+      (elsewhere "Channel", `swapped, foreign), (elsewhere "Channel", `in_list, foreign), (elsewhere "Mine", `swapped, foreign),
+      (elsewhere "Channel" "Shown", `swapped, foreign)] do
+    let env ← IO.ofExcept (← elaborate env "refusedInstances" text .statements)
+    let type ← statementOf env name
+    expectUntestable name.toString (← runTheorem env 0 name { name, inputs := #[] }) reason
+    expectError s!"{name} described" (inMeta env (describe type)) reason
+  -- No input has the type, so the property is tested, and its sides are left out.
+  let env ← IO.ofExcept (← elaborate env "refusedInstances" (elsewhere "Channel") .statements)
+  let result ← runTheorem env 0 `by_result (← request r#"{"theorem":"by_result","each":true,"inputs":[[{"$bigint":"1"}]]}"#)
+  expect "sides" (.arr ((((Json.mkObj result).getObjValAs? (Array Json) "cases").toOption.getD #[]).map fun c => (c.getObjVal? "sides").toOption.getD .null)) (.arr #[""])
+
 /-! ## Mutants of the golden decision module -/
 
 private unsafe def decision (base : Environment) (theorems : List String) (change : String × String) (fn : String) : IO Json := do
@@ -184,6 +292,10 @@ private unsafe def mutants (base : Environment) : IO Unit := do
   parts env
   withoutProofs env
   kernel env
+  textAndChoices env
+  readBack env
+  refusedChoices env
+  refusedInstances env
   mutants env
 
 end PropertyRun.Tests
