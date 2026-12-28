@@ -26,6 +26,7 @@ import { type CallArguments, type Callback, compileFold } from './fold.ts'
 import { compileEmptyMap, compileEntries, compileGet, compileRemove, compileSet, compileSize } from './ordered-map.ts'
 import { fieldType } from './field.ts'
 import { stripParens } from './literal.ts'
+import { mathCall } from './math.ts'
 import { compileErr, compileOk } from './result.ts'
 import { variantFieldType } from './union.ts'
 
@@ -289,6 +290,8 @@ function closed(type: AstType, bindings: ReadonlyMap<string, AstType | undefined
 function compileApply(site: Site, node: ts.CallExpression): Typed | undefined {
   const { ctx, scope, narrowings } = site
   const callee = node.expression
+  const math = scope.has('Math') ? undefined : mathCall(node)
+  if (math !== undefined) return reject(ctx, { code: 'S108', detail: math }, node)
   const fn = ts.isPropertyAccessExpression(callee) ? compileMemberCallee(site, callee) : ctx.compile.expr({ ctx, scope, narrowings }, callee)
   if (fn === undefined) return undefined
   if (fn.type.kind !== 'function') {

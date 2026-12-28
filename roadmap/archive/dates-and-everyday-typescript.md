@@ -138,7 +138,7 @@ Each part starts with a failing test and ends with the gate for what it touched.
 
 ## Progress
 
-All four parts are built. The full gate passed on 2026-12-28, except the build and the install test, which pack committed Lean files and so run after the commit.
+All four parts are built. The full gate passed on 2026-12-28, and after the commit the build and the install test, with a new project that uses the calendar.
 
 - **Proofs:** every function of the configured modules is proven, the calendar with 11 of 11 and the pay periods with 8 of 8. `lean/Golden` is unchanged and all 38 approvals are valid.
 - **Random programs:** 350 instead of 325, so that every shape occurs at least 20 times. No share fell, and the three new shapes are at 100%.

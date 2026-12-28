@@ -1,6 +1,6 @@
 # Subset diagnostics, phase 4
 
-Every rejection carries a stable code, the construct found, why the subset excludes it, and the in-subset rewrite. For every code still in use, the `Reason` and `Rewrite` columns are the exact strings `DIAGNOSTICS` holds. Some reports of S107, S112 and S116 say more about their place instead: which check on a union is missing, which function to write for a constant, or that a name is taken. A retired code keeps its row so older output can still be looked up; the frontend no longer reports it. The lint plugin (plan 1b) reuses these codes.
+Every rejection carries a stable code, the construct found, why the subset excludes it, and the in-subset rewrite. For every code still in use, the `Reason` and `Rewrite` columns are the exact strings `DIAGNOSTICS` holds. Some reports of S100, S107, S108, S112 and S116 say more about their place instead: what to write for `Math.min` or `.sort`, which check on a union is missing, which function to write for a constant, or that a name is taken. A retired code keeps its row so older output can still be looked up; the frontend no longer reports it. The lint plugin (plan 1b) reuses these codes.
 
 | Code | Construct | Reason | Rewrite |
 | --- | --- | --- | --- |

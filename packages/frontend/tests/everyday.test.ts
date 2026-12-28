@@ -196,6 +196,24 @@ test.each([
   expect(found[0]?.[1]).toContain(advice)
 })
 
+test.each([
+  ['Math.min(a, b)', 'min(a, b) from @zodac/stdlib'],
+  ['Math.max(1n, b)', 'max(a, b) from @zodac/stdlib'],
+  ['Math.abs(a - b)', '-n : n'],
+  ['Math.floor(a)', 'a / b'],
+  ['Math.sqrt(a)', 'outside the theorem file'],
+])('%s on whole numbers says what to write, though TypeScript stops first', (call, advice) => {
+  const [[code, rewrite] = []] = rejected(f('a: bigint, b: bigint', 'number', `return ${call}`))
+  expect(code).toBe('S100')
+  expect(rewrite).toContain(advice)
+})
+
+test('Math on numbers names what to write too, and another TypeScript error keeps its own text', () => {
+  const found = rejected(f('a: number, b: number', 'number', 'return Math.min(a, b)'))
+  expect(found.find(([code]) => code === 'S108')?.[1]).toContain('min(a, b) from @zodac/stdlib')
+  expect(rejected(f('a: bigint', 'number', 'return Math.min(missing, 1)'))).toEqual([['S100', 'Fix the TypeScript error first.']])
+})
+
 test('the tag of a union used as a value says to compare it', () => {
   const [[code, rewrite] = []] = rejected(f('pay: Pay, other: Pay', 'boolean', 'const kind = pay.kind', "return kind === 'card'"))
   expect(code).toBe('S112')

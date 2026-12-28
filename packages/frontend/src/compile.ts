@@ -6,6 +6,7 @@ import { type Checked, openFile, ts } from './checker.ts'
 import { brandConstructor } from './constructs/brand.ts'
 import { compileConstant } from './constructs/constant.ts'
 import { loopRecords } from './constructs/loop.ts'
+import { mathArgument } from './constructs/math.ts'
 import { type Context, declareImport, emptyLifting, reject } from './context.ts'
 import { type Diagnostic, type DiagnosticCode, diagnostic, STDLIB_NAMES } from './diagnostics.ts'
 import { compileExpr } from './expressions.ts'
@@ -171,7 +172,10 @@ function tscDiagnostics(checked: Checked, source: string): readonly Diagnostic[]
       return diagnostic('S100', { file: source, line: line + 1, column: character + 1 }, `a ${m[0]} comment`)
     })
   }
-  return checked.diagnostics().map((d) => diagnostic('S100', { file: source, line: d.line, column: d.column }, d.message))
+  return checked.diagnostics().map(({ line, column, message }) => {
+    const position = checked.sourceFile.getPositionOfLineAndCharacter(line - 1, column - 1)
+    return diagnostic('S100', { file: source, line, column, detail: mathArgument(checked.sourceFile, position, message) }, message)
+  })
 }
 
 function sorted(diagnostics: readonly Diagnostic[]): readonly Diagnostic[] {

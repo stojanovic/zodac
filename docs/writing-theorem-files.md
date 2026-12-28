@@ -34,6 +34,7 @@ export function withoutDiscount(order: Order): Order {
 ```
 
 - A condition is a boolean: write `x > 0n`, not `x`.
+- `Math` works only with `number`: in Node, `Math.min(1n, 2n)` throws. Use `min` and `max` from `@zodac/stdlib`, and write `n < 0n ? -n : n` for `Math.abs`.
 - `null` is the only absent value. Test it with `=== null` or use `??`. Put a nullable field in a `const` before you test it, as `discount` above.
 - `===` and `!==` also compare a `T | null` with a value: `order.discount === 5n` is false for `null`. Where a variable equals a value, it is known not to be `null`.
 - A record literal names every field, or spreads one value of the same type first.
