@@ -407,8 +407,8 @@ The foundation delivers 1 to 3 before the run, and its files are in the tree. Th
 9. **More values are rejected than the ten names and `»`.** [Migrate] Approved by the developer. Also `below` and `brecOn` in a union that contains itself, `true__`, `false__`, anything that starts with `encode__` or `text__`, a carriage return, and half of a surrogate pair. **Options**: (a) reject them with S139 (built); (b) let Lean fail on them; (c) a documented suffix later.
 10. **The statement checker reads values only through what the kernel makes.** [Migrate] Approved by the developer. A review forged a `casesOn`, which Lean writes as an ordinary definition, and a wrong function was reported as proven. Unions had the same weakness before this plan. **Options**: (a) the recursor and the primitive projections (built); (b) compare each `casesOn` and projection with Lean's own; (c) leave it, since the translator never writes such a module.
 11. **`zodac test` accepts an `Encode` instance only from the module of its type.** [Migrate] Approved by the developer. A property file could declare its own, and then a wrong claim passed on every input. Two cases of a union with one tag are refused too. **Options**: (a) both checks (built); (b) also refuse a `casesOn` that is not Lean's; (c) leave it. `zodac mutate` cannot tell such an instance apart, as it elaborates the modules together.
-12. **The signing screen writes the type before a quoted case, and explains quoted values of generated types only.** [Migrate] Open. It changes decision 6, which keeps the printed text as it is. **Options**: (a) built; (b) decision 6 to the letter, so a helper that matches on a quoted value cannot be approved; (c) explain bare names in quotes too, which a variable could imitate.
-13. **Nine in ten random ids come from four shared ones, and random programs get more divisors.** [Migrate] Open. **Options**: (a) weights 30, 1, 1: about 22% equal pairs and 6% unusual text (built); (b) the planned 6, 1, 1 and a lower bound in the test: about 16% and 25%.
+12. **The signing screen writes the type before a quoted case, and explains quoted values of generated types only.** [Migrate] Approved by the developer. It changes decision 6, which keeps the printed text as it is. **Options**: (a) built; (b) decision 6 to the letter, so a helper that matches on a quoted value cannot be approved; (c) explain bare names in quotes too, which a variable could imitate.
+13. **Nine in ten random ids come from four shared ones, and random programs get more divisors.** [Migrate] Approved by the developer, with two conditions that are built: fixed cases of unusual ids always run in Lean and Node (`packages/drt/tests/run-sides.test.ts`), and every seed the generator tests use builds a division error. **Options**: (a) weights 30, 1, 1: about 22% equal pairs and 6% unusual text (built); (b) the planned 6, 1, 1 and a lower bound in the test: about 16% and 25%.
 
 ## Open risks for the end-of-run review
 
@@ -674,6 +674,5 @@ Cost: about 6% of drawn ids are now other text (empty, non-ASCII, random ASCII) 
 - The 57 theorems of the golden property files print, freeze and get notes as before the run.
 
 🔍 Considerations for next steps:
-- Decisions 12 and 13 are open.
 - The committed results of `zodac drt`, `zodac test` and `zodac mutate` are stale, since Zodac changed after them.
 ---

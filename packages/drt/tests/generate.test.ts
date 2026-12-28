@@ -909,6 +909,7 @@ test('200 programs pass a function by name to one that applies it, and use every
 test('every program has the declared shape and is well-typed, and every body has at most BODY_SIZE nodes', { timeout: 60_000 }, () => {
   const module = sampleProgramModule({ programs: 200, seed: 13 })
   for (const program of programs(module).values()) checkProgram(program)
+  expect(coverage(module).err).toBeGreaterThan(0)
 })
 
 test('the size budget, not a depth limit, bounds a body: bodies fill most of it and some nest deeper than 4', () => {
@@ -1069,10 +1070,12 @@ test('every cast is the nonZero shape: a non-zero test, the cast of the same val
 
 // One test per seed, so the time limit covers 200 programs and not all 2000. A busy CI runner still needs more than vitest's 5-second default.
 test.for(Array.from({ length: 10 }, (_, k) => 100 + k))(
-  'generation never runs out of choices and stays well-typed from seed %i',
+  'generation never runs out of choices, stays well-typed and builds a division error from seed %i',
   { timeout: 60_000 },
   (seed) => {
-    for (const program of programs(sampleProgramModule({ programs: 200, seed })).values()) checkProgram(program)
+    const module = sampleProgramModule({ programs: 200, seed })
+    for (const program of programs(module).values()) checkProgram(program)
+    expect(coverage(module).err).toBeGreaterThan(0)
   },
 )
 
