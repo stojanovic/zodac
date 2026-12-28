@@ -13,6 +13,7 @@ const NAMES = [
   ...['filter', 'map', 'every-some', 'first-by', 'array-of-unions', 'uncons-recursion', 'head-and-tail-passed', 'countdown', 'ordered-map'],
   ...['ordered-map-built', 'generic-function', 'generic-call', 'call-chain', 'filtered-to-generic', 'branching-map-inside', 'two-empty-maps'],
   ...['two-branching-maps', 'recursion-with-function', 'reduce-widened', 'null-check-in-callback', 'loop-keeps-best'],
+  ...['items-added', 'added-items-measured', 'map-to-other'],
 ]
 const SEEDS = Array.from({ length: 60 }, (_, seed) => seed)
 

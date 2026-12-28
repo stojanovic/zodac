@@ -268,6 +268,102 @@ theorem bestAndCount__correct (orders : List Order) :
     Returns table "bestAndCount" [encode orders] (encode (bestAndCount orders)) :=
   limit_ok.mp (bestAndCount__limit orders)
 
+theorem paidParts__limit (amounts : List Int) (budget : Int) :
+    limit table "paidParts" [encode amounts, encode budget] = .ok (encode (paidParts amounts budget)) := by
+  translation_call paidParts__ast [paidParts__ast, paidParts]
+
+theorem paidParts__correct (amounts : List Int) (budget : Int) :
+    Returns table "paidParts" [encode amounts, encode budget] (encode (paidParts amounts budget)) :=
+  limit_ok.mp (paidParts__limit amounts budget)
+
+theorem addSteps__limit (done : List Step) (amount : Int) (isLate : Bool) :
+    limit table "addSteps" [encode done, encode amount, .bool isLate] = .ok (encode (addSteps done amount isLate)) := by
+  translation_call addSteps__ast [addSteps__ast, addSteps]
+
+theorem addSteps__correct (done : List Step) (amount : Int) (isLate : Bool) :
+    Returns table "addSteps" [encode done, encode amount, encode isLate] (encode (addSteps done amount isLate)) :=
+  limit_ok.mp (addSteps__limit done amount isLate)
+
+theorem countSteps__limit (done : List Step) (isLate : Bool) :
+    limit table "countSteps" [encode done, .bool isLate] = .ok (encode (countSteps done isLate)) := by
+  translation_call countSteps__ast [countSteps__ast, countSteps]
+
+theorem countSteps__correct (done : List Step) (isLate : Bool) :
+    Returns table "countSteps" [encode done, encode isLate] (encode (countSteps done isLate)) :=
+  limit_ok.mp (countSteps__limit done isLate)
+
+theorem addFlags__limit (flags : List Bool) (days : List (Option Int)) (n : Int) :
+    limit table "addFlags" [encode flags, encode days, encode n] = .ok (encode (addFlags flags days n)) := by
+  translation_call addFlags__ast [addFlags__ast, addFlags]
+
+theorem addFlags__correct (flags : List Bool) (days : List (Option Int)) (n : Int) :
+    Returns table "addFlags" [encode flags, encode days, encode n] (encode (addFlags flags days n)) :=
+  limit_ok.mp (addFlags__limit flags days n)
+
+theorem scaled__limit (amount : Amount) (factor : Int) :
+    limit table "scaled" [encode amount, encode factor] = .ok (encode (scaled amount factor)) := by
+  cases amount <;> translation_call scaled__ast [scaled__ast, scaled]
+
+theorem scaled__correct (amount : Amount) (factor : Int) :
+    Returns table "scaled" [encode amount, encode factor] (encode (scaled amount factor)) :=
+  limit_ok.mp (scaled__limit amount factor)
+
+theorem inUnits__limit (amount : Amount) :
+    limit table "inUnits" [encode amount] = .ok (encode (inUnits amount)) := by
+  translation_call inUnits__ast [inUnits__ast, inUnits, scaled__limit]
+
+theorem inUnits__correct (amount : Amount) :
+    Returns table "inUnits" [encode amount] (encode (inUnits amount)) :=
+  limit_ok.mp (inUnits__limit amount)
+
+theorem smallParts__limit (amounts : List Int) :
+    limit table "smallParts" [encode amounts] = .ok (encode (smallParts amounts)) := by
+  translation_call smallParts__ast [smallParts__ast, smallParts]
+
+theorem smallParts__correct (amounts : List Int) :
+    Returns table "smallParts" [encode amounts] (encode (smallParts amounts)) :=
+  limit_ok.mp (smallParts__limit amounts)
+
+theorem roundedDays__limit (days : List Int) :
+    limit table "roundedDays" [encode days] = .ok (encode (roundedDays days)) := by
+  translation_call roundedDays__ast [roundedDays__ast, roundedDays]
+
+theorem roundedDays__correct (days : List Int) :
+    Returns table "roundedDays" [encode days] (encode (roundedDays days)) :=
+  limit_ok.mp (roundedDays__limit days)
+
+theorem nextDays__limit (days : List (Option Int)) :
+    limit table "nextDays" [encode days] = .ok (encode (nextDays days)) := by
+  translation_call nextDays__ast [nextDays__ast, nextDays]
+
+theorem nextDays__correct (days : List (Option Int)) :
+    Returns table "nextDays" [encode days] (encode (nextDays days)) :=
+  limit_ok.mp (nextDays__limit days)
+
+theorem flagsBelow__limit (days : List Int) (most : Int) :
+    limit table "flagsBelow" [encode days, encode most] = .ok (encode (flagsBelow days most)) := by
+  translation_call flagsBelow__ast [flagsBelow__ast, flagsBelow]
+
+theorem flagsBelow__correct (days : List Int) (most : Int) :
+    Returns table "flagsBelow" [encode days, encode most] (encode (flagsBelow days most)) :=
+  limit_ok.mp (flagsBelow__limit days most)
+
+theorem flagsInLoop__limit (days : List Int) :
+    limit table "flagsInLoop" [encode days] = .ok (encode (flagsInLoop days)) := by
+  translation_call flagsInLoop__ast [flagsInLoop__ast, flagsInLoop]
+
+theorem flagsInLoop__correct (days : List Int) :
+    Returns table "flagsInLoop" [encode days] (encode (flagsInLoop days)) :=
+  limit_ok.mp (flagsInLoop__limit days)
+
+theorem scaledAll__limit (amount : Amount) (factors : List Int) :
+    limit table "scaledAll" [encode amount, encode factors] = .ok (encode (scaledAll amount factors)) := by
+  translation_call scaledAll__ast [scaledAll__ast, scaledAll, scaled__limit]
+
+theorem scaledAll__correct (amount : Amount) (factors : List Int) :
+    Returns table "scaledAll" [encode amount, encode factors] (encode (scaledAll amount factors)) :=
+  limit_ok.mp (scaledAll__limit amount factors)
+
 theorem emptyThenEmpty__limit (orders : List Order) :
     limit table "emptyThenEmpty" [encode orders] = .ok (encode (emptyThenEmpty orders)) := by
   translation_call emptyThenEmpty__ast [emptyThenEmpty__ast, emptyThenEmpty]

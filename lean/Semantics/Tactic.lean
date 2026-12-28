@@ -27,6 +27,8 @@ macro_rules
       repeat ((first
         | (rw [Semantics.foldValues_encode _ _ ?_]; rotate_right; focus (intro _ _; translation_step [$ts,*]; done))
         | (rw [Semantics.mapValues_encode _ _ ?_]; rotate_right; focus (intro _; translation_step [$ts,*]; done))
+        -- `simp` writes a boolean out, and `rfl` cannot tell from it that the step gives one.
+        | (rw [Semantics.mapValues_encode (β := Bool) _ _ ?_]; rotate_right; focus (intro _; translation_step [$ts,*]; done))
         | (rw [Semantics.filterValues_encode _ _ ?_]; rotate_right; focus (intro _; translation_step [$ts,*]; done))
         | (rw [Semantics.sortValues_encode _ _ ?_]; rotate_right; focus (intro _; translation_step [$ts,*]; done))
         | (rw [Semantics.everyValues_encode _ _ ?_]; rotate_right; focus (intro _; translation_step [$ts,*]; done))
@@ -41,6 +43,7 @@ macro_rules
   | `(tactic| translation_step [$ts,*]) => `(tactic| (
       try (conv => lhs; simp [translation_simp, -List.foldl_append_eq_append, -Bool.forall_bool, $ts,*, *])
       try translation_callbacks [$ts,*]
+      try translation_decode_call [$ts,*]
       try rfl))
 
 /- Closes the goals left after the callbacks: case splits, then `simp_all`, `omega` and `rfl`. Splitting
@@ -175,6 +178,7 @@ set_option hygiene false in
 macro_rules
   | `(tactic| translation_reads [$ts,*]) => `(tactic| (
       repeat' (first
+        | translation_decode_call [$ts,*]
         | translation_split_read
         | translation_fold_start ((intros; translation_finish [$ts,*]))
         | split)

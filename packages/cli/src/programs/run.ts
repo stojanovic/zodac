@@ -37,7 +37,11 @@ export type RunOptions = {
   readonly runs: number
   readonly seed: number
   readonly nodes: readonly NodeName[]
+  /** Gets a line now and then: a large run takes an hour on a CI runner, and without one it looks stuck. */
+  readonly progress?: (text: string) => void
 }
+
+const PROGRESS_EVERY = 100
 
 const STDLIB = resolve(import.meta.dirname, '../../../stdlib')
 
@@ -75,10 +79,17 @@ async function runIn(dir: string, programs: readonly Runnable[], options: RunOpt
   const generated = [...rendered.values()].flatMap((each) => (each instanceof Error ? [] : [each]))
   const buildDir = join(dir, 'build')
   await mkdir(buildDir)
-  const built = await buildPrograms(generated.map(sourceOf), { lean: config.lean, dir: buildDir, workers: options.workers, timeLimitMs: options.timeLimitMs })
+  const built = await buildPrograms(generated.map(sourceOf), {
+    lean: config.lean,
+    dir: buildDir,
+    workers: options.workers,
+    timeLimitMs: options.timeLimitMs,
+    onBuilt: counter(options, { what: 'built in Lean', total: generated.length }),
+  })
   const results = new Map(generated.map((each, i) => [each.entry.module, built[i]]))
+  const onJudged = counter(options, { what: 'compared with Node', total: programs.length })
 
-  return inParallel(programs, options.workers, async (program): Promise<Outcome> => {
+  const judge = async (program: Runnable): Promise<Outcome> => {
     const { id } = program
     const module = moduleOf(id)
     const text = rendered.get(module)
@@ -95,7 +106,20 @@ async function runIn(dir: string, programs: readonly Runnable[], options: RunOpt
       if (disagreement !== undefined) return { id, kind: 'disagrees', detail: describe(disagreement) }
     }
     return withoutDisagreement(program, text.ast, { result, timeLimitMs: options.timeLimitMs })
+  }
+  return inParallel(programs, options.workers, async (program) => {
+    const outcome = await judge(program)
+    onJudged()
+    return outcome
   })
+}
+
+function counter({ progress }: RunOptions, { what, total }: { readonly what: string; readonly total: number }): () => void {
+  let done = 0
+  return () => {
+    done += 1
+    if (done % PROGRESS_EVERY === 0) progress?.(`${done} of ${total} programs ${what}`)
+  }
 }
 
 const fileName = (id: string): string => `${id}.theorem.ts`

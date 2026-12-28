@@ -131,4 +131,146 @@ elab "translation_fold_start" "(" t:tactic ")" step:(" using " term)? : tactic =
     catch _ => saved.restore
   throwError "no fold starts from an untyped value"
 
+mutual
+
+/-- The `x : type` that `v` encodes, when `v` is an encoding that lost its type: `simp` writes a boolean, a `null` and a
+union's case out, and the record or list around them then matches no `encode`. -/
+private partial def decoded? (type v : Lean.Expr) : MetaM (Option Lean.Expr) := do
+  let v ← instantiateMVars v
+  if v.hasExprMVar then return none
+  if v.isAppOfArity ``Encode.encode 3 then
+    if ← isDefEq (v.getArg! 0) type then return some (v.getArg! 2)
+  let type ← whnf type
+  match type.getAppFnArgs, v.getAppFnArgs with
+  | (``Int, _), (``Value.int, #[n]) => return some n
+  | (``Bool, _), (``Value.bool, #[b]) => return some b
+  | (``String, _), (``Value.str, #[s]) => return some s
+  | (``Option, #[a]), (``Value.null, _) => return some (← mkAppOptM ``Option.none #[a])
+  | (``Option, #[a]), _ => (← decoded? a v).mapM fun x => mkAppM ``Option.some #[x]
+  | (``List, #[a]), (``Value.array, #[items]) =>
+    let some (_, items) := items.listLit? | return none
+    let mut values := []
+    for item in items do
+      let some x ← decoded? a item | return none
+      values := values ++ [x]
+    return some (← mkListLit a values)
+  | (``Int, _), _ | (``Bool, _), _ | (``String, _), _ | (``List, _), _ => return none
+  | (n, params), _ =>
+    let some (.inductInfo info) := (← getEnv).find? n | return none
+    for ctor in info.ctors do
+      let saved ← saveState
+      let made := mkAppN (mkConst ctor type.getAppFn.constLevels!) params
+      let (fields, _, _) ← forallMetaTelescopeReducing (← inferType made)
+      let x := mkAppN made fields
+      if ← (do isEncoding (← whnf (← mkAppM ``Encode.encode #[x])) v) <&&> fields.allM fun f => return !(← instantiateMVars f).hasExprMVar then
+        return some (← instantiateMVars x)
+      saved.restore
+    return none
+
+/-- Whether `v` is `encoded`, the encoding of a constructor, for some values of its fields, which it then assigns. -/
+private partial def isEncoding (encoded v : Lean.Expr) : MetaM Bool := do
+  match encoded.getAppFnArgs, v.getAppFnArgs with
+  | (``Value.record, #[wanted]), (``Value.record, #[given]) =>
+    let (some wanted, some given) := (← pairs? wanted, ← pairs? given) | return false
+    if wanted.length != given.length then return false
+    (wanted.zip given).allM fun ((key, field), (key', value)) => do
+      unless ← isDefEq key key' do return false
+      if field.isAppOfArity ``Encode.encode 3 then
+        let hole ← whnf (field.getArg! 2)
+        if hole.isMVar then
+          let some x ← decoded? (field.getArg! 0) value | return false
+          return ← isDefEq hole x
+      isDefEq field value
+  | _, _ => if encoded.hasExprMVar then return false else isDefEq encoded v
+
+private partial def pairs? (items : Lean.Expr) : MetaM (Option (List (Lean.Expr × Lean.Expr))) := do
+  match (← whnf items).getAppFnArgs with
+  | (``List.nil, _) => return some []
+  | (``List.cons, #[_, item, rest]) =>
+    let (``Prod.mk, #[_, _, key, value]) := (← whnf item).getAppFnArgs | return none
+    return (← pairs? rest).map ((key, value) :: ·)
+  | _ => return none
+
+end
+
+/-- `e`, which joins the lists `a` and `b`, as one written-out list, when both are. In `[null, n]` the second item has the
+type of a number and the first has none, so neither gives the type of the list. -/
+private def written? (e a b : Lean.Expr) : MetaM (Option Simp.Result) := do
+  let itemsOf (v : Lean.Expr) : MetaM (Option (List Lean.Expr)) := do
+    if v.isAppOfArity ``Value.array 1 then return (v.getArg! 0).listLit?.map (·.2)
+    if v.isAppOfArity ``Encode.encode 3 then
+      let some (_, xs) := (v.getArg! 2).listLit? | return none
+      return some (← xs.mapM fun x => mkAppM ``Encode.encode #[x])
+    return none
+  let some xs ← itemsOf a | return none
+  let some ys ← itemsOf b | return none
+  let list ← mkAppM ``Value.array #[← mkListLit (mkConst ``Value) (xs ++ ys)]
+  let expr ← mkAppOptM ``Except.ok #[mkConst ``String, none, list]
+  return some { expr, proof? := some (← mkExpectedTypeHint (← mkEqRefl expr) (← mkEq e expr)) }
+
+@[translation_simp] theorem Value.concat_written (xs ys : List Value) : concatValues (.array xs) (.array ys) = .ok (.array (xs ++ ys)) := rfl
+
+/-- `[...xs, x]` and `[x, ...ys]` where the written-out items lost their type: the other list still has it. -/
+simproc [translation_simp] Value.appendedItems (concatValues _ _) := fun e => withDefault do
+  let_expr concatValues a b := e | return .continue
+  let listOf? (v : Lean.Expr) : MetaM (Option Lean.Expr) := do
+    unless v.isAppOfArity ``Encode.encode 3 do return none
+    let type := v.getArg! 0
+    return if (← whnfR type).isAppOfArity ``List 1 then some type else none
+  let sides ← match ← listOf? a, ← listOf? b with
+    | some type, none => if b.isAppOf ``Value.array then pure ((← decoded? type b).map (a.getArg! 2, ·)) else pure none
+    | none, some type => if a.isAppOf ``Value.array then pure ((← decoded? type a).map (·, b.getArg! 2)) else pure none
+    | _, _ => pure none
+  let some (xs, ys) := sides | return (← written? e a b).elim .continue .visit
+  let proof ← mkAppM ``concatValues_encode #[xs, ys]
+  let some (_, _, result) := (← inferType proof).eq? | return .continue
+  return .visit { expr := result, proof? := some (← mkExpectedTypeHint proof (← mkEq e result)) }
+
+/-- Rewrites with the theorem `proof` of a callee the first call in the goal whose arguments lost their types. -/
+private def rewriteCall (goal : MVarId) (proof : Lean.Expr) : MetaM (Option MVarId) := goal.withContext do
+  let target ← instantiateMVars (← goal.getType)
+  let calls ← IO.mkRef #[]
+  Meta.forEachExpr' target fun e => do
+    if e.isAppOfArity ``limit 3 && !e.hasLooseBVars && !e.hasExprMVar then calls.modify (·.push e)
+    return true
+  for call in ← calls.get do
+    let some (_, given) := (call.getArg! 2).listLit? | continue
+    let saved ← saveState
+    let (xs, _, type) ← forallMetaTelescopeReducing (← inferType proof)
+    if let some (_, callee, result) := type.eq? then
+      if (← takes callee call given) && (← xs.allM fun x => return !(← instantiateMVars x).hasExprMVar) then
+        let proof ← instantiateMVars (mkAppN proof xs)
+        let r ← goal.rewrite target (← mkExpectedTypeHint proof (← mkEq call (← instantiateMVars result)))
+        return some (← goal.replaceTargetEq r.eNew r.eqProof)
+    saved.restore
+  return none
+where
+  /-- Whether `callee`, the call a theorem is about, is `call` for some values, which it then assigns. -/
+  takes (callee call : Lean.Expr) (given : List Lean.Expr) : MetaM Bool := do
+    unless callee.isAppOfArity ``limit 3 do return false
+    let some (_, wanted) := (callee.getArg! 2).listLit? | return false
+    unless wanted.length == given.length && (← isDefEq (callee.getArg! 0) (call.getArg! 0)) do return false
+    unless ← isDefEq (callee.getArg! 1) (call.getArg! 1) do return false
+    (wanted.zip given).allM fun (w, v) => do
+      unless w.isAppOfArity ``Encode.encode 3 do return ← isDefEq w v
+      let some x ← decoded? (← instantiateMVars (w.getArg! 0)) v | return false
+      isDefEq (w.getArg! 2) x
+
+/-- Rewrites a call whose arguments were written out by a case split, as a union passed on whole after a test of its tag,
+which the callee's theorem alone does not match any more. Fails when there is none. -/
+elab "translation_decode_call" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => withMainContext do
+  let mut proofs := #[]
+  for t in ts.getElems do
+    let name := t.raw[2]
+    if t.raw[1].isNone && name.isIdent then
+      if let some (.const c us) ← Term.resolveId? name then
+        if ← isProp (← inferType (.const c us)) then proofs := proofs.push (Lean.Expr.const c us)
+  for h in ← getLCtx do
+    if !h.isImplementationDetail && (← isProp h.type) then proofs := proofs.push h.toExpr
+  for proof in proofs do
+    if let some goal ← rewriteCall (← getMainGoal) proof then
+      replaceMainGoal [goal]
+      return
+  throwError "no call has arguments that lost their types"
+
 end Semantics

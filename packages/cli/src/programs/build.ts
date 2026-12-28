@@ -31,6 +31,7 @@ export type BuildOptions = {
   readonly dir: string
   readonly workers: number
   readonly timeLimitMs: number
+  readonly onBuilt?: () => void
 }
 
 type Place = { readonly source: string; readonly built: string; readonly checker: string; readonly run: Options & { readonly timeout: number } }
@@ -55,7 +56,11 @@ export async function buildPrograms(sources: readonly Source[], options: BuildOp
   await symlink(join(lean, 'lean-toolchain'), join(source, 'lean-toolchain'))
   const env = { ...process.env, LEAN_PATH: [built, leanPath].join(delimiter) }
   const place = { source, built, checker: join(dir, '.lake/build/bin/check-statements'), run: { cwd: source, env, timeout: timeLimitMs } }
-  return inParallel(sources, workers, (each) => buildProgram(place, each))
+  return inParallel(sources, workers, async (each) => {
+    const result = await buildProgram(place, each)
+    options.onBuilt?.()
+    return result
+  })
 }
 
 function rejectSharedFiles(sources: readonly Source[]): void {

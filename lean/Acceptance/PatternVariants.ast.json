@@ -164,6 +164,138 @@
     },
     {
       "kind": "record",
+      "name": "Part",
+      "fields": [
+        {
+          "name": "amount",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "isFull",
+          "type": {
+            "kind": "bool"
+          }
+        },
+        {
+          "name": "note",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "Step",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "paid"
+              }
+            },
+            {
+              "name": "part",
+              "type": {
+                "kind": "record",
+                "name": "Part"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "skipped"
+              }
+            },
+            {
+              "name": "isLate",
+              "type": {
+                "kind": "bool"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Budget",
+      "fields": [
+        {
+          "name": "left",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "parts",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "record",
+              "name": "Part"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "Amount",
+      "tag": "unit",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "unit",
+              "type": {
+                "kind": "literal",
+                "value": "days"
+              }
+            },
+            {
+              "name": "days",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "unit",
+              "type": {
+                "kind": "literal",
+                "value": "hours"
+              }
+            },
+            {
+              "name": "hours",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "record",
       "name": "sameLength__loop1",
       "fields": [
         {
@@ -2831,6 +2963,1000 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "name": "paidParts",
+      "params": [
+        {
+          "name": "amounts",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "budget",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "record",
+          "name": "Part"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "state",
+        "type": {
+          "kind": "record",
+          "name": "Budget"
+        },
+        "value": {
+          "kind": "record",
+          "type": "Budget",
+          "fields": [
+            {
+              "name": "left",
+              "value": {
+                "kind": "var",
+                "name": "budget"
+              }
+            },
+            {
+              "name": "parts",
+              "value": {
+                "kind": "array",
+                "items": []
+              }
+            }
+          ]
+        },
+        "body": {
+          "kind": "let",
+          "name": "state",
+          "type": {
+            "kind": "record",
+            "name": "Budget"
+          },
+          "value": {
+            "kind": "fold",
+            "array": {
+              "kind": "var",
+              "name": "amounts"
+            },
+            "init": {
+              "kind": "var",
+              "name": "state"
+            },
+            "acc": "state",
+            "item": "amount",
+            "body": {
+              "kind": "record",
+              "type": "Budget",
+              "fields": [
+                {
+                  "name": "left",
+                  "value": {
+                    "kind": "bin",
+                    "op": "sub",
+                    "left": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "state"
+                      },
+                      "name": "left"
+                    },
+                    "right": {
+                      "kind": "bin",
+                      "op": "min",
+                      "left": {
+                        "kind": "var",
+                        "name": "amount"
+                      },
+                      "right": {
+                        "kind": "field",
+                        "record": {
+                          "kind": "var",
+                          "name": "state"
+                        },
+                        "name": "left"
+                      }
+                    }
+                  }
+                },
+                {
+                  "name": "parts",
+                  "value": {
+                    "kind": "concat",
+                    "left": {
+                      "kind": "field",
+                      "record": {
+                        "kind": "var",
+                        "name": "state"
+                      },
+                      "name": "parts"
+                    },
+                    "right": {
+                      "kind": "array",
+                      "items": [
+                        {
+                          "kind": "record",
+                          "type": "Part",
+                          "fields": [
+                            {
+                              "name": "amount",
+                              "value": {
+                                "kind": "bin",
+                                "op": "min",
+                                "left": {
+                                  "kind": "var",
+                                  "name": "amount"
+                                },
+                                "right": {
+                                  "kind": "field",
+                                  "record": {
+                                    "kind": "var",
+                                    "name": "state"
+                                  },
+                                  "name": "left"
+                                }
+                              }
+                            },
+                            {
+                              "name": "isFull",
+                              "value": {
+                                "kind": "cmp",
+                                "op": "le",
+                                "left": {
+                                  "kind": "var",
+                                  "name": "amount"
+                                },
+                                "right": {
+                                  "kind": "field",
+                                  "record": {
+                                    "kind": "var",
+                                    "name": "state"
+                                  },
+                                  "name": "left"
+                                }
+                              }
+                            },
+                            {
+                              "name": "note",
+                              "value": {
+                                "kind": "null"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "body": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "state"
+            },
+            "name": "parts"
+          }
+        }
+      }
+    },
+    {
+      "name": "addSteps",
+      "params": [
+        {
+          "name": "done",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "union",
+              "name": "Step"
+            }
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "isLate",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "union",
+          "name": "Step"
+        }
+      },
+      "body": {
+        "kind": "concat",
+        "left": {
+          "kind": "var",
+          "name": "done"
+        },
+        "right": {
+          "kind": "array",
+          "items": [
+            {
+              "kind": "record",
+              "type": "Step",
+              "fields": [
+                {
+                  "name": "kind",
+                  "value": {
+                    "kind": "str",
+                    "value": "paid"
+                  }
+                },
+                {
+                  "name": "part",
+                  "value": {
+                    "kind": "record",
+                    "type": "Part",
+                    "fields": [
+                      {
+                        "name": "amount",
+                        "value": {
+                          "kind": "var",
+                          "name": "amount"
+                        }
+                      },
+                      {
+                        "name": "isFull",
+                        "value": {
+                          "kind": "bool",
+                          "value": true
+                        }
+                      },
+                      {
+                        "name": "note",
+                        "value": {
+                          "kind": "bin",
+                          "op": "add",
+                          "left": {
+                            "kind": "var",
+                            "name": "amount"
+                          },
+                          "right": {
+                            "kind": "int",
+                            "value": "1"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "record",
+              "type": "Step",
+              "fields": [
+                {
+                  "name": "kind",
+                  "value": {
+                    "kind": "str",
+                    "value": "skipped"
+                  }
+                },
+                {
+                  "name": "isLate",
+                  "value": {
+                    "kind": "not",
+                    "operand": {
+                      "kind": "var",
+                      "name": "isLate"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "countSteps",
+      "params": [
+        {
+          "name": "done",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "union",
+              "name": "Step"
+            }
+          }
+        },
+        {
+          "name": "isLate",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "length",
+          "array": {
+            "kind": "concat",
+            "left": {
+              "kind": "var",
+              "name": "done"
+            },
+            "right": {
+              "kind": "array",
+              "items": [
+                {
+                  "kind": "record",
+                  "type": "Step",
+                  "fields": [
+                    {
+                      "name": "kind",
+                      "value": {
+                        "kind": "str",
+                        "value": "skipped"
+                      }
+                    },
+                    {
+                      "name": "isLate",
+                      "value": {
+                        "kind": "var",
+                        "name": "isLate"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "right": {
+          "kind": "int",
+          "value": "1"
+        }
+      }
+    },
+    {
+      "name": "addFlags",
+      "params": [
+        {
+          "name": "flags",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "name": "days",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "nullable",
+              "inner": {
+                "kind": "int"
+              }
+            }
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "add",
+        "left": {
+          "kind": "length",
+          "array": {
+            "kind": "concat",
+            "left": {
+              "kind": "var",
+              "name": "flags"
+            },
+            "right": {
+              "kind": "array",
+              "items": [
+                {
+                  "kind": "cmp",
+                  "op": "lt",
+                  "left": {
+                    "kind": "var",
+                    "name": "n"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "5"
+                  }
+                },
+                {
+                  "kind": "bool",
+                  "value": false
+                }
+              ]
+            }
+          }
+        },
+        "right": {
+          "kind": "length",
+          "array": {
+            "kind": "concat",
+            "left": {
+              "kind": "var",
+              "name": "days"
+            },
+            "right": {
+              "kind": "array",
+              "items": [
+                {
+                  "kind": "null"
+                },
+                {
+                  "kind": "var",
+                  "name": "n"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "scaled",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "kind": "union",
+            "name": "Amount"
+          }
+        },
+        {
+          "name": "factor",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "match",
+        "on": "amount",
+        "union": "Amount",
+        "arms": [
+          {
+            "tag": "days",
+            "body": {
+              "kind": "bin",
+              "op": "mul",
+              "left": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "amount"
+                },
+                "name": "days"
+              },
+              "right": {
+                "kind": "var",
+                "name": "factor"
+              }
+            }
+          },
+          {
+            "tag": "hours",
+            "body": {
+              "kind": "bin",
+              "op": "mul",
+              "left": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "amount"
+                },
+                "name": "hours"
+              },
+              "right": {
+                "kind": "var",
+                "name": "factor"
+              }
+            }
+          }
+        ],
+        "default": null
+      }
+    },
+    {
+      "name": "inUnits",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "kind": "union",
+            "name": "Amount"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "factor",
+        "type": {
+          "kind": "int"
+        },
+        "value": {
+          "kind": "match",
+          "on": "amount",
+          "union": "Amount",
+          "arms": [
+            {
+              "tag": "days",
+              "body": {
+                "kind": "int",
+                "value": "10000"
+              }
+            }
+          ],
+          "default": {
+            "kind": "int",
+            "value": "100"
+          }
+        },
+        "body": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "call",
+            "fn": "scaled",
+            "args": [
+              {
+                "kind": "var",
+                "name": "amount"
+              },
+              {
+                "kind": "var",
+                "name": "factor"
+              }
+            ]
+          },
+          "right": {
+            "kind": "int",
+            "value": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "smallParts",
+      "params": [
+        {
+          "name": "amounts",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "record",
+          "name": "Part"
+        }
+      },
+      "body": {
+        "kind": "map",
+        "array": {
+          "kind": "var",
+          "name": "amounts"
+        },
+        "item": "amount",
+        "body": {
+          "kind": "record",
+          "type": "Part",
+          "fields": [
+            {
+              "name": "amount",
+              "value": {
+                "kind": "int",
+                "value": "0"
+              }
+            },
+            {
+              "name": "isFull",
+              "value": {
+                "kind": "cmp",
+                "op": "lt",
+                "left": {
+                  "kind": "var",
+                  "name": "amount"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "5"
+                }
+              }
+            },
+            {
+              "name": "note",
+              "value": {
+                "kind": "if",
+                "cond": {
+                  "kind": "cmp",
+                  "op": "eq",
+                  "left": {
+                    "kind": "var",
+                    "name": "amount"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "0"
+                  }
+                },
+                "then": {
+                  "kind": "null"
+                },
+                "else": {
+                  "kind": "int",
+                  "value": "2"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "roundedDays",
+      "params": [
+        {
+          "name": "days",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "int"
+          }
+        }
+      },
+      "body": {
+        "kind": "map",
+        "array": {
+          "kind": "var",
+          "name": "days"
+        },
+        "item": "day",
+        "body": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "lt",
+            "left": {
+              "kind": "var",
+              "name": "day"
+            },
+            "right": {
+              "kind": "int",
+              "value": "5"
+            }
+          },
+          "then": {
+            "kind": "null"
+          },
+          "else": {
+            "kind": "int",
+            "value": "2"
+          }
+        }
+      }
+    },
+    {
+      "name": "nextDays",
+      "params": [
+        {
+          "name": "days",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "nullable",
+              "inner": {
+                "kind": "int"
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "int"
+          }
+        }
+      },
+      "body": {
+        "kind": "map",
+        "array": {
+          "kind": "var",
+          "name": "days"
+        },
+        "item": "day",
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "day"
+          },
+          "then": {
+            "kind": "null"
+          },
+          "else": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "var",
+              "name": "day"
+            },
+            "right": {
+              "kind": "int",
+              "value": "1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "flagsBelow",
+      "params": [
+        {
+          "name": "days",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "most",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "bool"
+        }
+      },
+      "body": {
+        "kind": "concat",
+        "left": {
+          "kind": "map",
+          "array": {
+            "kind": "var",
+            "name": "days"
+          },
+          "item": "day",
+          "body": {
+            "kind": "cmp",
+            "op": "lt",
+            "left": {
+              "kind": "var",
+              "name": "day"
+            },
+            "right": {
+              "kind": "var",
+              "name": "most"
+            }
+          }
+        },
+        "right": {
+          "kind": "array",
+          "items": [
+            {
+              "kind": "cmp",
+              "op": "lt",
+              "left": {
+                "kind": "var",
+                "name": "most"
+              },
+              "right": {
+                "kind": "int",
+                "value": "1"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "flagsInLoop",
+      "params": [
+        {
+          "name": "days",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "bool"
+        }
+      },
+      "body": {
+        "kind": "fold",
+        "array": {
+          "kind": "var",
+          "name": "days"
+        },
+        "init": {
+          "kind": "array",
+          "items": []
+        },
+        "acc": "flags",
+        "item": "day",
+        "body": {
+          "kind": "concat",
+          "left": {
+            "kind": "var",
+            "name": "flags"
+          },
+          "right": {
+            "kind": "array",
+            "items": [
+              {
+                "kind": "cmp",
+                "op": "lt",
+                "left": {
+                  "kind": "var",
+                  "name": "day"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "scaledAll",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "kind": "union",
+            "name": "Amount"
+          }
+        },
+        {
+          "name": "factors",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "let",
+        "name": "base",
+        "type": {
+          "kind": "int"
+        },
+        "value": {
+          "kind": "match",
+          "on": "amount",
+          "union": "Amount",
+          "arms": [
+            {
+              "tag": "days",
+              "body": {
+                "kind": "int",
+                "value": "10000"
+              }
+            }
+          ],
+          "default": {
+            "kind": "int",
+            "value": "100"
+          }
+        },
+        "body": {
+          "kind": "map",
+          "array": {
+            "kind": "var",
+            "name": "factors"
+          },
+          "item": "factor",
+          "body": {
+            "kind": "call",
+            "fn": "scaled",
+            "args": [
+              {
+                "kind": "var",
+                "name": "amount"
+              },
+              {
+                "kind": "bin",
+                "op": "add",
+                "left": {
+                  "kind": "var",
+                  "name": "base"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "factor"
+                }
+              }
+            ]
           }
         }
       }

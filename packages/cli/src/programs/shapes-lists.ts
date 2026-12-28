@@ -266,6 +266,37 @@ const map = shape('map', (world) => {
   return { params: [items, ...others], result: arrayOf(result), body: [`return ${items.name}.map((${item.name}) => ${value})`] }
 })
 
+/** Items of a record with a flag, or of a union, written out: Lean has to work out their type from the list. */
+function withAdded(world: World): { readonly items: Field; readonly others: Scope; readonly text: string } {
+  const type = world.random.chance(60) ? world.record(INT, BOOL).type : world.union('payload')
+  const [items, amount, flag] = [local(world, arrayOf(type)), local(world, INT), local(world, BOOL)]
+  const others = [amount, flag]
+  const added = Array.from({ length: world.random.int(1, 2) }, () => world.value(type, others))
+  return { items, others, text: `[...${items.name}, ${added.join(', ')}]` }
+}
+
+const itemsAdded = shape('items-added', (world) => {
+  const { items, others, text } = withAdded(world)
+  return { params: [items, ...others], result: items.type, body: [`return ${text}`] }
+})
+
+const addedItemsMeasured = shape('added-items-measured', (world) => {
+  const { items, others, text } = withAdded(world)
+  return { params: [items, ...others], result: INT, body: [`return length(${text}) + ${world.int(others, 1)}`] }
+})
+
+const mapToOther = shape('map-to-other', (world) => {
+  const [items, item] = [local(world, arrayOf(INT)), local(world, INT)]
+  const test = boolOf(world, { item, others: [], depth: 1 })
+  if (world.random.chance(50)) {
+    const branches = world.random.shuffled(['null', small(world)])
+    return { params: [items], result: arrayOf(nullable(INT)), body: [`return ${items.name}.map((${item.name}) => (${test} ? ${branches.join(' : ')}))`] }
+  }
+  const { type, fields } = world.record(BOOL)
+  const values = type.fields.map((field) => `${field.name}: ${field.name === fields[0]?.name ? test : world.value(field.type, [item])}`)
+  return { params: [items], result: arrayOf(type), body: [`return ${items.name}.map((${item.name}) => ({ ${values.join(', ')} }))`] }
+})
+
 const everySome = shape('every-some', (world) => {
   const type = itemType(world)
   const [items, item] = [local(world, arrayOf(type)), local(world, type)]
@@ -573,4 +604,7 @@ export const LIST_SHAPES: readonly ShapeWriter[] = [
   reduceWidened,
   nullCheckInCallback,
   loopKeepsBest,
+  itemsAdded,
+  addedItemsMeasured,
+  mapToOther,
 ]

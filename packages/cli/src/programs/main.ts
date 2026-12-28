@@ -138,7 +138,15 @@ async function run(request: Request): Promise<number> {
 
   const start = performance.now()
   const nodes = announcedNodes().map(({ name }) => name)
-  const options = { lean: request.lean, workers: Math.min(availableParallelism(), MAX_WORKERS), timeLimitMs: TIME_LIMIT_MS, runs: RUNS, seed, nodes }
+  const options = {
+    lean: request.lean,
+    workers: Math.min(availableParallelism(), MAX_WORKERS),
+    timeLimitMs: TIME_LIMIT_MS,
+    runs: RUNS,
+    seed,
+    nodes,
+    progress: print,
+  }
   const knownPass = await knownFailuresPass(options)
 
   const generated = Array.from({ length: programs }, (_, index) => generateProgram(seed, index))

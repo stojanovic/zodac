@@ -1,4 +1,4 @@
-import { uncons, elementAt, length, err, ok, type Result } from '@zodac/stdlib'
+import { uncons, elementAt, length, min, err, ok, type Result } from '@zodac/stdlib'
 
 export type Box = { readonly kind: 'small' } | { readonly kind: 'large'; readonly weight: bigint }
 export type Route = { readonly kind: 'pickup' } | { readonly kind: 'post'; readonly miles: bigint; readonly box: Box }
@@ -196,6 +196,73 @@ export function bestAndCount(orders: readonly Order[]): bigint | null {
     count = count + 1n
   }
   return best
+}
+
+export type Part = { readonly amount: bigint; readonly isFull: boolean; readonly note: bigint | null }
+export type Step = { readonly kind: 'paid'; readonly part: Part } | { readonly kind: 'skipped'; readonly isLate: boolean }
+export type Budget = { readonly left: bigint; readonly parts: readonly Part[] }
+export type Amount = { readonly unit: 'days'; readonly days: bigint } | { readonly unit: 'hours'; readonly hours: bigint }
+
+export function paidParts(amounts: readonly bigint[], budget: bigint): readonly Part[] {
+  let state: Budget = { left: budget, parts: [] }
+  for (const amount of amounts) {
+    state = {
+      left: state.left - min(amount, state.left),
+      parts: [...state.parts, { amount: min(amount, state.left), isFull: amount <= state.left, note: null }],
+    }
+  }
+  return state.parts
+}
+
+export function addSteps(done: readonly Step[], amount: bigint, isLate: boolean): readonly Step[] {
+  return [...done, { kind: 'paid', part: { amount, isFull: true, note: amount + 1n } }, { kind: 'skipped', isLate: !isLate }]
+}
+
+export function countSteps(done: readonly Step[], isLate: boolean): bigint {
+  return length([...done, { kind: 'skipped', isLate }]) + 1n
+}
+
+export function addFlags(flags: readonly boolean[], days: readonly (bigint | null)[], n: bigint): bigint {
+  return length([...flags, n < 5n, false]) + length([...days, null, n])
+}
+
+export function scaled(amount: Amount, factor: bigint): bigint {
+  switch (amount.unit) {
+    case 'days':
+      return amount.days * factor
+    case 'hours':
+      return amount.hours * factor
+  }
+}
+
+export function inUnits(amount: Amount): bigint {
+  const factor = amount.unit === 'days' ? 10000n : 100n
+  return scaled(amount, factor) + 1n
+}
+
+export function smallParts(amounts: readonly bigint[]): readonly Part[] {
+  return amounts.map((amount) => ({ amount: 0n, isFull: amount < 5n, note: amount === 0n ? null : 2n }))
+}
+
+export function roundedDays(days: readonly bigint[]): readonly (bigint | null)[] {
+  return days.map((day) => (day < 5n ? null : 2n))
+}
+
+export function nextDays(days: readonly (bigint | null)[]): readonly (bigint | null)[] {
+  return days.map((day) => (day === null ? null : day + 1n))
+}
+
+export function flagsBelow(days: readonly bigint[], most: bigint): readonly boolean[] {
+  return [...days.map((day) => day < most), most < 1n]
+}
+
+export function flagsInLoop(days: readonly bigint[]): readonly boolean[] {
+  return days.reduce<readonly boolean[]>((flags, day) => [...flags, day < 1n], [])
+}
+
+export function scaledAll(amount: Amount, factors: readonly bigint[]): readonly bigint[] {
+  const base = amount.unit === 'days' ? 10000n : 100n
+  return factors.map((factor) => scaled(amount, base + factor))
 }
 
 export function emptyThenEmpty(orders: readonly Order[]): bigint {

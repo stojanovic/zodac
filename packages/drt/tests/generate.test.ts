@@ -470,10 +470,14 @@ function checkValue(expr: AstExpr, expected: AstType, scope: Scope): void {
       expect(expected).toEqual(BOOL)
       const choices = [...scope.types.values()].flatMap((decl): AstType[] => (decl.kind === 'choice' ? [{ kind: 'choice', name: decl.name }] : []))
       const operands = expr.op === 'eq' || expr.op === 'ne' ? [INT, BOOL, TEXT, ...choices] : [INT]
-      const operand = operands.find((type) => passes(() => check(expr.left, type, { ...scope, accumulators: [] })))
-      if (operand === undefined) throw new Error(`${expr.op} on ${JSON.stringify(expr.left)}, which has no type it compares`)
-      check(expr.left, operand, scope)
-      return check(expr.right, operand, scope)
+      for (const operand of operands) {
+        // Kept when it fits: checking the left side again would double the work at every level of nesting.
+        const accumulators: AstType[] = []
+        if (!passes(() => check(expr.left, operand, { ...scope, accumulators }))) continue
+        scope.accumulators.push(...accumulators)
+        return check(expr.right, operand, scope)
+      }
+      throw new Error(`${expr.op} on ${JSON.stringify(expr.left)}, which has no type it compares`)
     }
     case 'and':
     case 'or':
@@ -815,6 +819,11 @@ function checkProgram(program: Program): readonly AstType[] {
   return accumulators
 }
 
+/** Made once, as most tests here read the same 200 programs. */
+const SAMPLE = sampleProgramModule({ programs: 200, seed: 1 })
+// Type-checking 200 programs passes vitest's 5-second default on a busy CI runner.
+const CHECKS_ALL = { timeout: 120_000 }
+
 test('the same seed gives the same module and another seed a different one', () => {
   const first = sampleProgramModule({ programs: 30, seed: 7 })
   expect(sampleProgramModule({ programs: 30, seed: 7 })).toEqual(first)
@@ -880,7 +889,7 @@ test('every closure names an earlier function of the same program that takes no 
 })
 
 test('every uncons is bound by a let whose body tests that name for null first', () => {
-  const exprs = expressions(sampleProgramModule({ programs: 200, seed: 1 }))
+  const exprs = expressions(SAMPLE)
   const splits = exprs.filter((expr) => expr.kind === 'let' && expr.value.kind === 'uncons')
   expect(splits.length).toBe(exprs.filter((expr) => expr.kind === 'uncons').length)
   expect(splits.length).toBeGreaterThan(0)
@@ -891,8 +900,8 @@ test('every uncons is bound by a let whose body tests that name for null first',
   }
 })
 
-test('200 programs pass a function by name to one that applies it, and use every literal, update, uncons and quantifier shape', () => {
-  const module = sampleProgramModule({ programs: 200, seed: 1 })
+test('200 programs pass a function by name to one that applies it, and use every literal, update, uncons and quantifier shape', CHECKS_ALL, () => {
+  const module = SAMPLE
   const exprs = expressions(module)
   const has = (found: (expr: AstExpr) => boolean, what: string) => expect(exprs.some(found), what).toBe(true)
   const byName = new Map(module.functions.map((fn) => [fn.name, fn]))
@@ -906,7 +915,7 @@ test('200 programs pass a function by name to one that applies it, and use every
   for (const program of programs(module).values()) checkProgram(program)
 })
 
-test('every program has the declared shape and is well-typed, and every body has at most BODY_SIZE nodes', { timeout: 60_000 }, () => {
+test('every program has the declared shape and is well-typed, and every body has at most BODY_SIZE nodes', CHECKS_ALL, () => {
   const module = sampleProgramModule({ programs: 200, seed: 13 })
   for (const program of programs(module).values()) checkProgram(program)
   expect(coverage(module).err).toBeGreaterThan(0)
@@ -920,13 +929,13 @@ test('the size budget, not a depth limit, bounds a body: bodies fill most of it 
 })
 
 test('200 programs cover every expression kind and operator', () => {
-  const counts = coverage(sampleProgramModule({ programs: 200, seed: 1 }))
+  const counts = coverage(SAMPLE)
   expect(Object.keys(counts).sort()).toEqual([...COVERAGE_KEYS].sort())
   for (const key of COVERAGE_KEYS) expect(counts[key], key).toBeGreaterThan(0)
 })
 
-test('200 programs have negative literals, lets of both types and folds over a parameter with both accumulator kinds', () => {
-  const module = sampleProgramModule({ programs: 200, seed: 1 })
+test('200 programs have negative literals, lets of both types and folds over a parameter with both accumulator kinds', CHECKS_ALL, () => {
+  const module = SAMPLE
   const exprs = expressions(module)
   expect(exprs.some((expr) => expr.kind === 'int' && expr.value.startsWith('-'))).toBe(true)
   expect(exprs.some((expr) => expr.kind === 'let' && expr.type.kind === 'record')).toBe(true)
@@ -936,15 +945,15 @@ test('200 programs have negative literals, lets of both types and folds over a p
   expect(accumulators).toContain('record')
 })
 
-test('200 programs have a record type with an array field and a fold over an array read from a record', () => {
-  const module = sampleProgramModule({ programs: 200, seed: 1 })
+test('200 programs have a record type with an array field and a fold over an array read from a record', CHECKS_ALL, () => {
+  const module = SAMPLE
   expect(module.types.some((decl) => decl.kind === 'record' && decl.fields.some((field) => field.type.kind === 'array'))).toBe(true)
   expect(expressions(module).some((expr) => expr.kind === 'fold' && expr.array.kind === 'field')).toBe(true)
   for (const program of programs(module).values()) checkProgram(program)
 })
 
 test('200 programs use booleans as values, every union, nullable, result and division form in each of its shapes, and nullable and result parameters', () => {
-  const module = sampleProgramModule({ programs: 200, seed: 1 })
+  const module = SAMPLE
   const exprs = expressions(module)
   const has = (found: (expr: AstExpr) => boolean, what: string) => expect(exprs.some(found), what).toBe(true)
   has((expr) => expr.kind === 'bool' && expr.value, 'true')
@@ -975,8 +984,8 @@ test('200 programs use booleans as values, every union, nullable, result and div
   expect([...unionLiterals].sort()).toEqual(['v0', 'v1', 'v2'])
 })
 
-test('200 programs have folds that build an array and a map by one step, map parameters, reads of an entry and ranges both empty and not', () => {
-  const module = sampleProgramModule({ programs: 200, seed: 1 })
+test('200 programs have folds that build an array and a map by one step, map parameters, reads of an entry and ranges both empty and not', CHECKS_ALL, () => {
+  const module = SAMPLE
   const exprs = expressions(module)
   const has = (found: (expr: AstExpr) => boolean, what: string) => expect(exprs.some(found), what).toBe(true)
   const own = (expr: Fold, operand: AstExpr) => operand.kind === 'var' && operand.name === expr.acc
@@ -998,7 +1007,7 @@ test('200 programs have folds that build an array and a map by one step, map par
 })
 
 test('200 programs compare and match text: eq and ne on ids and on fixed values, every value as an arm, with and without a default', () => {
-  const module = sampleProgramModule({ programs: 200, seed: 1 })
+  const module = SAMPLE
   const exprs = expressions(module)
   const comparisons = exprs.flatMap((expr) => (expr.kind === 'cmp' ? [expr] : []))
   const isText = (expr: AstExpr) => expr.kind === 'str' && expr.type === undefined
@@ -1057,7 +1066,7 @@ test('the check on generated programs refuses a comparison of two different type
 })
 
 test('every cast is the nonZero shape: a non-zero test, the cast of the same value, and null', () => {
-  const module = sampleProgramModule({ programs: 200, seed: 1 })
+  const module = SAMPLE
   const exprs = expressions(module)
   const shapes = exprs.filter((expr) => expr.kind === 'if' && expr.then.kind === 'cast')
   expect(shapes.length).toBe(exprs.filter((expr) => expr.kind === 'cast').length)
@@ -1068,10 +1077,10 @@ test('every cast is the nonZero shape: a non-zero test, the cast of the same val
   }
 })
 
-// One test per seed, so the time limit covers 200 programs and not all 2000. A busy CI runner still needs more than vitest's 5-second default.
+// One test per seed, so the time limit covers 200 programs and not all 2000.
 test.for(Array.from({ length: 10 }, (_, k) => 100 + k))(
   'generation never runs out of choices, stays well-typed and builds a division error from seed %i',
-  { timeout: 60_000 },
+  CHECKS_ALL,
   (seed) => {
     const module = sampleProgramModule({ programs: 200, seed })
     for (const program of programs(module).values()) checkProgram(program)

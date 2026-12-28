@@ -294,8 +294,11 @@ partial def typeOf (s : Scope) : Ast.Expr → Option Ast.Ty
   | .cast b _ => some (s.castTy b)
   | .divide .. => some (.result .int (.library "DivisionByZero"))
   | e@(.match_ ..) | e@(.ifNull ..) | e@(.matchResult ..) => match s.arms e with
-    | some (_, a :: _) => typeOf a.scope a.body
-    | _ => none
+    | some (_, arms) =>
+      let types := arms.filterMap fun a => typeOf a.scope a.body
+      let type := types.find? (· matches .nullable _) <|> types.head?
+      if arms.any (·.body matches .null) then type.map nullOf else type
+    | none => none
   | .update _ type _ _ => some (.record type)
   | .apply fn _ => match typeOf s fn with
     | some (.function _ r) => some r
@@ -462,6 +465,26 @@ private def matchesInside (s : Scope) (e : Ast.Expr) : Bool :=
     | .not a => s.branching a
     | _ => false
 
+/-- Whether Lean reads the expression as a `Prop` where nothing asks for a `Bool`. -/
+private partial def readsAsProp (s : Scope) (e : Ast.Expr) : Bool :=
+  match e with
+  | .bin op .. => isComparison op
+  | .ite _ a b => readsAsProp s a || readsAsProp s b
+  | .let_ _ _ _ body => readsAsProp s body
+  | .match_ .. | .ifNull .. | .matchResult .. => (s.arms e).any (·.2.any fun a => readsAsProp a.scope a.body)
+  | _ => false
+
+/-- Whether a callback builds a record from a comparison with a number, as `(n) => ({ hit: n < 5n })`. -/
+private def comparesInRecord (e : Ast.Expr) : Bool :=
+  let body := match e with
+    | .foldl _ _ _ _ body | .map _ _ body => subterms body
+    | _ => []
+  body.any fun
+    | .record _ fs => (fs.flatMap fun (_, value) => subterms value).any fun
+      | .bin op a b => isComparison op && !(anchored a && anchored b)
+      | _ => false
+    | _ => false
+
 mutual
 /-- An expression where Lean expects `want`: a checked value reads `.val` where an `Int` is expected, and a `T`
 becomes `some` where a `T | null` is. -/
@@ -481,6 +504,23 @@ partial def argument (s : Scope) (want : Option Ast.Ty) (e : Ast.Expr) : String 
 /-- An operand of `bin`, `cmp` or `divide`: a checked value reads its number. -/
 partial def operand (s : Scope) (e : Ast.Expr) : String :=
   argument s (some .int) e
+
+/-- A side of `concat`. Lean reads the items written out on one side without the type of the other: a comparison is then a
+`Prop`, and where nothing expects the whole list a union's case is unknown and a number a `Nat`. So such items get their
+type, and so does the callback of a `map` to booleans. -/
+partial def appended (s : Scope) (want : Option Ast.Ty) (sides : Ast.Expr × Ast.Expr) (e : Ast.Expr) : String :=
+  let (a, b) := sides
+  -- A list that a fold starts from `[]` has no type here, and an item that reads as a `Prop` says which one it is.
+  let type := want <|> typeOf s (if a matches .array _ then b else a) <|>
+    match e with
+    | .array items => if items.any (readsAsProp s) then some (.array .bool) else none
+    | _ => none
+  match e, type with
+  | .array items, some type =>
+    if items.any (readsAsProp s) || (want.isNone && !items.all anchored) then s!"({inline s (some type) e} : {renderTy type})"
+    else argument s want e
+  | .map xs item body, _ => argument s (if readsAsProp (s.itemScope xs item) body then none else want) e
+  | _, _ => argument s want e
 
 partial def dividend (s : Scope) (e : Ast.Expr) : String :=
   if (typeOf s e).any s.checked then inline s (some .int) e else receiver s e (inline s none e)
@@ -544,12 +584,13 @@ partial def render (s : Scope) (want : Option Ast.Ty) : Ast.Expr → String
     f ++ String.join ((args.zip wants).map fun (a, w) => " " ++ argument s w a)
   | e@(.foldl xs init ..) =>
     s!"{wrap s xs (inline s none xs)}.foldl {stepText s e} " ++ ascribe s init (wrap s init (inline s none init))
-  | e@(.map xs ..) => s!"{wrap s xs (inline s none xs)}.map {stepText s e}"
+  | e@(.map xs item body) =>
+    s!"{wrap s xs (inline s none xs)}.map {stepText s e (isLoose := want.isNone && readsAsProp (s.itemScope xs item) body)}"
   | e@(.filter xs ..) => s!"{wrap s xs (inline s none xs)}.filter {stepText s e}"
   | e@(.every xs ..) => s!"{wrap s xs (inline s none xs)}.all {stepText s e}"
   | e@(.any xs ..) => s!"{wrap s xs (inline s none xs)}.any {stepText s e}"
   | e@(.sortBy xs ..) => s!"sortBy {argument s none xs} {stepText s e}"
-  | .concat a b => s!"{argument s want a} ++ {argument s want b}"
+  | .concat a b => s!"{appended s want (a, b) a} ++ {appended s want (a, b) b}"
   | .length xs | .size xs => s!"({receiver s xs (inline s none xs)}.length : Int)"
   | .elementAt xs i => s!"elementAt {argument s none xs} {argument s (some .int) i}"
   | .slice xs a b => s!"slice {argument s none xs} {argument s (some .int) a} {argument s (some .int) b}"
@@ -622,7 +663,11 @@ partial def step (s : Scope) : Ast.Expr → Option Step
     let inner := s.itemScope xs item
     some (match eta? [item] body with
       | some f => .value (argument s none f)
-      | none => .lambda [(item, (typeOf s xs).bind elementTy)] (ascribe inner body (inline inner none body), typeOf inner body))
+      | none =>
+        let type := typeOf inner body
+        -- Nothing gives the body a type before Lean reads it, and a number that is to become a `T | null` has no other way to.
+        let want := type.filter fun | .nullable _ => true | _ => false
+        .lambda [(item, (typeOf s xs).bind elementTy)] (ascribe inner body (inline inner want body), type))
   | .filter xs item body | .every xs item body | .any xs item body => some (itemStep s xs (item, body, .bool))
   | .sortBy xs item key => some (itemStep s xs (item, key, .int))
   | _ => none
@@ -635,10 +680,12 @@ partial def itemStep (s : Scope) (xs : Ast.Expr) (callback : String × Ast.Expr 
   | some f => .value (argument s none f)
   | none => .lambda [(item, (typeOf s xs).bind elementTy)] (inline (s.itemScope xs item) (some result) body, some result)
 
-partial def stepText (s : Scope) (e : Ast.Expr) : String :=
+/-- With `isLoose`, nothing tells Lean the type of the callback's result, and it would take another one. -/
+partial def stepText (s : Scope) (e : Ast.Expr) (isLoose : Bool := false) : String :=
   let found := step s e
-  -- Lean puts off an inline `match` inside `&&`, `||` or `!`, and without the binders' types it takes the numbers after it for `Nat`.
-  let typed := if matchesInside s e then found.bind (·.text true) else none
+  -- Lean puts off an inline `match` inside `&&`, `||` or `!`, and a record it does not know the type of yet, and without the
+  -- binders' types it takes the numbers after it for `Nat`.
+  let typed := if isLoose || matchesInside s e || comparesInRecord e then found.bind (·.text true) else none
   ((typed <|> found.bind (·.text false))).getD unrenderable
 
 /-- A union value: `.v a1 a2`, its non-tag field values in the variant's declared order. -/

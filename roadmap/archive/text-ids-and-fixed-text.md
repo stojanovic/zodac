@@ -672,7 +672,10 @@ Cost: about 6% of drawn ids are now other text (empty, non-ASCII, random ASCII) 
 - `/simplify`: one test fixture for the shape tests, shared helpers for the text shapes, and `DIVISION_WEIGHT` of s4 replaced by `SCARCE_WEIGHT` on the parameters.
 - Review, two passes: four findings, each fixed with a test. A variable whose name holds `»` could print free text into a statement, and so could one that holds `✝`, which is older than this plan. A hand-written type was explained by its case names. An alias of `Encode` got past the check of decision 11. A fifth, on a variable named like a type, did not hold, and its test stays.
 - The 57 theorems of the golden property files print, freeze and get notes as before the run.
+- The outside trial (criterion 7): 59 of the 113 lines of conversion are left, and none of them convert an id or a fixed value. About 13 of the 54 saved lines come from shorter type declarations. Of the 59, 38 are dates and instants, and 12 turn numbers into `bigint`. All 23 functions prove, Node 22 and Lean agree on 5,000 cases each, 600,000 random inputs give the same result as the code in production, and six existing theorems prove with their statements unchanged.
 
 🔍 Considerations for next steps:
+- The trial found three ordinary patterns the frontend rejects: a field of the variant that is left after the other one is ruled out, a `T | null` compared with a value, and `includes` on a list that can hold null. S107 and S112 do not name the cause for them.
+- The name `until` is rejected (S116), so a field called that has to be renamed at the boundary, also once dates are supported.
 - The committed results of `zodac drt`, `zodac test` and `zodac mutate` are stale, since Zodac changed after them.
 ---

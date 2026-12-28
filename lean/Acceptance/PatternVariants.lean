@@ -85,6 +85,67 @@ instance : Encode Fault := ⟨fun
 @[translation_simp] theorem Fault.encode__low (gap : Int) :
     encode (Fault.low gap) = .record [("kind", .str "low"), ("gap", encode gap)] := rfl
 
+structure Part where
+  amount : Int
+  isFull : Bool
+  note : Option Int
+  deriving DecidableEq
+
+instance : Encode Part := ⟨fun r => .record [("amount", encode r.amount), ("isFull", encode r.isFull), ("note", encode r.note)]⟩
+
+@[translation_simp ←] theorem Part.encode__mk (amount : Int) (isFull : Bool) (note : Option Int) :
+    encode (Part.mk amount isFull note) = .record [("amount", encode amount), ("isFull", encode isFull), ("note", encode note)] := rfl
+
+@[translation_simp] theorem Part.field__amount (r : Part) : getField (encode r) "amount" = .ok (encode r.amount) := rfl
+
+@[translation_simp] theorem Part.field__isFull (r : Part) : getField (encode r) "isFull" = .ok (encode r.isFull) := rfl
+
+@[translation_simp] theorem Part.field__note (r : Part) : getField (encode r) "note" = .ok (encode r.note) := rfl
+
+inductive Step where
+  | paid (part : Part)
+  | skipped (isLate : Bool)
+  deriving DecidableEq
+
+instance : Encode Step := ⟨fun
+  | .paid part => .record [("kind", .str "paid"), ("part", encode part)]
+  | .skipped isLate => .record [("kind", .str "skipped"), ("isLate", encode isLate)]⟩
+
+@[translation_simp] theorem Step.encode__paid (part : Part) :
+    encode (Step.paid part) = .record [("kind", .str "paid"), ("part", encode part)] := rfl
+
+@[translation_simp] theorem Step.encode__skipped (isLate : Bool) :
+    encode (Step.skipped isLate) = .record [("kind", .str "skipped"), ("isLate", encode isLate)] := rfl
+
+structure Budget where
+  left : Int
+  parts : List Part
+  deriving DecidableEq
+
+instance : Encode Budget := ⟨fun r => .record [("left", encode r.left), ("parts", encode r.parts)]⟩
+
+@[translation_simp ←] theorem Budget.encode__mk (left : Int) (parts : List Part) :
+    encode (Budget.mk left parts) = .record [("left", encode left), ("parts", encode parts)] := rfl
+
+@[translation_simp] theorem Budget.field__left (r : Budget) : getField (encode r) "left" = .ok (encode r.left) := rfl
+
+@[translation_simp] theorem Budget.field__parts (r : Budget) : getField (encode r) "parts" = .ok (encode r.parts) := rfl
+
+inductive Amount where
+  | days (days : Int)
+  | hours (hours : Int)
+  deriving DecidableEq
+
+instance : Encode Amount := ⟨fun
+  | .days days => .record [("unit", .str "days"), ("days", encode days)]
+  | .hours hours => .record [("unit", .str "hours"), ("hours", encode hours)]⟩
+
+@[translation_simp] theorem Amount.encode__days (days : Int) :
+    encode (Amount.days days) = .record [("unit", .str "days"), ("days", encode days)] := rfl
+
+@[translation_simp] theorem Amount.encode__hours (hours : Int) :
+    encode (Amount.hours hours) = .record [("unit", .str "hours"), ("hours", encode hours)] := rfl
+
 structure sameLength__loop1 where
   kept__loop1 : List Order
   seen__loop1 : Int
@@ -318,6 +379,48 @@ theorem bestAndCount__loop1.encode__mk (best__loop1 : Option Int) (count__loop1 
   let count : Int := loop1__state.count__loop1
   best
 
+@[translation_def] def paidParts (amounts : List Int) (budget : Int) : List Part :=
+  let state : Budget := { left := budget, parts := [] }
+  let state : Budget := amounts.foldl (fun state amount => ({ left := state.left - (min amount state.left), parts := state.parts ++ [{ amount := min amount state.left, isFull := amount ≤ state.left, note := none }] } : Budget)) state
+  state.parts
+
+@[translation_def] def addSteps (done : List Step) (amount : Int) (isLate : Bool) : List Step :=
+  done ++ [.paid { amount := amount, isFull := true, note := some (amount + 1) }, .skipped (!isLate)]
+
+@[translation_def] def countSteps (done : List Step) (isLate : Bool) : Int :=
+  ((done ++ ([.skipped isLate] : List Step)).length : Int) + 1
+
+@[translation_def] def addFlags (flags : List Bool) (days : List (Option Int)) (n : Int) : Int :=
+  ((flags ++ ([n < 5, false] : List Bool)).length : Int) + ((days ++ ([none, some n] : List (Option Int))).length : Int)
+
+@[translation_def] def scaled (amount : Amount) (factor : Int) : Int :=
+  match amount with
+  | .days days => days * factor
+  | .hours hours => hours * factor
+
+@[translation_def] def inUnits (amount : Amount) : Int :=
+  let factor : Int := (match amount with | .days _ => 10000 | .hours _ => 100)
+  (scaled amount factor) + 1
+
+@[translation_def] def smallParts (amounts : List Int) : List Part :=
+  amounts.map (fun (amount : Int) => (({ amount := 0, isFull := amount < 5, note := (if amount = 0 then none else some 2) } : Part) : Part))
+
+@[translation_def] def roundedDays (days : List Int) : List (Option Int) :=
+  days.map (fun day => ((if day < 5 then none else some 2) : Option Int))
+
+@[translation_def] def nextDays (days : List (Option Int)) : List (Option Int) :=
+  days.map (fun day => ((match day with | none => none | some day => some (day + 1)) : Option Int))
+
+@[translation_def] def flagsBelow (days : List Int) (most : Int) : List Bool :=
+  (days.map (fun (day : Int) => (day < most : Bool))) ++ ([most < 1] : List Bool)
+
+@[translation_def] def flagsInLoop (days : List Int) : List Bool :=
+  days.foldl (fun flags day => flags ++ ([day < 1] : List Bool)) []
+
+@[translation_def] def scaledAll (amount : Amount) (factors : List Int) : List Int :=
+  let base : Int := (match amount with | .days _ => 10000 | .hours _ => 100)
+  factors.map (fun factor => scaled amount (base + factor))
+
 @[translation_def] def emptyThenEmpty (orders : List Order) : Int :=
   let ranks : List Int := []
   let ranks : List Int := orders.foldl (fun ranks order => ranks ++ [order.rank]) ranks
@@ -475,12 +578,72 @@ def bestAndCount__ast : FunDecl where
   params := ["orders"]
   body := .let_ "best" (.null) (.let_ "count" (.int 0) (.let_ "loop1__state" (.foldl (.var "orders") (.record [("best__loop1", .var "best"), ("count__loop1", .var "count")]) "loop1__state" "order" (.let_ "best" (.let_ "best" (.field (.var "loop1__state") "best__loop1") (.ite (.bin .eq (.var "best") (.null)) (.field (.var "order") "rank") (.ite (.bin .gt (.field (.var "order") "rank") (.var "best")) (.field (.var "order") "rank") (.var "best")))) (.record [("best__loop1", .var "best"), ("count__loop1", .bin .add (.field (.var "loop1__state") "count__loop1") (.int 1))]))) (.let_ "best" (.field (.var "loop1__state") "best__loop1") (.let_ "count" (.field (.var "loop1__state") "count__loop1") (.var "best")))))
 
+def paidParts__ast : FunDecl where
+  name := "paidParts"
+  params := ["amounts", "budget"]
+  body := .let_ "state" (.record [("left", .var "budget"), ("parts", .array [])]) (.let_ "state" (.foldl (.var "amounts") (.var "state") "state" "amount" (.record [("left", .bin .sub (.field (.var "state") "left") (.bin .min (.var "amount") (.field (.var "state") "left"))), ("parts", .concat (.field (.var "state") "parts") (.array [.record [("amount", .bin .min (.var "amount") (.field (.var "state") "left")), ("isFull", .bin .le (.var "amount") (.field (.var "state") "left")), ("note", .null)]]))])) (.field (.var "state") "parts"))
+
+def addSteps__ast : FunDecl where
+  name := "addSteps"
+  params := ["done", "amount", "isLate"]
+  body := .concat (.var "done") (.concat (.array [.record [("kind", .str "paid"), ("part", .record [("amount", .var "amount"), ("isFull", .bool true), ("note", .bin .add (.var "amount") (.int 1))])]]) (.array [.record [("kind", .str "skipped"), ("isLate", .not (.var "isLate"))]]))
+
+def countSteps__ast : FunDecl where
+  name := "countSteps"
+  params := ["done", "isLate"]
+  body := .bin .add (.length (.concat (.var "done") (.array [.record [("kind", .str "skipped"), ("isLate", .var "isLate")]]))) (.int 1)
+
+def addFlags__ast : FunDecl where
+  name := "addFlags"
+  params := ["flags", "days", "n"]
+  body := .bin .add (.length (.concat (.var "flags") (.concat (.array [.bin .lt (.var "n") (.int 5)]) (.array [.bool false])))) (.length (.concat (.var "days") (.concat (.array [.null]) (.array [.var "n"]))))
+
+def scaled__ast : FunDecl where
+  name := "scaled"
+  params := ["amount", "factor"]
+  body := .ite (.bin .eq (.field (.var "amount") "unit") (.str "days")) (.bin .mul (.field (.var "amount") "days") (.var "factor")) (.bin .mul (.field (.var "amount") "hours") (.var "factor"))
+
+def inUnits__ast : FunDecl where
+  name := "inUnits"
+  params := ["amount"]
+  body := .let_ "factor" (.ite (.bin .eq (.field (.var "amount") "unit") (.str "days")) (.int 10000) (.int 100)) (.bin .add (.call "scaled" [.var "amount", .var "factor"]) (.int 1))
+
+def smallParts__ast : FunDecl where
+  name := "smallParts"
+  params := ["amounts"]
+  body := .map (.var "amounts") "amount" (.record [("amount", .int 0), ("isFull", .bin .lt (.var "amount") (.int 5)), ("note", .ite (.bin .eq (.var "amount") (.int 0)) (.null) (.int 2))])
+
+def roundedDays__ast : FunDecl where
+  name := "roundedDays"
+  params := ["days"]
+  body := .map (.var "days") "day" (.ite (.bin .lt (.var "day") (.int 5)) (.null) (.int 2))
+
+def nextDays__ast : FunDecl where
+  name := "nextDays"
+  params := ["days"]
+  body := .map (.var "days") "day" (.ite (.bin .eq (.var "day") (.null)) (.null) (.bin .add (.var "day") (.int 1)))
+
+def flagsBelow__ast : FunDecl where
+  name := "flagsBelow"
+  params := ["days", "most"]
+  body := .concat (.map (.var "days") "day" (.bin .lt (.var "day") (.var "most"))) (.array [.bin .lt (.var "most") (.int 1)])
+
+def flagsInLoop__ast : FunDecl where
+  name := "flagsInLoop"
+  params := ["days"]
+  body := .foldl (.var "days") (.array []) "flags" "day" (.concat (.var "flags") (.array [.bin .lt (.var "day") (.int 1)]))
+
+def scaledAll__ast : FunDecl where
+  name := "scaledAll"
+  params := ["amount", "factors"]
+  body := .let_ "base" (.ite (.bin .eq (.field (.var "amount") "unit") (.str "days")) (.int 10000) (.int 100)) (.map (.var "factors") "factor" (.call "scaled" [.var "amount", .bin .add (.var "base") (.var "factor")]))
+
 def emptyThenEmpty__ast : FunDecl where
   name := "emptyThenEmpty"
   params := ["orders"]
   body := .let_ "ranks" (.array []) (.let_ "ranks" (.foldl (.var "orders") (.var "ranks") "ranks" "order" (.concat (.var "ranks") (.array [.field (.var "order") "rank"]))) (.let_ "kept" (.array []) (.let_ "kept" (.foldl (.var "orders") (.var "kept") "kept" "order" (.concat (.var "kept") (.array [.var "order"]))) (.bin .add (.length (.var "ranks")) (.length (.var "kept"))))))
 
 /-- Every function of this module. -/
-def table : Table := [weightOf__ast, orZero__ast, nullablePassedWhole__ast, nullablePassedAndTested__ast, checked__ast, valueOf__ast, resultPassedWhole__ast, resultComputed__ast, faultOfComputed__ast, boxFor__ast, switchOnComputed__ast, nestedSwitch__ast, spareRoute__ast, fieldPassedAndSwitched__ast, keepsUnion__ast, returnsUnion__ast, sumOver__ast, anyBoxed__ast, countWeights__ast, firstTwo__ast, routeAt__ast, sameLength__ast, onlyRanks__ast, countRanks__ast, allWeights__ast, scaledSum__ast, sumWhere__ast, scaledRanks__lambda1__ast, scaledRanks__ast, bestAndCount__ast, emptyThenEmpty__ast]
+def table : Table := [weightOf__ast, orZero__ast, nullablePassedWhole__ast, nullablePassedAndTested__ast, checked__ast, valueOf__ast, resultPassedWhole__ast, resultComputed__ast, faultOfComputed__ast, boxFor__ast, switchOnComputed__ast, nestedSwitch__ast, spareRoute__ast, fieldPassedAndSwitched__ast, keepsUnion__ast, returnsUnion__ast, sumOver__ast, anyBoxed__ast, countWeights__ast, firstTwo__ast, routeAt__ast, sameLength__ast, onlyRanks__ast, countRanks__ast, allWeights__ast, scaledSum__ast, sumWhere__ast, scaledRanks__lambda1__ast, scaledRanks__ast, bestAndCount__ast, paidParts__ast, addSteps__ast, countSteps__ast, addFlags__ast, scaled__ast, inUnits__ast, smallParts__ast, roundedDays__ast, nextDays__ast, flagsBelow__ast, flagsInLoop__ast, scaledAll__ast, emptyThenEmpty__ast]
 
 end Acceptance.PatternVariants

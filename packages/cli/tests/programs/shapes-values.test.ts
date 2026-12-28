@@ -16,6 +16,7 @@ const STRUCTURE: Readonly<Record<string, RegExp>> = {
   'union-build': /if \(\w+\) return \{ kind: .+\}\n {2}return \w+ [<>]=? .+ \? \{ kind: .+ : \{ kind: /,
   'union-tag-if': /if \((\w+)\.kind === '\w+'\) return .*\b\1\.\w+.*\n {2}return \d+n/,
   'union-passed-whole': /\((\w+): \w+, .*\n {2}return .*\w+\(\1, /,
+  'tag-chosen-passed': /\((\w+): \w+\): bigint \{\n {2}const (\w+) = \1\.kind === '\w+' \? \d+n : \d+n\n {2}return \w+\(\1, \2\)\n\}$/,
   'union-field-passed': /\{\n {2}return \w+\(\w+\.\w+, .+\)\n\}$/,
   'union-field-switch': /\{\n {2}const (\w+) = \w+\.\w+\n {2}switch \(\1\.kind\) \{\n( {4}case '\w+':\n {6}return .+\n){2,}/,
   'union-field-switch-after-check': /if \(!\w+\(\w+\.\w+\)\) return null\n {2}const (\w+) = \w+\.\w+\n {2}switch \(\1\.kind\) \{[^]* \? null : /,
@@ -56,8 +57,8 @@ const NAMES = Object.keys(STRUCTURE)
 
 const { writer, worldOf, writtenAlone, expectAccepted } = fixtureFor(VALUE_SHAPES, 'values test')
 
-test('VALUE_SHAPES has exactly the 44 names, each once, and the reference file has an example of each', () => {
-  expect(NAMES).toHaveLength(44)
+test('VALUE_SHAPES has exactly the 45 names, each once, and the reference file has an example of each', () => {
+  expect(NAMES).toHaveLength(45)
   expect(VALUE_SHAPES.map(({ shape }) => shape).toSorted()).toEqual(NAMES.toSorted())
   expect(NAMES.filter((shape) => !examples.has(shape))).toEqual([])
 })

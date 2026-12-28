@@ -112,6 +112,12 @@ export function afterDiscount(discount: Discount, total: bigint): bigint {
   return max(total - discountOf(discount, total), 0n)
 }
 
+// tag-chosen-passed
+export function sampleDiscount(discount: Discount): bigint {
+  const total = discount.kind === 'percent' ? 5n : 100n
+  return discountOf(discount, total)
+}
+
 // union-field-passed
 export function orderDiscount(order: Order): bigint {
   return discountOf(order.discount, order.total)
@@ -220,6 +226,21 @@ export function taxedLines(lines: readonly Line[]): readonly Line[] {
 // map
 export function linePrices(lines: readonly Line[]): readonly bigint[] {
   return lines.map((line) => line.price * line.quantity)
+}
+
+// items-added
+export function withLine(lines: readonly Line[], price: bigint, taxed: boolean): readonly Line[] {
+  return [...lines, { price, quantity: 1n, taxed: taxed && price > 0n }]
+}
+
+// added-items-measured
+export function discountsWith(discounts: readonly Discount[], amount: bigint): bigint {
+  return length([...discounts, { kind: 'fixed', amount }, { kind: 'nothing' }]) + amount
+}
+
+// map-to-other
+export function smallPrices(prices: readonly bigint[]): readonly (bigint | null)[] {
+  return prices.map((price) => (price < 5n ? null : 2n))
 }
 
 // every-some

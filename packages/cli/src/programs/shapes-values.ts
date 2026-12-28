@@ -123,6 +123,15 @@ export const VALUE_SHAPES: readonly ShapeWriter[] = [
     return { params, result: INT, body: [`return ${world.random.pick(['min', 'max'])}(${rest}, ${world.int(params, 0)})`] }
   }),
 
+  shape('tag-chosen-passed', (world) => {
+    const helper = world.use('union-switch')
+    const union = unionTakenBy(helper)
+    const [held, factor] = [local(world, union), local(world, INT)]
+    const chosen = `${held.name}.kind === '${world.random.pick(union.variants).tag}' ? ${world.random.int(0, 10)}n : ${world.random.int(11, 1000)}n`
+    const args = helper.params.map((param) => (param.type.kind === 'union' ? held.name : factor.name))
+    return { params: [held], result: INT, body: [`const ${factor.name} = ${chosen}`, `return ${helper.name}(${args.join(', ')})`] }
+  }),
+
   shape('union-field-passed', (world) => {
     const helper = world.use('union-switch')
     const { param, fields } = holding(world, unionTakenBy(helper), INT)
