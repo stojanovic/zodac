@@ -18,8 +18,11 @@ symlinkSync(join(root, 'packages/drt/node_modules/fast-check'), join(dir, 'node_
 for (const [, name = '', text = ''] of guide.matchAll(/^```ts (\S+)\n([^]*?)^```$/gm)) writeFileSync(join(dir, name), text)
 
 test('parseArgs reads compare, with its defaults and with every option', () => {
-  expect(parseArgs(['compare', 'a.ts'])).toEqual({ command: 'compare', file: 'a.ts', runs: 10_000, seed: undefined })
-  expect(parseArgs(['compare', 'a.ts', '--runs', '5', '--seed', '0'])).toEqual({ command: 'compare', file: 'a.ts', runs: 5, seed: 0 })
+  const command = { command: 'compare', file: 'a.ts' }
+  expect(parseArgs(['compare', 'a.ts'])).toEqual({ ...command, runs: 10_000, seed: undefined, seeds: 1, report: undefined })
+  const options = ['--runs', '5', '--seed', '0', '--seeds', '3', '--report', 'r.txt']
+  expect(parseArgs(['compare', 'a.ts', ...options])).toEqual({ ...command, runs: 5, seed: 0, seeds: 3, report: 'r.txt' })
+  expect(() => parseArgs(['drt', '--config', 'c.json', '--seeds', '3'])).toThrow('--seeds applies only to compare')
 })
 
 test.each([
@@ -27,6 +30,7 @@ test.each([
   [['compare', 'a.ts', 'b.ts'], "unexpected argument 'b.ts'"],
   [['compare', 'a.ts', '--json'], '--json does not apply to compare'],
   [['compare', 'a.ts', '--runs', '0'], '--runs'],
+  [['compare', 'a.ts', '--seeds', '0'], '--seeds'],
 ])('parseArgs rejects %j', (args, message) => {
   expect(() => parseArgs(args)).toThrow(message)
 })
@@ -53,6 +57,29 @@ test('without a seed it picks one and prints it, and that seed repeats the run',
   const first = compare('compare-fee.ts', '--runs', '50')
   const seed = first.stdout.match(/seed (\d+)/)?.[1] ?? ''
   expect(compare('compare-fee.ts', '--runs', '50', '--seed', seed).stdout).toBe(first.stdout)
+})
+
+const LISTS = `import fc from 'fast-check'
+const upTo = (n: number) => Array.from({ length: 20 }, (_, i) => i + n)
+export const comparison = { inputs: fc.constant(0), original: () => upTo(0), port: () => upTo(1) }
+`
+
+test('several seeds run in order, each with its own full report, and one that fails fails them all', () => {
+  writeFileSync(join(dir, 'lists.ts'), LISTS)
+  const { stdout, status } = compare('lists.ts', '--runs', '5', '--seed', '7', '--seeds', '2', '--report', 'report.txt')
+  expect(status).toBe(1)
+  expect([...stdout.matchAll(/seed (\d+)/g)].map(([, seed]) => seed)).toEqual(['7', '8'])
+  expect(stdout).toContain('0 of 2 seeds passed\n')
+  expect(stdout).toContain('... 15 more items')
+  const full = readFileSync(join(dir, 'report-8.txt'), 'utf8')
+  expect(full).toContain('17, 18, 19, 20 ]')
+  expect(full).toContain('The two sides differ')
+})
+
+test('a shortened list says how to get the full one', () => {
+  writeFileSync(join(dir, 'lists.ts'), LISTS)
+  expect(compare('lists.ts', '--runs', '5').stdout).toContain('--report <file> writes them in full')
+  expect(compare('compare-fee.ts', '--runs', '5').stdout).not.toContain('--report')
 })
 
 test.each([

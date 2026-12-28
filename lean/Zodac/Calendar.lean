@@ -88,6 +88,16 @@ instance : Encode CalendarDate := ⟨fun r => .record [("year", encode r.year), 
   let last : Int := daysInMonth year month
   calendarDay { year := year, month := month, day := (if date.day < last then date.day else last) }
 
+@[translation_def] def monthsBetween (first : Day) (last : Day) : Int :=
+  let start : CalendarDate := dateOf first
+  let stop : CalendarDate := dateOf last
+  (stop.year * 12) + stop.month - ((start.year * 12) + start.month)
+
+@[translation_def] def dayInMonth (day : Day) (n : Int) : Day :=
+  let date : CalendarDate := dateOf day
+  let last : Int := daysInMonth date.year date.month
+  day - date.day + (if n < 1 then 1 else (if n < last then n else last))
+
 @[translation_def] def addYears (day : Day) (years : Int) : Day :=
   addMonths day (years * 12)
 
@@ -141,12 +151,22 @@ def addMonths__ast : FunDecl where
   params := ["day", "months"]
   body := .let_ "date" (.call "dateOf" [.var "day"]) (.let_ "total" (.bin .add (.bin .sub (.bin .add (.bin .mul (.field (.var "date") "year") (.int 12)) (.field (.var "date") "month")) (.int 1)) (.var "months")) (.let_ "year" (.bin .div (.ite (.bin .ge (.var "total") (.int 0)) (.var "total") (.bin .sub (.var "total") (.int 11))) (.int 12)) (.let_ "month" (.bin .add (.bin .sub (.var "total") (.bin .mul (.var "year") (.int 12))) (.int 1)) (.let_ "last" (.call "daysInMonth" [.var "year", .var "month"]) (.call "calendarDay" [.record [("year", .var "year"), ("month", .var "month"), ("day", .ite (.bin .lt (.field (.var "date") "day") (.var "last")) (.field (.var "date") "day") (.var "last"))]])))))
 
+def monthsBetween__ast : FunDecl where
+  name := "monthsBetween"
+  params := ["first", "last"]
+  body := .let_ "start" (.call "dateOf" [.var "first"]) (.let_ "stop" (.call "dateOf" [.var "last"]) (.bin .sub (.bin .add (.bin .mul (.field (.var "stop") "year") (.int 12)) (.field (.var "stop") "month")) (.bin .add (.bin .mul (.field (.var "start") "year") (.int 12)) (.field (.var "start") "month"))))
+
+def dayInMonth__ast : FunDecl where
+  name := "dayInMonth"
+  params := ["day", "n"]
+  body := .let_ "date" (.call "dateOf" [.var "day"]) (.let_ "last" (.call "daysInMonth" [.field (.var "date") "year", .field (.var "date") "month"]) (.bin .add (.bin .sub (.var "day") (.field (.var "date") "day")) (.ite (.bin .lt (.var "n") (.int 1)) (.int 1) (.ite (.bin .lt (.var "n") (.var "last")) (.var "n") (.var "last")))))
+
 def addYears__ast : FunDecl where
   name := "addYears"
   params := ["day", "years"]
   body := .call "addMonths" [.var "day", .bin .mul (.var "years") (.int 12)]
 
 /-- Every function of this module. -/
-def table : Table := [isLeapYear__ast, daysInMonth__ast, calendarDay__ast, dayOf__ast, dateOf__ast, weekdayOf__ast, addDays__ast, startOfMonth__ast, endOfMonth__ast, addMonths__ast, addYears__ast]
+def table : Table := [isLeapYear__ast, daysInMonth__ast, calendarDay__ast, dayOf__ast, dateOf__ast, weekdayOf__ast, addDays__ast, startOfMonth__ast, endOfMonth__ast, addMonths__ast, monthsBetween__ast, dayInMonth__ast, addYears__ast]
 
 end Zodac.Calendar

@@ -97,16 +97,17 @@ Both fixed cases are equal here, although the port is wrong. That is common, and
 - **Each side gets its own copy** of the input, so a side that sorts a list in place does not change what the other one sees. Objects of your own classes are shared.
 - **Both sides have to be pure.** Pass the clock and anything read from a database as part of the input. A promise is an error.
 
-`--runs` defaults to 10,000. The seed is printed, and `--seed` repeats a run. The command exits with 0 when every difference has a name, 1 when one has none, when the port is `wrong`, or when nothing was compared because both sides threw on every random input or `expected` knew none, and 2 when the file is wrong.
+`--runs` defaults to 10,000. The seed is printed, and `--seed` repeats a run. `--seeds 6` runs six seeds at the same time, counting up from the first one. The screen shows five items of a longer list, and `--report <file>` writes everything in full. With several seeds, each gets a file of its own, such as `report-7.txt` for seed 7. The command exits with 0 when every difference has a name, 1 when one has none, when the port is `wrong`, or when nothing was compared because both sides threw on every random input or `expected` knew none, and 2 when the file is wrong.
 
 ## How to do it well
 
 1. **Write down what the old code does before you port it.** Every rounding and where it happens, what happens on a boundary day, the order in which amounts are used up, missing and negative values. Where the code disagrees with its tests or its comments, write a question for the people who own the rule. Don't decide it in the port.
 2. **Take the cases from the existing tests,** and add every input that once was a bug.
-3. **Draw inputs near the edges.** Spread evenly, random numbers rarely hit the place where rules change: exactly the limit, one unit beside it, zero, the first and the last day, a leap day, an empty list, two equal ids. Mix them in with `fc.oneof`.
+3. **Draw inputs near the edges.** Spread evenly, random numbers rarely hit the place where rules change: exactly the limit, one unit beside it, zero, the first and the last day, a leap day, an empty list, two equal ids. Mix them in with `fc.oneof`. A rule with a rare exception needs the exception among the inputs: a mistake about leap years shows up only with a year such as 2100.
 4. **Keep the conversion thin.** Nothing proves it. If it has rules of its own, they belong in the theorem file.
 5. **Name a difference only when you know its cause.** A wide tolerance hides mistakes: a difference of a whole cent is no floating point error. Say in the function exactly what is allowed.
 6. **Decide which side is right,** and write it under `because`. The old code can be the wrong one. Then the difference is a bug you found, and changing the behavior is a decision for whoever owns the rule. Once it is decided, put the right result under `expected`.
 7. **Check that the comparison can fail.** Make a few mistakes in the port on purpose, such as a limit one unit too high or a boundary day left out, and see that each is reported. If one is not, the inputs never reach it.
+8. **Before you trust the result, do a long run with several seeds,** such as `--runs 200000 --seeds 6`. A cause that needs one time zone out of hundreds and one day of the year can stay unseen in tens of thousands of inputs.
 
 Keep the file and run it in CI for as long as the old code is still in use.

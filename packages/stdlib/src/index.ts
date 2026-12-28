@@ -137,10 +137,12 @@ export {
   type CalendarDate,
   dateOf,
   type Day,
+  dayInMonth,
   dayOf,
   daysInMonth,
   endOfMonth,
   isLeapYear,
+  monthsBetween,
   startOfMonth,
   weekdayOf,
 } from './calendar.theorem.ts'

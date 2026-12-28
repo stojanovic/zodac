@@ -1,5 +1,19 @@
 import { expect, test } from 'vitest'
-import { addDays, addMonths, addYears, dateOf, type Day, dayOf, daysInMonth, endOfMonth, isLeapYear, startOfMonth, weekdayOf } from '../src/index.ts'
+import {
+  addDays,
+  addMonths,
+  addYears,
+  dateOf,
+  type Day,
+  dayInMonth,
+  dayOf,
+  daysInMonth,
+  endOfMonth,
+  isLeapYear,
+  monthsBetween,
+  startOfMonth,
+  weekdayOf,
+} from '../src/index.ts'
 
 const MS_PER_DAY = 86_400_000
 
@@ -47,6 +61,18 @@ test.each([
   [at(1, 1, 31), -11n, at(0, 2, 29)],
 ])('day %s plus %s months is day %s', (day, months, expected) => {
   expect(addMonths(day, months)).toBe(expected)
+})
+
+test('the nth day of a month stops at both ends of the month', () => {
+  const day = at(2026, 2, 10)
+  const found = [-5n, 1n, 15n, 28n, 31n].map((n) => dayInMonth(day, n))
+  expect(found).toEqual([at(2026, 2, 1), at(2026, 2, 1), at(2026, 2, 15), at(2026, 2, 28), at(2026, 2, 28)])
+})
+
+test('months between two days count the months and not the days', () => {
+  expect(monthsBetween(at(2026, 1, 31), at(2026, 2, 1))).toBe(1n)
+  expect(monthsBetween(at(2026, 1, 1), at(2026, 1, 31))).toBe(0n)
+  expect(monthsBetween(at(2026, 3, 1), at(2025, 12, 31))).toBe(-3n)
 })
 
 test('29 February plus a year is 28 February, and four years later it is itself again', () => {

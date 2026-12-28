@@ -52,10 +52,11 @@ const HELP = `usage:
       approval with an SSH key of the approver list. It needs a terminal, and exits 1 when nothing was signed.
   zodac property retire <Full.Name> --config <zodac.config.json> --key <file>
       Ask for yes on the terminal, sign that the property is no longer required, and remove it from its registry.
-  zodac compare <file.ts> [--runs <n>] [--seed <n>]
+  zodac compare <file.ts> [--runs <n>] [--seed <n>] [--seeds <n>] [--report <file>]
       Run existing code and the code that replaces it on the same fixed and random inputs, and count where they differ
       (docs/comparing-a-port.md). It needs no Lean and no config. The file exports 'comparison'. It exits 1 on a
-      difference without a name. --runs defaults to 10000; without --seed a seed is picked and printed.
+      difference without a name. --runs defaults to 10000; without --seed a seed is picked and printed. --seeds runs
+      that many seeds at the same time, counting up from the first. Long lists are shortened, and --report writes them in full.
   zodac watch --config <zodac.config.json>
       Compile on every save, print every diagnostic, and refresh the generated files that changed.
   zodac compile <file> --module <Module.Name> [--lean-project <dir>] [--out <dir>]

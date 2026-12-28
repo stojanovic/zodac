@@ -1,5 +1,6 @@
 import { ts } from '../checker.ts'
 import { reject, type Site } from '../context.ts'
+import type { Detail } from '../diagnostics.ts'
 import { BOOL, INT, isInt, isText, letIn, presentType, sameType, type Type, type Typed } from '../typed.ts'
 import { applyCallback, type CallArguments, type Callback } from './fold.ts'
 import { isDecidable, unfindable } from './incomparable.ts'
@@ -94,6 +95,11 @@ function compileExtremum(site: Site, node: ts.CallExpression, op: 'min' | 'max')
   return ints ? { kind: 'bin', type: INT, op, left, right } : reject(site.ctx, 'S112', node)
 }
 
+const EMPTY: Detail = {
+  reason: 'An empty list does not say what it holds.',
+  rewrite: 'Give it a type where it is declared, such as const found: readonly bigint[] = [].',
+}
+
 // Each run of plain items is one `array`, and the runs and spread arrays are joined left to right by `concat`. The element type is
 // the expected one, or else the first item's; Lean has no subtyping, so every spread must have
 // exactly that type. An item may also be the T of an expected T | null, which the renderer writes as some.
@@ -112,7 +118,7 @@ export function compileArrayLiteral(site: Site, node: ts.ArrayLiteralExpression)
   const compiled = parts.filter((part) => part !== undefined)
   if (compiled.length !== parts.length) return undefined
   const type = array
-  if (type?.kind !== 'array') return reject(ctx, 'S112', node)
+  if (type?.kind !== 'array') return reject(ctx, { code: 'S112', detail: node.elements.length === 0 ? EMPTY : undefined }, node)
   const { element } = type
   const isItem = (item: Type) => sameType(item, element) || (element.kind === 'nullable' && sameType(item, element.inner))
   const fits = compiled.every(({ spread, value }) => (spread ? sameType(value.type, type) : isItem(value.type)))

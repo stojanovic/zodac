@@ -104,14 +104,16 @@ It's built for coding agents, not for writing by hand. Agents write the TypeScri
 
 ## Built for our own production projects
 
-We build Zodac for the code we run ourselves, and try it on that code first. The first trial was a data-erasure decision: whether a person's records may be deleted, given legal holds and minimum retention periods. The ported version isn't in production yet.
+We build Zodac for the code we run ourselves, and try it on that code first. **Our trial on code that builds pay periods found 20 new bugs in code that is in production.** They came from the whole process: writing the rules down, moving the code to a theorem file, and comparing old and new on 3,000,000 random inputs. The proofs then cover the new code: 36 of 36 functions are proven, and so are three rules about the periods.
+
+The first trial was a data-erasure decision: whether a person's records may be deleted, given legal holds and minimum retention periods. The ported version isn't in production yet.
 
 - 23 of 23 functions are proven, in about 5 seconds.
 - 6 existing rules, until then proven only about a hand-written Lean model, are proven about the ported TypeScript, such as "a worker under a full legal hold is never erased".
 - 600,000 random inputs give the same result as the original code.
 - Zodac asked for one renamed field and four rewritten comparisons. It accepts those comparisons now.
 
-It found no bug, because that code was already well tested. What it adds is certainty, and a check that fails when someone breaks a rule later.
+That trial found no bug, because the code was already well tested. What it adds there is certainty, and a check that fails when someone breaks a rule later.
 
 ## Where it fits
 
@@ -120,6 +122,7 @@ Use it where a mistake is expensive: billing, limits, permissions, eligibility, 
 - **Pure code only.** Reading a database or the clock stays outside, and the result comes in as a parameter.
 - **Whole numbers only**, written as `bigint`. Money is held in cents, for example.
 - **Text is only compared.** Ids and fixed values such as `'open' | 'closed'` work. Joining, measuring, ordering and searching text does not.
+- **Sometimes more code.** A theorem file can only use part of the language, so it can be longer than ordinary TypeScript, especially where the original works with `number` and optional fields. Converting values on the way in and out adds some too. But code is cheap, and AI writes most of it anyway. A wrong rule in production is not cheap.
 - **Your code outside theorem files isn't covered**, including the code that converts values on the way in and out.
 
 [docs/writing-theorem-files.md](docs/writing-theorem-files.md) shows everything a theorem file may contain, with an example of each.

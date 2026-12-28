@@ -4,7 +4,7 @@ import { compileLoop, type Lets, loopAssigned } from './constructs/loop.ts'
 import { type Binding, enclose, openValue } from './constructs/pattern.ts'
 import { compileSwitch } from './constructs/union.ts'
 import { bind, declareLocal, reject, type Site } from './context.ts'
-import type { DiagnosticCode } from './diagnostics.ts'
+import type { Detail, DiagnosticCode } from './diagnostics.ts'
 import { compileExpr } from './expressions.ts'
 import type { Typed } from './typed.ts'
 import { compileType } from './types.ts'
@@ -68,6 +68,11 @@ function compileReturn(statement: ts.ReturnStatement, after: Tail): Typed | unde
 // diagnostics.
 export type Declared = { readonly isLet: boolean; readonly accepted: boolean; readonly bindings: readonly Binding[]; readonly site: Site }
 
+const NO_VALUE: Detail = {
+  reason: 'A variable gets its value where it is declared.',
+  rewrite: 'Write const due = isLong ? a : b, or a function with an if that returns the value.',
+}
+
 // Undefined, after its S112, when the statement is not one name or pattern with an initializer.
 export function compileDeclared(site: Site, statement: ts.VariableStatement, allowsLet: (name: string) => boolean): Declared | undefined {
   const { ctx, scope, narrowings } = site
@@ -76,8 +81,9 @@ export function compileDeclared(site: Site, statement: ts.VariableStatement, all
   const target = declaration?.name
   const isLet = scoped === ts.NodeFlags.Let && target !== undefined && ts.isIdentifier(target) && allowsLet(target.text)
   const allowed = scoped === ts.NodeFlags.Const || isLet
+  if (declaration !== undefined && declaration.initializer === undefined) return reject(ctx, { code: 'S112', detail: NO_VALUE }, statement)
   if (!allowed) reject(ctx, scoped === ts.NodeFlags.Let || scoped === ts.NodeFlags.None ? 'S102' : 'S112', statement)
-  if (declaration === undefined || extra.length > 0 || declaration.initializer === undefined) return reject(ctx, 'S112', statement)
+  if (declaration === undefined || declaration.initializer === undefined || extra.length > 0) return reject(ctx, 'S112', statement)
   const annotated = () => (declaration.type === undefined ? undefined : compileType(ctx, declaration.type))
   if (!ts.isIdentifier(declaration.name)) {
     const value = compileExpr({ ctx, scope, narrowings, expected: annotated() }, declaration.initializer)

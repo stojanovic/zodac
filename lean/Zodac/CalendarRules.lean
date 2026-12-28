@@ -335,6 +335,150 @@ theorem dateOf_addMonths (day : Day) (months : Int) :
   simp only [Int.min_def]
   split <;> split <;> omega
 
+/-! ## Months follow each other -/
+
+/-- The months of all years, counted in one line. -/
+private def monthOf (day : Day) : Int := (dateOf day).year * 12 + (dateOf day).month
+
+/-- The day of the month `n`, counted from 1, or the last or the first one. -/
+theorem dateOf_dayInMonth (day : Day) (n : Int) :
+    dateOf (dayInMonth day n) =
+      { dateOf day with day := if n < 1 then 1 else min n (daysInMonth (dateOf day).year (dateOf day).month) } := by
+  obtain ⟨h1, h2, _, _⟩ := dateOf_exists day
+  have h3 := days_positive (dateOf day).year (dateOf day).month
+  generalize hk : (if n < 1 then 1 else min n (daysInMonth (dateOf day).year (dateOf day).month)) = k
+  have h4 : 1 ≤ k ∧ k ≤ daysInMonth (dateOf day).year (dateOf day).month := by split at hk <;> omega
+  have h5 : dayInMonth day n = day - (dateOf day).day + k := by
+    have h6 : (if n < 1 then 1 else if n < daysInMonth (dateOf day).year (dateOf day).month then n
+        else daysInMonth (dateOf day).year (dateOf day).month) = k := by
+      rw [← hk]; split <;> (try split) <;> omega
+    simp only [dayInMonth]; rw [h6]
+  rw [h5, ← within_month]
+  exact dateOf_calendarDay _ _ _ h1 h2 h4.1 h4.2
+
+/-- Adding months moves a day by exactly that many months. -/
+theorem monthsBetween_addMonths (day : Day) (months : Int) : monthsBetween day (addMonths day months) = months := by
+  have h := (dateOf_addMonths day months).1
+  simp only [monthsBetween] at *; omega
+
+/-- The day after the last one of a month is the first of the next, also across a year and after either kind of February. -/
+private theorem next_month (year month : Int) (h1 : 1 ≤ month) (h2 : month ≤ 12) :
+    calendarDay { year, month, day := daysInMonth year month } + 1 =
+      calendarDay { year := if month = 12 then year + 1 else year, month := if month = 12 then 1 else month + 1, day := 1 } := by
+  have h3 := calendarDay_eq year month (daysInMonth year month) h1
+  have h4 := calendarDay_eq (if month = 12 then year + 1 else year) (if month = 12 then 1 else month + 1) 1 (by split <;> omega)
+  have cases : month = 1 ∨ month = 2 ∨ month = 3 ∨ month = 4 ∨ month = 5 ∨ month = 6 ∨ month = 7 ∨ month = 8 ∨ month = 9 ∨
+    month = 10 ∨ month = 11 ∨ month = 12 := by omega
+  have leap := leap_year (marchYear year month - marchYear year month / 400 * 400) (marchYear year month / 400)
+  rcases cases with h | h | h | h | h | h | h | h | h | h | h | h <;> subst h
+  case inr.inl =>
+    simp only [marchYear, Int.reduceLE, ite_true] at leap
+    rw [show year - 1 - (year - 1) / 400 * 400 + (year - 1) / 400 * 400 + 1 = year by omega] at leap
+    simp [marchYear, fromMarch, monthStart, yearStart, daysInMonth, Leap] at *
+    by_cases hl : isLeapYear year = true
+    · have := leap.mp hl; simp only [hl, ite_true] at *; omega
+    · have : ¬ _ := fun h => hl (leap.mpr h)
+      simp only [hl] at *; simp at *; omega
+  all_goals
+    simp [marchYear, fromMarch, monthStart, yearStart, daysInMonth] at *
+    omega
+
+/-- The day after the last day of a month is the first day of the next month. -/
+theorem addDays_endOfMonth (day : Day) : addDays (endOfMonth day) 1 = addMonths (startOfMonth day) 1 := by
+  obtain ⟨h1, h2, _, _⟩ := dateOf_exists day
+  have h3 : endOfMonth day = calendarDay { year := (dateOf day).year, month := (dateOf day).month, day := daysInMonth (dateOf day).year (dateOf day).month } :=
+    (within_month day _).symm
+  obtain ⟨h4, h5⟩ := dateOf_addMonths (startOfMonth day) 1
+  obtain ⟨h6, h7, _, _⟩ := dateOf_exists (addMonths (startOfMonth day) 1)
+  have h8 := days_positive (dateOf (addMonths (startOfMonth day) 1)).year (dateOf (addMonths (startOfMonth day) 1)).month
+  have h9 := calendarDay_dateOf (addMonths (startOfMonth day) 1)
+  rw [dateOf_startOfMonth] at h4 h5
+  simp only [addDays]
+  rw [h3, next_month _ _ h1 h2, ← h9]
+  congr 1
+  generalize dateOf (addMonths (startOfMonth day) 1) = date at *
+  obtain ⟨year, month, number⟩ := date
+  simp only at *
+  simp only [CalendarDate.mk.injEq]
+  refine ⟨?_, ?_, ?_⟩ <;> (try split) <;> omega
+
+private theorem same_day {a b : Day} (h : dateOf a = dateOf b) : a = b := by
+  have h1 := calendarDay_dateOf a
+  rw [h, calendarDay_dateOf] at h1
+  exact h1.symm
+
+/-- The first days of months are found from each other. -/
+private theorem starts_of_months (day : Day) (n : Int) :
+    startOfMonth (addMonths day n) = addMonths (startOfMonth day) n ∧
+      addMonths (startOfMonth (addMonths day n)) 1 = addMonths (startOfMonth day) (n + 1) := by
+  have key : ∀ a b : Day, monthOf a = monthOf b → (dateOf a).day = (dateOf b).day → a = b := by
+    intro a b h1 h2
+    obtain ⟨a1, a2, _, _⟩ := dateOf_exists a
+    obtain ⟨b1, b2, _, _⟩ := dateOf_exists b
+    apply same_day
+    simp only [monthOf] at h1
+    generalize dateOf a = x at *; generalize dateOf b = y at *
+    obtain ⟨_, _, _⟩ := x; obtain ⟨_, _, _⟩ := y
+    simp only [CalendarDate.mk.injEq] at *
+    omega
+  have h1 := dateOf_addMonths day n
+  have h2 := dateOf_addMonths (startOfMonth day) n
+  have h3 := dateOf_addMonths (startOfMonth (addMonths day n)) 1
+  have h4 := dateOf_addMonths (startOfMonth day) (n + 1)
+  simp only [dateOf_startOfMonth] at h1 h2 h3 h4
+  have p := fun d : Day => days_positive (dateOf d).year (dateOf d).month
+  have p1 := p (addMonths (startOfMonth day) n)
+  have p2 := p (addMonths (startOfMonth (addMonths day n)) 1)
+  have p3 := p (addMonths (startOfMonth day) (n + 1))
+  constructor <;> apply key <;> (try simp only [monthOf, dateOf_startOfMonth]) <;> omega
+
+/-- A day as a number, as `omega` does not see that a `Day` is one. -/
+private abbrev num (day : Day) : Int := day
+
+private theorem within (day : Day) : num (startOfMonth day) ≤ num day ∧ num day ≤ num (endOfMonth day) := by
+  obtain ⟨_, _, _, _⟩ := dateOf_exists day
+  have h1 : num (startOfMonth day) = num day - (dateOf day).day + 1 := rfl
+  have h2 : num (endOfMonth day) = num day - (dateOf day).day + daysInMonth (dateOf day).year (dateOf day).month := rfl
+  omega
+
+private theorem next_start (day : Day) : num (endOfMonth day) + 1 = num (addMonths (startOfMonth day) 1) := addDays_endOfMonth day
+
+private theorem start_grows (day : Day) : ∀ n : Nat, num (endOfMonth day) < num (addMonths (startOfMonth day) (n + 1 : Nat))
+  | 0 => by
+    have h := next_start day
+    rw [show ((0 + 1 : Nat) : Int) = 1 from rfl]; omega
+  | n + 1 => by
+    have h1 := start_grows day n
+    have h2 := next_start (addMonths day (n + 1 : Nat))
+    obtain ⟨h3, h4⟩ := starts_of_months day (n + 1 : Nat)
+    have h5 := within (addMonths day (n + 1 : Nat))
+    rw [h3] at h5
+    rw [h4] at h2
+    rw [show ((n + 1 + 1 : Nat) : Int) = (n + 1 : Nat) + 1 from rfl]; omega
+
+/-- A day of an earlier month is an earlier day. -/
+theorem lt_of_monthsBetween (first last : Day) (h : 0 < monthsBetween first last) : first < last := by
+  show num first < num last
+  obtain ⟨n, hn⟩ : ∃ n : Nat, monthsBetween first last = (n + 1 : Nat) := ⟨(monthsBetween first last).toNat - 1, by omega⟩
+  have h1 := start_grows first n
+  have h2 : startOfMonth last = addMonths (startOfMonth first) (n + 1 : Nat) := by
+    obtain ⟨a1, a2, _, _⟩ := dateOf_exists first
+    obtain ⟨b1, b2, _, _⟩ := dateOf_exists last
+    have h3 := dateOf_addMonths (startOfMonth first) (n + 1 : Nat)
+    obtain ⟨c1, c2, _, _⟩ := dateOf_exists (addMonths (startOfMonth first) (n + 1 : Nat))
+    have h4 := days_positive (dateOf (addMonths (startOfMonth first) (n + 1 : Nat))).year (dateOf (addMonths (startOfMonth first) (n + 1 : Nat))).month
+    apply same_day
+    simp only [dateOf_startOfMonth] at *
+    simp only [monthsBetween] at hn
+    generalize dateOf (addMonths (startOfMonth first) (n + 1 : Nat)) = x at *
+    obtain ⟨_, _, _⟩ := x
+    simp only [CalendarDate.mk.injEq] at *
+    omega
+  have h5 := within first
+  have h6 := within last
+  rw [h2] at h6
+  omega
+
 /-- The day of the week is a number from 0 to 6. -/
 theorem weekdayOf_range (day : Day) : 0 ≤ weekdayOf day ∧ weekdayOf day ≤ 6 := by
   simp only [weekdayOf, Int.tmod_eq_emod]; split <;> split at * <;> simp at * <;> omega

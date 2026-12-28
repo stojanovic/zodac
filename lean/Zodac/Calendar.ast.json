@@ -1642,6 +1642,259 @@
       }
     },
     {
+      "name": "monthsBetween",
+      "params": [
+        {
+          "name": "first",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "last",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "start",
+        "type": {
+          "kind": "record",
+          "name": "CalendarDate"
+        },
+        "value": {
+          "kind": "call",
+          "fn": "dateOf",
+          "args": [
+            {
+              "kind": "var",
+              "name": "first"
+            }
+          ]
+        },
+        "body": {
+          "kind": "let",
+          "name": "stop",
+          "type": {
+            "kind": "record",
+            "name": "CalendarDate"
+          },
+          "value": {
+            "kind": "call",
+            "fn": "dateOf",
+            "args": [
+              {
+                "kind": "var",
+                "name": "last"
+              }
+            ]
+          },
+          "body": {
+            "kind": "bin",
+            "op": "sub",
+            "left": {
+              "kind": "bin",
+              "op": "add",
+              "left": {
+                "kind": "bin",
+                "op": "mul",
+                "left": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "stop"
+                  },
+                  "name": "year"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "12"
+                }
+              },
+              "right": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "stop"
+                },
+                "name": "month"
+              }
+            },
+            "right": {
+              "kind": "bin",
+              "op": "add",
+              "left": {
+                "kind": "bin",
+                "op": "mul",
+                "left": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "start"
+                  },
+                  "name": "year"
+                },
+                "right": {
+                  "kind": "int",
+                  "value": "12"
+                }
+              },
+              "right": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "start"
+                },
+                "name": "month"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "dayInMonth",
+      "params": [
+        {
+          "name": "day",
+          "type": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
+          "name": "n",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "brand",
+        "name": "Day"
+      },
+      "body": {
+        "kind": "let",
+        "name": "date",
+        "type": {
+          "kind": "record",
+          "name": "CalendarDate"
+        },
+        "value": {
+          "kind": "call",
+          "fn": "dateOf",
+          "args": [
+            {
+              "kind": "var",
+              "name": "day"
+            }
+          ]
+        },
+        "body": {
+          "kind": "let",
+          "name": "last",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "call",
+            "fn": "daysInMonth",
+            "args": [
+              {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "date"
+                },
+                "name": "year"
+              },
+              {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "date"
+                },
+                "name": "month"
+              }
+            ]
+          },
+          "body": {
+            "kind": "cast",
+            "brand": "Day",
+            "value": {
+              "kind": "bin",
+              "op": "add",
+              "left": {
+                "kind": "bin",
+                "op": "sub",
+                "left": {
+                  "kind": "var",
+                  "name": "day"
+                },
+                "right": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "date"
+                  },
+                  "name": "day"
+                }
+              },
+              "right": {
+                "kind": "if",
+                "cond": {
+                  "kind": "cmp",
+                  "op": "lt",
+                  "left": {
+                    "kind": "var",
+                    "name": "n"
+                  },
+                  "right": {
+                    "kind": "int",
+                    "value": "1"
+                  }
+                },
+                "then": {
+                  "kind": "int",
+                  "value": "1"
+                },
+                "else": {
+                  "kind": "if",
+                  "cond": {
+                    "kind": "cmp",
+                    "op": "lt",
+                    "left": {
+                      "kind": "var",
+                      "name": "n"
+                    },
+                    "right": {
+                      "kind": "var",
+                      "name": "last"
+                    }
+                  },
+                  "then": {
+                    "kind": "var",
+                    "name": "n"
+                  },
+                  "else": {
+                    "kind": "var",
+                    "name": "last"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "addYears",
       "params": [
         {

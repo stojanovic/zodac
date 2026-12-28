@@ -2,7 +2,14 @@ import { parseArgs as parseNodeArgs } from 'node:util'
 
 export type Command =
   | { readonly command: 'init' }
-  | { readonly command: 'compare'; readonly file: string; readonly runs: number; readonly seed: number | undefined }
+  | {
+      readonly command: 'compare'
+      readonly file: string
+      readonly runs: number
+      readonly seed: number | undefined
+      readonly seeds: number
+      readonly report: string | undefined
+    }
   | { readonly command: 'compile'; readonly file: string; readonly module: string; readonly leanProject: string; readonly out: string }
   | { readonly command: 'verify'; readonly module: string; readonly leanProject: string; readonly json: boolean }
   | {
@@ -71,6 +78,8 @@ function parseOptions(argv: readonly string[]) {
         runs: { type: 'string' },
         programs: { type: 'string' },
         seed: { type: 'string' },
+        seeds: { type: 'string' },
+        report: { type: 'string' },
         key: { type: 'string' },
         answers: { type: 'string' },
         help: { type: 'boolean', default: false },
@@ -186,14 +195,17 @@ export function parseArgs(argv: readonly string[]): Command {
     return { command }
   }
   if (command === 'compare') {
-    const { runs: _runs, seed: _seed, ...others } = values
+    const { runs: _runs, seed: _seed, seeds, report, ...others } = values
     const given = Object.entries(others).find(([, value]) => value !== undefined && value !== false)
     if (given !== undefined) throw new UsageError(`--${given[0]} does not apply to compare`)
     const [file, ...extra] = rest
     if (file === undefined) throw new UsageError('missing <file> for compare')
     if (extra.length > 0) throw new UsageError(`unexpected argument '${extra[0]}'`)
-    return { command, file, ...runsAndSeed(values, 10_000) }
+    if (report === '') throw new UsageError('missing <file> for --report')
+    return { command, file, ...runsAndSeed(values, 10_000), seeds: seeds === undefined ? 1 : integerOption('seeds', seeds, 1), report }
   }
+  const onlyCompare = (['seeds', 'report'] as const).find((option) => values[option] !== undefined)
+  if (onlyCompare !== undefined) throw new UsageError(`--${onlyCompare} applies only to compare`)
   if (values.check && (command !== 'compile' || values.config === undefined)) throw new UsageError('--check applies only to compile --config')
   if (values.base !== undefined && command !== 'mutate' && (command !== 'verify' || values.config === undefined)) {
     throw new UsageError('--base applies only to verify --config and mutate')

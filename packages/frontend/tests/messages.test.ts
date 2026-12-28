@@ -124,5 +124,20 @@ test('S116 on a name that is taken says so', () => {
     '`a` is already the name of something else here, and Lean would read one for the other.',
     'Give one of the two another name.',
   ])
-  expect(message(f('until: bigint', 'bigint', 'return until'))[1]).toBe(DIAGNOSTICS.S116.reason)
+  const reason = (name: string) => message(f(`${name}: bigint`, 'bigint', `return ${name}`))[1]
+  expect(reason('until')).toBe('`until` is a word Lean keeps for itself.')
+  expect(reason('length')).toBe('`length` is a name of @zodac/stdlib, and taken in every theorem file.')
+  expect(reason('limit')).toBe('`limit` is a name the generated Lean uses itself.')
+  expect(reason('a__b')).toBe(DIAGNOSTICS.S116.reason)
+})
+
+test.each([
+  ['a tuple', f('a: readonly [bigint, bigint]', 'bigint', 'return 1n'), 'a record with a name for each part'],
+  ['a tuple as the result', f('a: bigint', 'readonly [bigint, bigint]', 'return [a, a]'), 'a record with a name for each part'],
+  ['an empty list without a type', f('a: bigint', 'bigint', 'const found = []', 'return a'), 'readonly bigint[] = []'],
+  ['a let without a value', f('a: bigint', 'bigint', 'let due: bigint', 'if (a > 0n) due = 1n', 'else due = 2n', 'return due'), 'const due = isLong ? a : b'],
+])('%s says what to write', (_, source, advice) => {
+  const [code, , rewrite] = message(source)
+  expect(code).toBe('S112')
+  expect(rewrite).toContain(advice)
 })

@@ -72,6 +72,20 @@ export function addMonths(day: Day, months: bigint): Day {
   return calendarDay({ year, month, day: date.day < last ? date.day : last }) as Day
 }
 
+/** How many months later the month of `last` is, whatever the days: 1 from 31 January to 1 February, and 0 within a month. */
+export function monthsBetween(first: Day, last: Day): bigint {
+  const start = dateOf(first)
+  const stop = dateOf(last)
+  return stop.year * 12n + stop.month - (start.year * 12n + start.month)
+}
+
+/** The `n`th day of the month of `day`. The last day when the month is shorter, and the first when `n` is below 1. */
+export function dayInMonth(day: Day, n: bigint): Day {
+  const date = dateOf(day)
+  const last = daysInMonth(date.year, date.month)
+  return (day - date.day + (n < 1n ? 1n : n < last ? n : last)) as Day
+}
+
 /** The same date in another year. 29 February becomes 28 February in a year without one. */
 export function addYears(day: Day, years: bigint): Day {
   return addMonths(day, years * 12n)

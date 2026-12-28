@@ -227,6 +227,50 @@
           }
         },
         {
+          "name": "monthsBetween",
+          "params": [
+            {
+              "name": "first",
+              "type": {
+                "kind": "brand",
+                "name": "Day"
+              }
+            },
+            {
+              "name": "last",
+              "type": {
+                "kind": "brand",
+                "name": "Day"
+              }
+            }
+          ],
+          "result": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "dayInMonth",
+          "params": [
+            {
+              "name": "day",
+              "type": {
+                "kind": "brand",
+                "name": "Day"
+              }
+            },
+            {
+              "name": "n",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ],
+          "result": {
+            "kind": "brand",
+            "name": "Day"
+          }
+        },
+        {
           "name": "addYears",
           "params": [
             {

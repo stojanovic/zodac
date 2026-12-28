@@ -1,6 +1,6 @@
 import type { AstImport, AstType, AstTypeDecl } from './ast.ts'
 import { type Checked, ts } from './checker.ts'
-import { type Detail, type Diagnostic, type DiagnosticCode, diagnostic, RESERVED_NAMES } from './diagnostics.ts'
+import { type Detail, type Diagnostic, type DiagnosticCode, diagnostic, LEAN_KEYWORDS, RESERVED_NAMES, STDLIB_NAMES } from './diagnostics.ts'
 import type { Type, Typed, TypedFunction } from './typed.ts'
 
 // The result is undefined when any part of the signature failed. Each parameter type that compiled is kept anyway,
@@ -166,8 +166,19 @@ export function declareLocal(site: Site, name: ts.Identifier): boolean {
     reason: `\`${text}\` is already the name of something else here, and Lean would read one for the other.`,
     rewrite: 'Give one of the two another name.',
   }
-  reject(site.ctx, { code: 'S116', detail: isName(text) ? taken : undefined }, name)
+  reject(site.ctx, { code: 'S116', detail: isName(text) ? taken : reservedFor(text) }, name)
   return false
+}
+
+/** Who has a reserved name. Undefined for a name of the wrong form, which the code's own text explains. */
+function reservedFor(text: string): Detail | undefined {
+  if (!NAME.test(text)) return undefined
+  const reason = STDLIB_NAMES.has(text)
+    ? `\`${text}\` is a name of @zodac/stdlib, and taken in every theorem file.`
+    : LEAN_KEYWORDS.has(text)
+      ? `\`${text}\` is a word Lean keeps for itself.`
+      : `\`${text}\` is a name the generated Lean uses itself.`
+  return { reason, rewrite: 'Give it another name.' }
 }
 
 // An imported name is a global like the file's own, so no local shadows it; an imported checked brand stays castable only in its own constructor.

@@ -31,6 +31,11 @@ export function compileTypeDecl(ctx: Context, node: ts.TypeAliasDeclaration): As
   return decl
 }
 
+const TUPLE: Detail = {
+  reason: 'A tuple, a list with a fixed place for each item, is not in the subset.',
+  rewrite: 'Declare a record with a name for each part, such as type Period = { readonly first: Day; readonly last: Day }.',
+}
+
 const GENERIC: Detail = {
   reason: 'A type of a theorem file has no type parameters. A function can have them.',
   rewrite: 'Write the type out for each type it is used with, such as type PriceRange = { readonly from: Price; readonly to: Price }.',
@@ -178,6 +183,7 @@ export function compileType(ctx: Context, node: ts.TypeNode): AstType | undefine
   if (ts.isTypeOperatorNode(node) && node.operator === ts.SyntaxKind.ReadonlyKeyword && ts.isArrayTypeNode(node.type)) {
     return arrayOf(partType(ctx, node.type.elementType))
   }
+  if (ts.isTupleTypeNode(ts.isTypeOperatorNode(node) ? node.type : node)) return reject(ctx, { code: 'S112', detail: TUPLE }, node)
   if (ts.isUnionTypeNode(node)) {
     const texts = textsOf(node.types.filter((member) => !isNullType(member)))
     return texts === undefined || texts.length < 2 ? nullableOf(ctx, node) : writtenChoice(ctx, node, texts)

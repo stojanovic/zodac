@@ -337,6 +337,8 @@ A date is a `Day`: the number of days since 1 January 1970, without a time or a 
 | `startOfMonth(day)`, `endOfMonth(day)` | The first and the last day of its month |
 | `addDays(day, n)` | |
 | `addMonths(day, n)`, `addYears(day, n)` | The same day of another month, or its last day when it is shorter: 31 January plus one month is 28 or 29 February |
+| `dayInMonth(day, n)` | The `n`th day of its month, or the last one when the month is shorter: `dayInMonth(day, 31n)` is the end of any month |
+| `monthsBetween(first, last)` | How many months later the month of `last` is: 1 from 31 January to 1 February |
 | `daysInMonth(year, month)`, `isLeapYear(year)` | |
 
 ```ts
@@ -368,12 +370,14 @@ export function isOverdue(due: Day, today: Day): boolean {
 }
 ```
 
-- **Days are whole numbers,** so `<`, `===`, `sortBy` and `last - first` work. A calculation gives a `bigint` again: use `addDays` for a new `Day`.
+- **Days are whole numbers,** so `<`, `===`, `sortBy` and `last - first` work. A calculation gives a `bigint` again: use `addDays` for a new `Day`. So do `min` and `max`: write `min(due, endOfMonth(due)) as Day`.
 - **The time zone is decided outside.** One moment can be two different days in two places, and a rule that forgets it is wrong only for some users. The code around the theorem file turns the moment into a day of the right zone, and passes today's day as a parameter.
-- **For that code,** `@zodac/stdlib/edge` has `dayFromDate(date, timeZone)`, `dateFromDay(day)`, `dayFromText('2026-12-28')` and `textFromDay(day)`. They are tested, not proven, and a theorem file cannot import them.
+- **For that code,** `@zodac/stdlib/edge` has `dayFromDate(date, timeZone)`, `startOfDay(day, timeZone)`, `dateFromDay(day)`, `dayFromText('2026-12-28')` and `textFromDay(day)`. They are tested, not proven, and a theorem file cannot import them.
+- **The end of a day** is a millisecond before `startOfDay(addDays(day, 1n), timeZone)`. Don't calculate it by hand: in some zones the clocks skip midnight once a year.
 - **Adding a month twice is not adding two months:** from 31 January, two steps of one month end on 28 March. Keep the first day, and add the whole number of months to it.
 - **A moment in time** stays a `bigint`, such as milliseconds.
 - **The names are taken** in a file that imports any of them: such a file cannot declare its own `dateOf`.
+- **For your own proofs about dates,** the calendar's theorems are in the Lean module `Zodac.CalendarRules`, among them `dateOf_addMonths`, `addDays_endOfMonth` (the day after a month's last one is the first of the next) and `lt_of_monthsBetween` (a day of an earlier month is an earlier day). Write `import Zodac.CalendarRules` in your properties file. If Lean says that its `object file` does not exist, run `lake build Zodac.CalendarRules` in the Lean project once.
 
 ## Several files
 

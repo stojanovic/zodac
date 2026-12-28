@@ -85,6 +85,22 @@ theorem addMonths__correct (day : Day) (months : Int) :
     Returns table "addMonths" [encode day, encode months] (encode (addMonths day months)) :=
   limit_ok.mp (addMonths__limit day months)
 
+theorem monthsBetween__limit (first : Day) (last : Day) :
+    limit table "monthsBetween" [encode first, encode last] = .ok (encode (monthsBetween first last)) := by
+  translation_call monthsBetween__ast [monthsBetween__ast, monthsBetween, dateOf__limit]
+
+theorem monthsBetween__correct (first : Day) (last : Day) :
+    Returns table "monthsBetween" [encode first, encode last] (encode (monthsBetween first last)) :=
+  limit_ok.mp (monthsBetween__limit first last)
+
+theorem dayInMonth__limit (day : Day) (n : Int) :
+    limit table "dayInMonth" [encode day, encode n] = .ok (encode (dayInMonth day n)) := by
+  translation_call dayInMonth__ast [dayInMonth__ast, dayInMonth, dateOf__limit, daysInMonth__limit]
+
+theorem dayInMonth__correct (day : Day) (n : Int) :
+    Returns table "dayInMonth" [encode day, encode n] (encode (dayInMonth day n)) :=
+  limit_ok.mp (dayInMonth__limit day n)
+
 theorem addYears__limit (day : Day) (years : Int) :
     limit table "addYears" [encode day, encode years] = .ok (encode (addYears day years)) := by
   translation_call addYears__ast [addYears__ast, addYears, addMonths__limit]

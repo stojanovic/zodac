@@ -252,7 +252,7 @@ const CALENDAR_TYPES = new Set(['CalendarDate', 'Day'])
 /** The calendar of @zodac/stdlib is a theorem file, so its names are like those of any other: free unless a file imports them. */
 export const CALENDAR_NAMES = new Set([
   ...CALENDAR_TYPES,
-  ...'addDays addMonths addYears dateOf dayOf daysInMonth endOfMonth isLeapYear startOfMonth weekdayOf'.split(' '),
+  ...'addDays addMonths addYears dateOf dayInMonth dayOf daysInMonth endOfMonth isLeapYear monthsBetween startOfMonth weekdayOf'.split(' '),
 ])
 
 const NAME = /^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$/
