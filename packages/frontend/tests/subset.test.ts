@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test } from 'vitest'
 import type { AstTypeDecl } from '../src/ast.ts'
+import { LEAN_TOKENS } from '../src/diagnostics.ts'
 import { type AstExpr, type AstModule, type CompileResult, compileFile, formatDiagnostic } from '../src/index.ts'
 
 // The directory sits inside the package so that @zodac/stdlib resolves through the package's own dependencies.
@@ -66,7 +67,7 @@ const rejections: readonly { readonly code: string; readonly line: number; reado
     source: lines('export function f(a: bigint): bigint {', '  return g(a)', '}', 'export function g(a: bigint): bigint {', '  return a', '}'),
   },
   { code: 'S109', line: 2, source: lines('export function f(a: bigint): bigint {', '  a = 1n', '  return a', '}') },
-  { code: 'S110', line: 2, source: lines('export function f(a: bigint): bigint {', '  return a / 2n', '}') },
+  { code: 'S110', line: 2, source: lines('export function f(a: bigint): bigint {', '  return a / 0n', '}') },
   { code: 'S111', line: 2, source: lines('export type R = {', '  a: bigint', '}') },
   { code: 'S112', line: 2, source: lines('export function f(a: bigint): bigint {', '  return a ** 2n', '}') },
   { code: 'S113', line: 1, source: lines("import type { T } from './lib.ts'", 'export function f(a: bigint): bigint {', '  return a', '}') },
@@ -140,10 +141,8 @@ test.each(['length', 'elementAt', 'range', 'sortBy', 'equals', 'OrderedMap', 'em
 )
 
 test.each([
-  { name: 'a record field named for', source: lines('export type R = {', '  readonly for: bigint', '}'), at: 'S116:2' },
-  { name: 'a record field named return', source: lines('export type R = {', '  readonly return: bigint', '}'), at: 'S116:2' },
-  { name: 'a record field named extends', source: lines('export type R = {', '  readonly extends: bigint', '}'), at: 'S116:2' },
-  { name: 'a record field named until, a Lean token', source: lines('export type R = {', '  readonly until: bigint', '}'), at: 'S116:2' },
+  { name: 'a record field named rec', source: lines('export type R = {', '  readonly rec: bigint', '}'), at: 'S116:2' },
+  { name: 'a function named until, a Lean token', source: lines('export function until(a: bigint): bigint {', '  return a', '}'), at: 'S116:1' },
   { name: 'a function named none', source: lines('export function none(a: bigint): bigint {', '  return a', '}'), at: 'S116:1' },
   { name: 'a type named Option', source: lines('export type Option = {', '  readonly a: bigint', '}'), at: 'S116:1' },
   { name: 'a type named Except', source: lines('export type Except = {', '  readonly a: bigint', '}'), at: 'S116:1' },
@@ -153,10 +152,17 @@ test.each([
   expect(found(compileSource(source))).toStrictEqual([at])
 })
 
+test('every Lean token is a field name, in a record and in a variant', () => {
+  const fields = [...LEAN_TOKENS].map((word) => `readonly ${word}: bigint`).join('; ')
+  const source = `export type R = { ${fields} }\nexport type U = { readonly kind: 'a' } | { readonly kind: 'b'; ${fields} }\n`
+  expect(found(compileSource(source))).toStrictEqual([])
+})
+
 const tagged = lines("export type U = { readonly kind: 'a'; readonly n: bigint } | { readonly kind: 'b'; readonly m: bigint }")
 const resultImport = lines("import type { Result } from '@zodac/stdlib'")
 
-const captures: readonly { readonly name: string; readonly source: string; readonly diagnostics: readonly string[] }[] = [
+// The renderer moves the name of a field out of the way of a local.
+const captures: readonly { readonly name: string; readonly source: string }[] = [
   {
     name: 'a const in a switch arm named like a field of the narrowed variant',
     source: lines(
@@ -172,7 +178,6 @@ const captures: readonly { readonly name: string; readonly source: string; reado
       '  }',
       '}',
     ),
-    diagnostics: ['S116:5:13'],
   },
   {
     name: 'a const after a tag test named like a field of the narrowed variant',
@@ -186,10 +191,9 @@ const captures: readonly { readonly name: string; readonly source: string; reado
       '  return on.m + m',
       '}',
     ),
-    diagnostics: ['S116:6:9'],
   },
   {
-    name: 'a const named like the tag field in a narrowed arm compiles, because the Lean pattern never binds the tag',
+    name: 'a const named like the tag field in a narrowed arm',
     source: lines(
       tagged.trimEnd(),
       'export function f(on: U): bigint {',
@@ -200,7 +204,6 @@ const captures: readonly { readonly name: string; readonly source: string; reado
       '  return 0n',
       '}',
     ),
-    diagnostics: [],
   },
   {
     name: 'a reduce accumulator in a narrowed arm named like a field',
@@ -210,7 +213,6 @@ const captures: readonly { readonly name: string; readonly source: string; reado
       "  return on.kind === 'a' ? xs.reduce((n, x) => n + x + on.n, 0n) : 0n",
       '}',
     ),
-    diagnostics: ['S116:3:39'],
   },
   {
     name: 'a reduce item in a narrowed arm named like a field',
@@ -220,7 +222,6 @@ const captures: readonly { readonly name: string; readonly source: string; reado
       "  return on.kind === 'a' ? xs.reduce((acc, n) => acc + n + on.n, 0n) : 0n",
       '}',
     ),
-    diagnostics: ['S116:3:44'],
   },
   {
     name: 'a const named value in the ok branch of a result',
@@ -234,7 +235,6 @@ const captures: readonly { readonly name: string; readonly source: string; reado
       '  return r.error',
       '}',
     ),
-    diagnostics: ['S116:4:11'],
   },
   {
     name: 'a const named error in the err branch of a result',
@@ -248,7 +248,6 @@ const captures: readonly { readonly name: string; readonly source: string; reado
       '  return r.value',
       '}',
     ),
-    diagnostics: ['S116:4:11'],
   },
   {
     name: 'a const in an inner arm named like a field of the outer narrowed variable',
@@ -265,10 +264,9 @@ const captures: readonly { readonly name: string; readonly source: string; reado
       '  return 0n',
       '}',
     ),
-    diagnostics: ['S116:5:13'],
   },
   {
-    name: 'no S116 for a name that is a field of another variant, outside a narrowed arm, or in the default',
+    name: 'a name that is a field of another variant, outside a narrowed arm, or in the default',
     source: lines(
       tagged.trimEnd(),
       "import type { Result } from '@zodac/stdlib'",
@@ -289,10 +287,9 @@ const captures: readonly { readonly name: string; readonly source: string; reado
       '  }',
       '}',
     ),
-    diagnostics: [],
   },
   {
-    name: 'no S116 for a const named error in the ok branch',
+    name: 'a const named error in the ok branch',
     source: lines(
       resultImport.trimEnd(),
       'export function f(r: Result<bigint, bigint>): bigint {',
@@ -303,12 +300,11 @@ const captures: readonly { readonly name: string; readonly source: string; reado
       '  return r.error',
       '}',
     ),
-    diagnostics: [],
   },
 ]
 
-test.each(captures)('$name', ({ source, diagnostics }) => {
-  expect(foundAt(compileSource(source))).toStrictEqual(diagnostics)
+test.each(captures)('compiles $name', ({ source }) => {
+  expect(foundAt(compileSource(source))).toStrictEqual([])
 })
 
 test.each([
@@ -383,9 +379,9 @@ test.each([
     at: 'S116:2:31',
     source: [
       "export type Reason = { readonly kind: 'hold' } | { readonly kind: 'term'; readonly days: bigint }",
-      'export type Wait = { readonly until: bigint; readonly reason: Reason }',
+      'export type Wait = { readonly limit: bigint; readonly reason: Reason }',
       'export function f(n: bigint): Wait {',
-      "  return { until: n, reason: { kind: 'hold' } }",
+      "  return { limit: n, reason: { kind: 'hold' } }",
       '}',
     ],
   },
@@ -572,7 +568,7 @@ test('a let is reported once, without cascading into its uses', () => {
 })
 
 test('every diagnostic in the file is collected in source order', () => {
-  const source = lines('export type R = {', '  readonly a: number', '}', 'export function f(a: bigint): bigint {', '  return a % 2n', '}')
+  const source = lines('export type R = {', '  readonly a: number', '}', 'export function f(a: bigint): bigint {', '  return a % 0n', '}')
   expect(found(compileSource(source))).toStrictEqual(['S101:2', 'S110:5'])
 })
 
@@ -903,9 +899,16 @@ test('an if testing the tag with !== puts the rest of the block in the arm', () 
   })
 })
 
-test('a field only some variants have is S112 outside their arm', () => {
-  const source = lines(shape.trimEnd(), 'export function f(s: Figure): bigint {', "  return s.kind === 'circle' ? 0n : s.side", '}')
-  expect(foundAt(compileSource(source))).toStrictEqual(['S112:5:37'])
+test('a field of the variant that is left is S112 in a function value, which keeps no variant', () => {
+  const source = lines(
+    shape.trimEnd(),
+    'export function f(s: Figure): bigint {',
+    "  if (s.kind === 'circle') return 0n",
+    '  const g = (x: bigint): bigint => x + s.side',
+    '  return g(1n)',
+    '}',
+  )
+  expect(foundAt(compileSource(source))).toStrictEqual(['S112:6:40'])
 })
 
 test('a type alias named like a library type is S116, so a user NonZero cannot pass for the checked one', () => {
@@ -1244,8 +1247,8 @@ const positioned: readonly { readonly name: string; readonly source: string; rea
     diagnostics: ['S105:2:13'],
   },
   {
-    name: 'S107 for comparing a nullable with a bigint',
-    source: lines('export function f(x: bigint | null): boolean {', '  return x === 1n', '}'),
+    name: 'S107 for comparing a list that may be null with a list',
+    source: lines('export function f(x: readonly bigint[] | null, y: readonly bigint[]): boolean {', '  return x === y', '}'),
     diagnostics: ['S107:2:10'],
   },
 ]

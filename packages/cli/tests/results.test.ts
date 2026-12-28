@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import type { Registry } from '@zodac/governance'
 import { expect, test } from 'vitest'
+import { parseArgs } from '../src/args.ts'
+import { compile } from '../src/compile.ts'
 import type { Config } from '../src/config.ts'
 import { type ModuleReport, mutationLines, mutationReport, type NodeComparison, propertyFileReport, summary, testText } from '../src/report.ts'
 import {
@@ -236,15 +238,35 @@ test('the summary says why tests are stale, once, and why a property was not tes
   expect(text({ ...tests, properties: { holds: { status: 'not-tested', reason, cases: 10, met: 1 } } })).toContain(`  A.holds: not tested: ${reason}\n`)
 })
 
-function comparisonLine(comparisons: readonly NodeComparison[]): string | undefined {
+function comparisonText(comparisons: readonly NodeComparison[]): string {
   const functions = comparisons.map((nodeComparison, i) => {
-    return { name: `f${i}`, source: 's', translation: { status: 'proven', reasons: [] }, nodeComparison, constructs: [] } as const
+    return { name: `f${i}`, line: 1, source: 's', translation: { status: 'proven', reasons: [] }, nodeComparison, constructs: [] } as const
   })
   const counts = { mustProve: true, proven: functions.length, total: functions.length }
   const module: ModuleReport = { module: 'A', file: 'a.theorem.ts', source: 'm1', ...counts, functions, mutation: { status: 'not-run' } }
-  const text = summary({ version: 1, lean: 'v1', zodac: 'z', modules: [module], properties: [] }, 'zodac.config.json')
-  return text.split('\n').find((line) => line.startsWith('  Node comparison'))
+  return summary({ version: 1, lean: 'v1', zodac: 'z', modules: [module, { ...module, module: 'B' }], properties: [] }, 'zodac.config.json')
 }
+
+const comparisonLine = (comparisons: readonly NodeComparison[]): string | undefined =>
+  comparisonText(comparisons)
+    .split('\n')
+    .find((line) => line.startsWith('  Node comparison'))
+
+test('a comparison made with another version of zodac is said once, with the command, and another reason per function', () => {
+  const stale = (reason: string) => ({ status: 'stale', reason, cases: 10, seed: 7, nodes: ['v24.24.0'] }) as const
+  const text = comparisonText([stale('zodac changed after the run'), stale('zodac changed after the run'), stale('the function changed')])
+  expect(text.split('zodac changed after the run')).toHaveLength(2)
+  expect(text).toContain('\nNode comparison is out of date for A, B: zodac changed after the run. Next: zodac drt --config zodac.config.json\n')
+  expect(text).toContain('    f2: Node comparison STALE: the function changed (was 10 cases')
+  expect(comparisonLine([stale('zodac changed after the run')])).toBe('  Node comparison out of date')
+})
+
+test('a module name of a wrong form is left to compile, which looks for the Lean project first', async () => {
+  const command = parseArgs(['compile', 'a.theorem.ts', '--module', 'shop.total'])
+  if (command.command !== 'compile') throw new Error(command.command)
+  await expect(compile(command)).rejects.toThrow("invalid module name 'shop.total'")
+  expect(() => parseArgs(['compile', 'a.theorem.ts'])).toThrow('missing --module')
+})
 
 test('the summary names exactly the Node versions of the saved run', () => {
   const compared = { cases: 1000, seed: 7 }

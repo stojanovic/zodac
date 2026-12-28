@@ -20,9 +20,8 @@ const DIAGNOSTICS = {
     rewrite: 'Type it T | null and test it with === null, or use ??; never undefined, ?. or an optional property.',
   },
   S107: {
-    reason: 'Loose equality coerces, and JavaScript compares records by reference.',
-    rewrite:
-      'Use === or !== on bigint, boolean, text, tag or null values, and put a T | null in a const and test it for null before comparing it with a value.',
+    reason: 'Loose equality coerces, so it can call two different values equal.',
+    rewrite: 'Use === or !==, and equals from @zodac/stdlib for records and lists.',
   },
   S108: {
     reason:
@@ -210,7 +209,12 @@ const loopVisitors = (report) => {
 
 const statementsOf = (node) => (node === null || node === undefined ? [] : node.type === 'BlockStatement' ? node.body : [node])
 
-export const RESERVED_NAMES = new Set(JSON.parse(readFileSync(new URL('./reserved-names.json', import.meta.url), 'utf8')))
+const namesIn = (file) => new Set(JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8')))
+
+export const RESERVED_NAMES = namesIn('./reserved-names.json')
+
+/** The reserved names a field may have: the words Lean reads as keywords. */
+export const LEAN_TOKENS = namesIn('./lean-tokens.json')
 
 const STDLIB_TYPES = new Set(['Brand', 'Checked', 'Result', 'NonZero', 'DivisionByZero', 'Entry', 'OrderedMap', 'Uncons'])
 
@@ -375,7 +379,7 @@ function checkFields(a, literal, tag) {
   for (const member of literal.members) {
     if (member.type !== 'TSPropertySignature' || memberName(member) === '') continue
     a.env.fields.add(member.key.name)
-    checkName(a, member.key)
+    if (!LEAN_TOKENS.has(member.key.name)) checkName(a, member.key)
     if (member.readonly !== true) flag(a, 'S111', member)
     const type = annotation(member)
     const value = tagType(type)

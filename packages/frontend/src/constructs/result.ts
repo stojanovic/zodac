@@ -1,6 +1,6 @@
 import type { AstType } from '../ast.ts'
 import { ts } from '../checker.ts'
-import { type Receiver, receiverOf, reject, type Site } from '../context.ts'
+import { learn, type Receiver, receiverOf, reject, type Site } from '../context.ts'
 import { join, type Typed } from '../typed.ts'
 import type { Test } from './conditional.ts'
 import { stripParens } from './literal.ts'
@@ -35,7 +35,7 @@ export function okTest(site: Site, cond: ts.Expression): Test | undefined {
   const receiver = receiverOf(site, access)
   if (receiver === undefined || receiver.type.kind !== 'result' || receiver.narrowing !== undefined) return undefined
   const on = receiver.name
-  const narrow = (ok: boolean): Site => ({ ...site, narrowings: new Map(site.narrowings).set(on, { ok }) })
+  const narrow = (ok: boolean): Site => learn(site, on, { ok })
   const build = (whenOk: Typed, whenErr: Typed): Typed => ({
     kind: 'matchResult',
     type: join(site.ctx.types, whenOk.type, whenErr.type),

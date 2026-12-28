@@ -11,7 +11,8 @@ export function compileDivision({ ctx, scope, narrowings }: Site, node: ts.Binar
   const op = node.operatorToken.kind === ts.SyntaxKind.SlashToken ? 'div' : 'mod'
   const left = ctx.compile.expr({ ctx, scope, narrowings }, node.left)
   const right = ctx.compile.expr({ ctx, scope, narrowings }, node.right)
-  if (right !== undefined && !isNonZero(right.type)) return reject(ctx, 'S110', node)
+  const isLiteral = right?.kind === 'int' && right.value !== '0'
+  if (right !== undefined && !isLiteral && !isNonZero(right.type)) return reject(ctx, 'S110', node)
   if (left === undefined || right === undefined) return undefined
   if (!isInt(ctx.types, left.type)) return reject(ctx, 'S112', node)
   return { kind: 'bin', type: INT, op, left, right }

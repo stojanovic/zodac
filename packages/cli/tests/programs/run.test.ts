@@ -5,6 +5,7 @@ import { foundNodes } from '../../src/nodes.ts'
 import { generateProgram, SHAPES } from '../../src/programs/generate.ts'
 import { printProgram } from '../../src/programs/program.ts'
 import { acceptedLeanWords, type Outcome, type Runnable, runPrograms, type RunOptions } from '../../src/programs/run.ts'
+import { ORDINARY_SHAPES } from '../../src/programs/shapes-ordinary.ts'
 import { temporaryDir } from '../lean-project.ts'
 
 const timeout = 600_000
@@ -22,7 +23,26 @@ const options: RunOptions = {
 
 const reference = readFileSync(join(import.meta.dirname, 'shapes.theorem.ts.txt'), 'utf8')
 
-const referenceShapes = Object.fromEntries([...reference.matchAll(/^\/\/ (\S+)\nexport function (\w+)/gm)].map(([, shape = '', name = '']) => [name, shape]))
+const [declarations = '', ...examples] = reference.split(/^(?=\/\/ \S+\nexport function)/m)
+
+const isOrdinary = (example: string) => ORDINARY_SHAPES.some(({ shape }) => example.startsWith(`// ${shape}\n`))
+
+function referenceProgram(id: string, chosen: readonly string[]): Runnable {
+  const shapes = chosen.map((example) => /^\/\/ (\S+)\nexport function (\w+)/.exec(example) ?? [])
+  const functions = chosen.join('')
+  // A Checked type needs its constructor in the same file, and only one of the two programs has it.
+  const types = /\bPoints\b/.test(functions) ? declarations : declarations.replace(/^export type Points = .*\n/m, '')
+  return { id, source: types + functions, shapes: Object.fromEntries(shapes.map(([, shape = '', name = '']) => [name, shape])) }
+}
+
+// Two programs, as check-statements has one limit of work for all functions of a module, and the whole file is over it.
+const REFERENCES = [
+  referenceProgram(
+    'Reference',
+    examples.filter((example) => !isOrdinary(example)),
+  ),
+  referenceProgram('Ordinary', examples.filter(isOrdinary)),
+]
 
 const GENERATED = Array.from({ length: 12 }, (_, index): Runnable => {
   const program = generateProgram(1, index)
@@ -73,7 +93,7 @@ export function missing(n: bigint): bigint {
 let outcomes: readonly Outcome[] = []
 
 beforeAll(async () => {
-  outcomes = await runPrograms([{ id: 'Reference', source: reference, shapes: referenceShapes }, ...GENERATED, ...HAND_WRITTEN], options)
+  outcomes = await runPrograms([...REFERENCES, ...GENERATED, ...HAND_WRITTEN], options)
 }, timeout)
 
 const outcome = (id: string) => outcomes.find((each) => each.id === id)
@@ -85,11 +105,11 @@ function functionsOf(id: string) {
 }
 
 test('the outcomes come in the order of the programs', () => {
-  expect(outcomes.map((each) => each.id)).toEqual(['Reference', ...GENERATED.map((each) => each.id), 'Dependent', 'Lifted', 'Mistyped'])
+  expect(outcomes.map((each) => each.id)).toEqual(['Reference', 'Ordinary', ...GENERATED.map((each) => each.id), 'Dependent', 'Lifted', 'Mistyped'])
 })
 
 test('every shape of the reference file is proven, except the two known ones', () => {
-  const functions = functionsOf('Reference')
+  const functions = REFERENCES.flatMap(({ id }) => functionsOf(id))
   expect(functions.map((each) => each.shape).toSorted()).toEqual([...SHAPES].toSorted())
   const unproven = functions.filter((each) => each.status === 'unproven').map((each) => each.shape)
   expect(unproven.toSorted()).toEqual(['function-chosen', 'function-passed-on'])

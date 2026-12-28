@@ -578,7 +578,9 @@ test('verify --config warns about an unproven function of a module that need not
   const { project, env, config } = configProject([small(false)])
   const result = run(['verify', '--config', config], { ...env, FAKE_CHECK_CODE: '1', FAKE_CHECK_STDOUT: movedRejected })
   expect(result.status, result.stderr).toBe(0)
-  expect(result.stderr).toContain('warning: Small.moved is unproven (statement mismatch)')
+  const line = SMALL.split('\n').findIndex((each) => each.startsWith('export function moved')) + 1
+  expect(result.stderr).toContain(`warning: small.theorem.ts:${line}: Small.moved is unproven (statement mismatch)`)
+  expect(result.stdout).toContain(`    moved (small.theorem.ts:${line}): translation unproven: statement mismatch\n`)
   expect(result.stdout).toMatch(/^Small {2}\(small\.theorem\.ts, source [0-9a-f]{12}\)\n {2}translation proven +1\/2$/m)
   expect(result.stdout).toMatch(/^update +1 +0 +0% {2}below 90%$/m)
   expect(JSON.parse(readFileSync(join(project, 'Small.report.json'), 'utf8'))).toEqual({
@@ -591,12 +593,20 @@ test('verify --config warns about an unproven function of a module that need not
     functions: [
       {
         name: 'moved',
+        line,
         source: hash,
         translation: { status: 'unproven', reasons: ['statement mismatch'] },
         nodeComparison: { status: 'not-run' },
         constructs: ['update'],
       },
-      { name: 'unchanged', source: hash, translation: { status: 'proven', reasons: [] }, nodeComparison: { status: 'not-run' }, constructs: [] },
+      {
+        name: 'unchanged',
+        line: expect.any(Number) as number,
+        source: hash,
+        translation: { status: 'proven', reasons: [] },
+        nodeComparison: { status: 'not-run' },
+        constructs: [],
+      },
     ],
     mutation: { status: 'not-run' },
   })
@@ -606,7 +616,7 @@ test('verify --config fails with exit 1 when a module that must prove has an unp
   const { project, env, config } = configProject([small(true)])
   const result = run(['verify', '--config', config], { ...env, FAKE_CHECK_CODE: '1', FAKE_CHECK_STDOUT: movedRejected })
   expect(result.status, result.stderr).toBe(1)
-  expect(result.stderr).toContain('error: Small.moved is unproven')
+  expect(result.stderr).toMatch(/^error: small\.theorem\.ts:\d+: Small\.moved is unproven/m)
   expect(result.stdout).toMatch(/^ {2}translation proven +1\/2 \(must prove\)$/m)
   expect(JSON.parse(readFileSync(join(project, 'Small.report.json'), 'utf8'))).toMatchObject({ mustProve: true, proven: 1, total: 2 })
 })
@@ -722,12 +732,12 @@ test('verify --config exits 1 for a failed proof, and 2 when another module does
   const verdicts = { ...env, FAKE_CHECK_STDOUT: verdictLine([proven('inc')], 'B') }
   const failed = run(['verify', '--config', config], { ...verdicts, FAKE_FAIL: proof })
   expect(failed.status, failed.stderr).toBe(1)
-  expect(failed.stderr).toContain('error: Small.unchanged is unproven (Lean rejected the proof: broken on purpose (Small/Equiv.lean:3))')
+  expect(failed.stderr).toContain(': Small.unchanged is unproven (Lean rejected the proof: broken on purpose (Small/Equiv.lean:3))')
   expect(failed.stderr).not.toContain('The first error Lean reported')
 
   const both = run(['verify', '--config', config], { ...verdicts, FAKE_FAIL: `${proof} B.Equiv=B B=B` })
   expect(both.status, both.stderr).toBe(2)
-  expect(both.stderr).toContain('error: Small.unchanged is unproven')
+  expect(both.stderr).toContain(': Small.unchanged is unproven')
   expect(both.stderr).toContain('error: B was not checked (B did not build)')
   expect(both.stderr.endsWith(firstError('B')), both.stderr).toBe(true)
 })

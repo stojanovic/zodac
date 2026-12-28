@@ -1,11 +1,12 @@
 import type { Program } from './program.ts'
 import { randomFrom } from './random.ts'
 import { LIST_SHAPES } from './shapes-lists.ts'
+import { ORDINARY_SHAPES } from './shapes-ordinary.ts'
 import { TEXT_SHAPES } from './shapes-text.ts'
 import { VALUE_SHAPES } from './shapes-values.ts'
 import { createWorld, type ShapeWriter } from './world.ts'
 
-const WRITERS: readonly ShapeWriter[] = [...VALUE_SHAPES, ...LIST_SHAPES, ...TEXT_SHAPES]
+const WRITERS: readonly ShapeWriter[] = [...VALUE_SHAPES, ...LIST_SHAPES, ...TEXT_SHAPES, ...ORDINARY_SHAPES]
 
 export const SHAPES: readonly string[] = WRITERS.map((writer) => writer.shape)
 export const SHAPES_PER_PROGRAM = 6

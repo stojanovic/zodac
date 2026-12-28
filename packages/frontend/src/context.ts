@@ -1,6 +1,6 @@
 import type { AstImport, AstType, AstTypeDecl } from './ast.ts'
 import { type Checked, ts } from './checker.ts'
-import { type Diagnostic, type DiagnosticCode, diagnostic, RESERVED_NAMES } from './diagnostics.ts'
+import { type Detail, type Diagnostic, type DiagnosticCode, diagnostic, RESERVED_NAMES } from './diagnostics.ts'
 import type { Type, Typed, TypedFunction } from './typed.ts'
 
 // The result is undefined when any part of the signature failed. Each parameter type that compiled is kept anyway,
@@ -11,13 +11,16 @@ export type Signature = {
   readonly result: AstType | undefined
 }
 
-// What a test proved about a variable: the variant a union holds, or which half of a result.
-export type Narrowing = { readonly variant: string | boolean } | { readonly ok: boolean }
+export type Tag = string | boolean
 
-// A variable whose `| null` a test has removed from its type in the scope, which a later test of a part of that type replaces.
-type Present = { readonly present: true }
+// What a test proved about a variable: the variant a union holds, the variants or fixed values that are left, or which half of a result.
+export type Narrowing = { readonly variant: Tag } | { readonly left: readonly Tag[] } | { readonly ok: boolean }
 
-type Narrowings = ReadonlyMap<string, Narrowing | Present>
+// Whether a variable of type `T | null` holds a value. `present`: a test has removed the `| null` from its type in the scope.
+type Nullness = { readonly present: true } | { readonly absent: true }
+
+// A test of a part of `T` keeps what an earlier one found out about the `| null`.
+type Narrowings = ReadonlyMap<string, Nullness | (Narrowing & { readonly present?: true })>
 
 // `copies`: how often the code at this site is written, when nested null checks repeat it.
 export type Site = {
@@ -88,13 +91,38 @@ export function receiverOf(site: Site, node: ts.PropertyAccessExpression): Recei
   if (node.questionDotToken !== undefined || !ts.isIdentifier(node.expression)) return undefined
   const name = node.expression.text
   const type = site.scope.get(name)
+  return type === undefined ? undefined : { name, type, narrowing: narrowingOf(site, name) }
+}
+
+/** What the tests around the site found out about a variable, apart from whether it is null. */
+export function narrowingOf(site: Site, name: string): Narrowing | undefined {
   const narrowing = site.narrowings.get(name)
-  return type === undefined ? undefined : { name, type, narrowing: narrowing === undefined || 'present' in narrowing ? undefined : narrowing }
+  return narrowing !== undefined && ('variant' in narrowing || 'left' in narrowing || 'ok' in narrowing) ? narrowing : undefined
+}
+
+export function learn(site: Site, name: string, narrowing: Narrowing): Site {
+  const kept = isKnownPresent(site, name) ? { ...narrowing, present: true as const } : narrowing
+  return { ...site, narrowings: new Map(site.narrowings).set(name, kept) }
+}
+
+// A branch that several checks lead to is compiled once for each, and on some of those paths it is known whether a name is null.
+export function isKnownPresent(site: Site, name: string): boolean {
+  const narrowing = site.narrowings.get(name)
+  return narrowing !== undefined && 'present' in narrowing
+}
+
+export function isKnownAbsent(site: Site, name: string): boolean {
+  const narrowing = site.narrowings.get(name)
+  return narrowing !== undefined && 'absent' in narrowing
+}
+
+export function learnAbsent(site: Site, name: string): Site {
+  return { ...site, narrowings: new Map(site.narrowings).set(name, { absent: true }) }
 }
 
 // What a lifted function keeps of the narrowings: its captured names have the types they have here, but no variant.
 export function presentOnly({ narrowings }: Site): Narrowings {
-  return new Map([...narrowings].filter(([, narrowing]) => 'present' in narrowing))
+  return new Map([...narrowings].flatMap(([name, narrowing]) => ('present' in narrowing ? [[name, { present: true }] as const] : [])))
 }
 
 export function bindPresent(site: Site, name: string, type: AstType): Site {
@@ -109,10 +137,12 @@ export function bind(site: Site, name: string, type: AstType | undefined): Site 
   return { ...site, scope: new Map(site.scope).set(name, type), narrowings }
 }
 
-export function reject(ctx: Context, code: DiagnosticCode, node: ts.Node): undefined {
+/** `why` is a code, or a code with what to say at this place instead of its own text. */
+export function reject(ctx: Context, why: DiagnosticCode | { readonly code: DiagnosticCode; readonly detail: Detail | undefined }, node: ts.Node): undefined {
+  const { code, detail } = typeof why === 'string' ? { code: why, detail: undefined } : why
   const sourceFile = ctx.checked.sourceFile
   const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
-  const found = diagnostic(code, { file: ctx.file, line: line + 1, column: character + 1 }, node.getText(sourceFile))
+  const found = diagnostic(code, { file: ctx.file, line: line + 1, column: character + 1, detail }, node.getText(sourceFile))
   // Code that is compiled once for each check that leads to it is wrong once.
   const known = ctx.diagnostics.some((other) => other.code === code && other.line === found.line && other.column === found.column)
   if (!known) ctx.diagnostics.push(found)
@@ -129,26 +159,13 @@ export function declareName(ctx: Context, scope: Scope, name: ts.Identifier): bo
 
 export function declareLocal(site: Site, name: ts.Identifier): boolean {
   const text = name.text
-  if (isName(text) && !site.ctx.globals.has(text) && !site.scope.has(text) && !boundFields(site).has(text)) return true
-  reject(site.ctx, 'S116', name)
-  return false
-}
-
-// The Lean pattern for a narrowed variable binds its fields by their own names, so a local of the same name would capture them.
-function boundFields({ ctx, scope, narrowings }: Site): ReadonlySet<string> {
-  const names = new Set<string>()
-  for (const [name, narrowing] of narrowings) {
-    if ('ok' in narrowing) names.add(narrowing.ok ? 'value' : 'error')
-    const variant = 'variant' in narrowing ? narrowing.variant : undefined
-    const type = scope.get(name)
-    const decl = type?.kind === 'union' ? ctx.types.get(type.name) : undefined
-    if (variant === undefined || decl?.kind !== 'union') continue
-    const tagged = decl.variants.find((candidate) =>
-      candidate.fields.some((field) => field.name === decl.tag && field.type.kind === 'literal' && field.type.value === variant),
-    )
-    for (const field of tagged?.fields ?? []) if (field.name !== decl.tag) names.add(field.name)
+  if (isName(text) && !site.ctx.globals.has(text) && !site.scope.has(text)) return true
+  const taken = {
+    reason: `\`${text}\` is already the name of something else here, and Lean would read one for the other.`,
+    rewrite: 'Give one of the two another name.',
   }
-  return names
+  reject(site.ctx, { code: 'S116', detail: isName(text) ? taken : undefined }, name)
+  return false
 }
 
 // An imported name is a global like the file's own, so no local shadows it; an imported checked brand stays castable only in its own constructor.

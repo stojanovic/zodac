@@ -47,6 +47,8 @@ When the file replaces existing code, compare the two with `zodac compare <file.
 
 Commit the theorem file together with the generated Lean, the AST JSON and `zodac.lock`. Never edit generated files: change the TypeScript and compile again.
 
+Git ignores `lean/Scratch/`: use it for trials only. Put Lean you want to keep, such as a lemma for a proof, in the property file or in a module beside it that the property file imports. For `lean/Shop/Properties.lean` that is, for example, `lean/Shop/Lemmas.lean`.
+
 ## Business properties
 
 A property is a rule that must always hold, such as "a total is never negative". In Claude Code, use the `/property` command with the rule as one sentence. It stops where a person decides. Wait there for the answer.

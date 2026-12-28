@@ -279,7 +279,7 @@ test('imports that branch are S134 at the import the last one does not reach, an
   const entry = lines("import { cents } from './b.lean.ts'", "import { total } from './c.lean.ts'", 'export function f(a: bigint): bigint {', '  return a', '}')
   const files = { 'case.theorem.ts': entry, 'b.lean.ts': viaAmount('cents'), 'c.lean.ts': viaAmount('total'), 'lib/d.zodac.ts': amountFile }
   expect(foundIn(compileFiles('case.theorem.ts', files))).toStrictEqual(['case.theorem.ts:S134:1'])
-  const broken = { ...files, 'lib/d.zodac.ts': lines(amountFile.trimEnd(), 'function half(a: bigint): bigint {', '  return a / 2n', '}') }
+  const broken = { ...files, 'lib/d.zodac.ts': lines(amountFile.trimEnd(), 'function half(a: bigint): bigint {', '  return a / 0n', '}') }
   expect(foundIn(compileFiles('case.theorem.ts', broken))).toStrictEqual(['lib/d.zodac.ts:S110:5'])
 })
 
@@ -312,7 +312,7 @@ test('imports that form a chain through the last one are not S134, in either ord
 })
 
 test('an imported file that fails fails the importer with its diagnostics, without a report for each use', () => {
-  const broken = pointFile.replace('p.x * 2n', 'p.x / 2n')
+  const broken = pointFile.replace('p.x * 2n', 'p.x / 0n')
   expect(foundIn(compileFiles('case.theorem.ts', { 'case.theorem.ts': usePoint, 'b.lean.ts': broken }))).toStrictEqual(['b.lean.ts:S110:5'])
 })
 

@@ -4,6 +4,7 @@ import PropertyFixtures.ForgedAxioms
 import PropertyFixtures.Misleading
 import PropertyFixtures.Patterns
 import PropertyFixtures.Quoted
+import PropertyFixtures.FieldsByHand
 import PropertyFixtures.ReplacedAxiom
 import PropertyFixtures.Variants
 import Golden.CreditWallet.Properties
@@ -226,6 +227,37 @@ private def quotedPrints (session : StatementCheck.Session) (toolchain : Environ
   for print in ← printed session toolchain {} home home (explained.map (·.1)) do
     expectPrint "written by hand" print [] ["unexpected characters: U+ab, U+bb", imitates]
 
+-- A field that is a word of Lean's own is explained above the statement, and only where nothing else has that name.
+private def quotedFieldPrints (session : StatementCheck.Session) (toolchain : Environment) : IO Unit := do
+  let home := `PropertyFixtures.FieldsByHand
+  let types := [`PropertyFixtures.Fields]
+  let span := "structure Span : Type where\n  «from» : Int\n  «until» : Option Int\n"
+  let isFrom := "  «from» is the field \"from\"\n"
+  let isUntil := "  «until» is the field \"until\"\n"
+  let explained : List (String × String × List String) := [
+    ("read", isFrom ++ isUntil, [span, "s.from = (0 : Int)", "s.from ≤ (0 : Int)"]),
+    ("literal", isFrom ++ isUntil, [span, "{ «from» := n, «until» := none"]),
+    ("updated", isFrom ++ isUntil, [span, "t = { «from» := (0 : Int), «until» := s.until : Span }", "t.until = s.until"]),
+    ("in_variant", isUntil, ["  | timed («until» : Int)\n"]),
+    ("matched", isUntil ++ "  «end» is the field \"end\"\n", ["  | between («until» : Int) («end» : Int)\n", "between u e => e - u"])]
+  let prints ← printed session toolchain {} home home (explained.map (·.1)) types
+  for ((name, lines, shows), print) in explained.zip prints do
+    expectPrint name print shows []
+    unless print.1.startsWith s!"FIELDS IN QUOTES\n\n{lines}\nTYPES\n\n" do throw (.userError s!"{name}: expected at the start {lines}\nin\n{print.1}")
+  for print in ← printed session toolchain {} home home ["beside_value"] types do
+    expectPrint "beside_value" print ["r.until ≤ (0 : Int)"] []
+    let start := s!"VALUES IN QUOTES\n\n  «in-progress» is the text \"in-progress\"\n\nFIELDS IN QUOTES\n\n{isUntil}\nTYPES\n\n"
+    unless print.1.startsWith start do throw (.userError s!"beside_value: expected at the start {start}\nin\n{print.1}")
+  let notes := ["unexpected characters: U+ab, U+bb", "a name is written in quotes, so it may imitate other syntax"]
+  let kept := ["own_field", "own_variant", "by_variable", "bound", "definition", "other_function", "in_pattern", "value_too", "no_word",
+    "by_case_name", "by_universe"]
+  let prints := (← printed session toolchain {} home home kept types) ++ (← printed session toolchain {} home `Nat ["by_function"] types)
+  for (name, print) in (kept ++ ["by_function"]).zip prints do
+    expectPrint name print [] notes
+    if print.1.contains "IN QUOTES" then throw (.userError s!"{name}: a section in\n{print.1}")
+  -- In a type written by hand the name of a field says nothing about the TypeScript.
+  for print in ← printed session toolchain {} home home (explained.map (·.1)) do expectPrint "written by hand" print [] notes
+
 -- Recursive helpers print as their source, by structural and by well-founded recursion, with one parameter and with two.
 private def recursivePrints (session : StatementCheck.Session) (toolchain : Environment) : IO Unit := do
   let cases : List (String × String) := [
@@ -271,6 +303,7 @@ private def matchPrints (session : StatementCheck.Session) (toolchain : Environm
   let toolchain ← printingToolchain
   misleadingPrints session toolchain
   quotedPrints session toolchain
+  quotedFieldPrints session toolchain
   recursivePrints session toolchain
   matchPrints session toolchain
 

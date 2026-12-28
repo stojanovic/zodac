@@ -25,6 +25,8 @@ export type NodeComparison =
 
 export type FunctionReport = {
   readonly name: string
+  /** The line of the TypeScript it is declared at. A lifted arrow function has that of the function it was written in. */
+  readonly line: number
   readonly source: string
   /** `not-checked` when the definitions do not build, which says nothing of the proof. */
   readonly translation: { readonly status: ProofStatus; readonly reasons: readonly string[] }
@@ -138,13 +140,18 @@ export function nodeComparison(
   if (result === undefined || found === undefined || found.cases === 0) return { status: 'not-run' }
   const compared = { cases: found.cases, seed: result.seed, nodes: result.nodes }
   if (found.source !== source) return { status: 'stale', reason: 'the function, a type or a function it calls changed after the run', ...compared }
-  if (result.tool !== tool) return { status: 'stale', reason: 'zodac changed after the run', ...compared }
+  if (result.tool !== tool) return { status: 'stale', reason: TOOL_CHANGED, ...compared }
   return found.disagreements > 0 ? { status: 'failed', disagreements: found.disagreements, ...compared } : { status: 'passed', ...compared }
 }
+
+/** `src/total.theorem.ts:12`, which a terminal can open. */
+export const placeOf = (m: ModuleReport, f: FunctionReport): string => `${m.file}:${f.line}`
 
 export type ModuleFacts = {
   readonly entry: ConfigModule
   readonly ast: AstModule
+  /** The line each function of the TypeScript is declared at: the AST holds no positions. */
+  readonly lines: ReadonlyMap<string, number>
   readonly verdicts: readonly Verdict[]
   readonly hashes: ReadonlyMap<string, string>
   readonly drt: DrtResult | undefined
@@ -167,10 +174,12 @@ export function moduleReport(facts: ModuleFacts): ModuleReport {
   const { entry, ast, verdicts, hashes, drt, drtTool } = facts
   const byName = new Map(verdicts.map((v) => [v.name, v]))
   const functions = ast.functions.map((fn): FunctionReport => {
+    const [declared = fn.name] = reachedThrough(ast, fn)
     const v = byName.get(fn.name)
     const source = sourceOf(hashes, entry.module, fn.name)
     return {
       name: fn.name,
+      line: facts.lines.get(declared) ?? 1,
       source,
       translation: { status: translationStatus(v), reasons: v?.reasons ?? ['check-statements gave no verdict'] },
       nodeComparison: nodeComparison(ast, fn, { result: drt, source, tool: drtTool }),
@@ -340,6 +349,8 @@ function attention(p: PropertyReport, { config, hasList }: { readonly config: st
   return lines.map((text) => `  ${p.name}: ${line(text)}`)
 }
 
+const isOutdated = ({ nodeComparison: c }: FunctionReport): boolean => c.status === 'stale' && c.reason === TOOL_CHANGED
+
 /**
  * Per module, a line per result, with functions listed only where they differ from "proven and passed". Per property
  * file, a line of counts and the properties that fail. `config` is the path the next commands take.
@@ -356,15 +367,22 @@ export function summary(report: Report, config: string): string {
     lines.push(`  translation proven     ${m.proven}/${m.total}${m.mustProve ? ' (must prove)' : ''}`)
     // A module nothing was compared for says so once, not once per function.
     const compared = direct.some((f) => f.nodeComparison.status !== 'not-run')
-    lines.push(`  Node comparison ${compared ? `passed ${passed.length}/${direct.length}, ${cases} cases${versions}` : 'not run'}`)
+    const isAllOutdated = direct.length > 0 && direct.every(isOutdated)
+    const result = isAllOutdated ? 'out of date' : `passed ${passed.length}/${direct.length}, ${cases} cases${versions}`
+    lines.push(`  Node comparison ${compared ? result : 'not run'}`)
     lines.push(...mutationLines(m.mutation))
     // One module fails to build for one reason, so that takes one line.
     const notChecked = m.functions.find((f) => f.translation.status === 'not-checked')
     if (notChecked !== undefined) lines.push(`    not checked: ${notChecked.translation.reasons.join('; ')}`)
     for (const f of m.functions) {
-      if (f.translation.status === 'unproven') lines.push(`    ${f.name}: translation unproven: ${f.translation.reasons.join('; ')}`)
-      if (compared && f.nodeComparison.status !== 'passed') lines.push(`    ${f.name}: Node comparison ${comparisonText(f.nodeComparison)}`)
+      if (f.translation.status === 'unproven') lines.push(`    ${f.name} (${placeOf(m, f)}): translation unproven: ${f.translation.reasons.join('; ')}`)
+      if (compared && f.nodeComparison.status !== 'passed' && !isOutdated(f)) lines.push(`    ${f.name}: Node comparison ${comparisonText(f.nodeComparison)}`)
     }
+  }
+  // One run compares every module again, so a new version of Zodac is said once.
+  const outdated = report.modules.filter((m) => m.functions.some(isOutdated)).map((m) => m.module)
+  if (outdated.length > 0) {
+    lines.push(`Node comparison is out of date for ${outdated.join(', ')}: ${TOOL_CHANGED}. Next: zodac drt --config ${config}`)
   }
   const hasList = report.approvals?.approverList !== 'none'
   for (const file of report.properties) {

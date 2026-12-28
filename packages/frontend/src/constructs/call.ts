@@ -1,7 +1,7 @@
 import type { AstRecursion, AstType } from '../ast.ts'
 import { ts } from '../checker.ts'
-import { type Context, type Owner, reject, type Signature, type Site } from '../context.ts'
-import { instantiate, isText, sameType, substitute, type Typed, typeVars, unify } from '../typed.ts'
+import { type Context, narrowingOf, type Owner, reject, type Signature, type Site } from '../context.ts'
+import { isText, sameType, substitute, type Typed, typeVars, unify } from '../typed.ts'
 import { compileType } from '../types.ts'
 import {
   compileConcat,
@@ -26,6 +26,7 @@ import { compileEmptyMap, compileEntries, compileGet, compileRemove, compileSet,
 import { fieldType } from './field.ts'
 import { stripParens } from './literal.ts'
 import { compileErr, compileOk } from './result.ts'
+import { variantFieldType } from './union.ts'
 
 type Compile = (site: Site, node: ts.CallExpression, args: CallArguments) => Typed | undefined
 
@@ -144,18 +145,12 @@ function decrease(site: Site, arg: ts.Expression, param: Parameter): AstRecursio
   return param.type.kind === 'int' && isDecrement(value, param.name) && isGuarded(arg, param.name) ? 'countdown' : undefined
 }
 
-// `param.field` in the arm narrowing param to a variant whose field has param's own union type.
-function isVariantField(site: Site, field: string, param: { readonly name: string; readonly type: AstType }): boolean {
-  const { type } = param
-  const narrowing = site.narrowings.get(param.name)
-  const variant = narrowing !== undefined && 'variant' in narrowing ? narrowing.variant : undefined
-  const decl = type.kind === 'union' ? site.ctx.types.get(type.name) : undefined
-  if (variant === undefined || decl?.kind !== 'union' || type.kind !== 'union') return false
-  const fields = decl.variants.find((candidate) =>
-    candidate.fields.some((declared) => declared.name === decl.tag && declared.type.kind === 'literal' && declared.type.value === variant),
-  )?.fields
-  const declared = fields?.find((candidate) => candidate.name === field && candidate.name !== decl.tag)
-  return declared !== undefined && sameType(instantiate(declared.type, decl.typeParams, type.args), type)
+// `param.field` after a test on param, where each variant it can still hold has the field with param's own union type.
+function isVariantField(site: Site, field: string, { name, type }: { readonly name: string; readonly type: AstType }): boolean {
+  const narrowing = narrowingOf(site, name)
+  if (type.kind !== 'union' || narrowing === undefined) return false
+  const declared = variantFieldType(site.ctx, { name, type, narrowing }, field)
+  return declared !== undefined && sameType(declared, type)
 }
 
 // The array a narrowed `const name = uncons(array)` took apart, when that array is a plain name.

@@ -32,7 +32,11 @@ macro_rules
         | (rw [Semantics.filterValues_encode _ _ ?_]; rotate_right; focus (intro _; translation_step [$ts,*]; done))
         | (rw [Semantics.sortValues_encode _ _ ?_]; rotate_right; focus (intro _; translation_step [$ts,*]; done))
         | (rw [Semantics.everyValues_encode _ _ ?_]; rotate_right; focus (intro _; translation_step [$ts,*]; done))
-        | (rw [Semantics.anyValues_encode _ _ ?_]; rotate_right; focus (intro _; translation_step [$ts,*]; done)))
+        | (rw [Semantics.anyValues_encode _ _ ?_]; rotate_right; focus (intro _; translation_step [$ts,*]; done))
+        -- `rfl` cannot infer a step that differs for a null and a value.
+        | (rw [Semantics.anyValues_encode_option _ _ _ ?_ ?_]; rotate_right 2
+           focus (translation_step [$ts,*]; done)
+           focus (intro _; translation_step [$ts,*]; done)))
         <;> try (conv => lhs; simp [translation_simp, -List.foldl_append_eq_append, -Bool.forall_bool, $ts,*, *]))))
 
 /- A step goal `f (encode a) = .ok (encode (?g a))`: only its left side is simplified, so `simp` cannot
@@ -172,7 +176,9 @@ macro_rules
         | (simp [Semantics.encode_list, Semantics.concatValues, Semantics.encode_none, Semantics.encode_some, bind, Except.bind, pure, Except.pure]; done)
         | (translation_reads [$ts,*]; done)
         | (translation_close [$ts,*] (repeat' (split <;> try simp_all [translation_simp, -List.foldl_append_eq_append, -Bool.forall_bool]))
-           all_goals (try grind)))))
+           all_goals (try grind)
+           -- One side of an `includes` can end as membership and the other as `any`.
+           all_goals (try grind [List.any_eq_true])))))
 
 set_option hygiene false in
 macro_rules

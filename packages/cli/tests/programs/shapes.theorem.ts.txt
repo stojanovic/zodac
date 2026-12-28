@@ -38,6 +38,69 @@ export type WorkerId = Brand<string, 'WorkerId'>
 export type State = 'open' | 'in-progress' | 'people:read' | '2xx'
 export type Stock = { readonly kind: 'grams'; readonly worth: bigint; readonly fragile: boolean } | { readonly kind: 'pieces'; readonly worth: bigint; readonly fragile: boolean }
 export type Hold = { readonly worker: WorkerId; readonly state: State; readonly hours: bigint }
+export type Parcel = { readonly stock: Stock; readonly fee: bigint; readonly holder: WorkerId | null }
+export type Span = { readonly until: bigint; readonly end: boolean }
+
+// variant-left
+export function percentPoints(discount: Discount, base: bigint): bigint {
+  if (discount.kind === 'nothing') return base
+  if (discount.kind === 'fixed') return discount.amount
+  return discount.points + base
+}
+
+// variant-left-joined
+export function isSmall(discount: Discount, most: bigint): boolean {
+  return discount.kind === 'nothing' || discount.kind === 'fixed' || discount.points <= most
+}
+
+// variant-left-switched
+export function cost(discount: Discount, base: bigint): bigint {
+  if (discount.kind === 'nothing') return base
+  switch (discount.kind) {
+    case 'fixed':
+      return discount.amount
+    case 'percent':
+      return min(discount.ceiling, base)
+  }
+}
+
+// nullable-compared
+export function stateBonus(held: State | null, state: State, hours: bigint): bigint {
+  if (held === state && hours > 10n) return hours
+  return 0n
+}
+
+// nullables-compared
+export function sameHolder(parcel: Parcel, worker: WorkerId | null): boolean {
+  return parcel.holder === worker
+}
+
+// nullable-included
+export function lacksState(states: readonly (State | null)[], state: State | null, checked: boolean): boolean {
+  return checked && states.includes(state)
+}
+
+// union-field-read
+export function parcelWorth(parcel: Parcel): bigint {
+  return parcel.stock.fragile ? parcel.stock.worth + parcel.fee : parcel.stock.worth
+}
+
+// keyword-field
+export function lastDay(span: Span, days: bigint): bigint {
+  return span.end ? span.until + days : span.until
+}
+
+// literal-divisor
+export function basisPoints(amount: bigint, rate: bigint): bigint {
+  return (amount * rate) / 10000n + rate
+}
+
+// local-named-as-field
+export function twiceAmount(discount: Discount, base: bigint): bigint {
+  if (discount.kind !== 'fixed') return base
+  const amount = discount.amount + base
+  return amount * discount.amount
+}
 
 // arithmetic
 export function lineTotal(line: Line, rate: bigint): bigint {

@@ -29,9 +29,8 @@ export const DIAGNOSTICS = {
     rewrite: 'Compare explicitly, for example x > 0n.',
   },
   S107: {
-    reason: 'Loose equality coerces, and JavaScript compares records by reference.',
-    rewrite:
-      'Use === or !== on bigint, boolean, text, tag or null values, and put a T | null in a const and test it for null before comparing it with a value.',
+    reason: 'Loose equality coerces, so it can call two different values equal.',
+    rewrite: 'Use === or !==, and equals from @zodac/stdlib for records and lists.',
   },
   S108: {
     construct:
@@ -46,7 +45,7 @@ export const DIAGNOSTICS = {
   },
   S110: {
     reason: 'Division needs a divisor known not to be zero, and truncates toward zero as JavaScript does.',
-    rewrite: 'Divide by a NonZero from nonZero(n), or use divide(a, b) and remainder(a, b) from @zodac/stdlib.',
+    rewrite: 'Divide by a literal other than zero or by a NonZero from nonZero(n), or use divide(a, b) and remainder(a, b) from @zodac/stdlib.',
   },
   S111: {
     reason: 'Theorem files take only readonly data.',
@@ -187,8 +186,13 @@ export type Diagnostic = {
   readonly rewrite: string
 }
 
-export function diagnostic(code: DiagnosticCode, at: { readonly file: string; readonly line: number; readonly column: number }, construct: string): Diagnostic {
-  const { reason, rewrite } = DIAGNOSTICS[code]
+/** What a report says of its place, where the code's own text would be too general. */
+export type Detail = { readonly reason: string; readonly rewrite: string }
+
+type At = { readonly file: string; readonly line: number; readonly column: number; readonly detail?: Detail | undefined }
+
+export function diagnostic(code: DiagnosticCode, at: At, construct: string): Diagnostic {
+  const { reason, rewrite } = at.detail ?? DIAGNOSTICS[code]
   return { code, file: at.file, line: at.line, column: at.column, construct, reason, rewrite }
 }
 
@@ -199,9 +203,12 @@ function namesIn(file: string, names: unknown): readonly string[] {
   return names
 }
 
-// Lean reads a token as a keyword wherever it stands, and the translator never escapes a name. A Lean test keeps the
-// list equal to Lean's token table. The other five are no tokens, but Lean or its libraries give them a meaning.
-export const LEAN_KEYWORDS: ReadonlySet<string> = new Set([...namesIn('lean-tokens.json', tokensJson), ...'admit extend lemma mk rec'.split(' ')])
+/** The words Lean reads as keywords wherever they stand. A Lean test keeps the list equal to Lean's token table. */
+export const LEAN_TOKENS: ReadonlySet<string> = new Set(namesIn('lean-tokens.json', tokensJson))
+
+// The translator quotes a token only where it is a field's name. The other five are no tokens, but Lean or its libraries give
+// them a meaning.
+export const LEAN_KEYWORDS: ReadonlySet<string> = new Set([...LEAN_TOKENS, ...'admit extend lemma mk rec'.split(' ')])
 
 // Reserved whether imported or not: library types TypeScript matches by structure, so a user alias with one of these names would pass for the library's.
 export const STDLIB_NAMES: ReadonlySet<string> = new Set(

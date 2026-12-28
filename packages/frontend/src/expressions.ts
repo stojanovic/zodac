@@ -16,7 +16,7 @@ import { compileRecord } from './constructs/record.ts'
 import { compileResultField } from './constructs/result.ts'
 import { compileVariantField } from './constructs/union.ts'
 import { type Frame, receiverOf, reject, type Site } from './context.ts'
-import type { DiagnosticCode } from './diagnostics.ts'
+import type { Detail, DiagnosticCode } from './diagnostics.ts'
 import { textFits, type Typed } from './typed.ts'
 
 type Handler = (site: Site, node: ts.Expression) => Typed | undefined
@@ -95,9 +95,22 @@ function compileNode(site: Site, node: ts.Expression): Typed | undefined {
   if (typed !== undefined && site.expected?.kind === 'bool' && typed.type.kind !== 'bool') return reject(site.ctx, 'S106', node)
   // TypeScript takes any array of entries as an OrderedMap; only the map functions keep its keys sorted and unique.
   if (typed !== undefined && site.expected?.kind === 'orderedMap' && typed.type.kind === 'array') return reject(site.ctx, 'S112', node)
+  if (typed !== undefined && isNarrowedField(site, node, typed))
+    return reject(site.ctx, { code: 'S105', detail: narrowedField(node.getText(site.ctx.checked.sourceFile)) }, node)
   if (typed !== undefined && site.expected !== undefined && !textFits(site.ctx.types, typed.type, site.expected)) return reject(site.ctx, 'S140', node)
   return typed
 }
+
+/** A test narrows a variable here, and TypeScript also a field: where a `T` is needed, the field is still a `T | null` in Lean. */
+function isNarrowedField({ ctx, expected }: Site, node: ts.Expression, typed: Typed): boolean {
+  const isWider = typed.type.kind === 'nullable' && expected !== undefined && expected.kind !== 'nullable'
+  return isWider && ts.isPropertyAccessExpression(node) && !ctx.checked.canBeNull(node)
+}
+
+const narrowedField = (read: string): Detail => ({
+  reason: `A test tells only a variable from null, so \`${read}\` can still be null here.`,
+  rewrite: `Put \`${read}\` in a const, test that and read it: const value = ${read}.`,
+})
 
 function compileBinary(site: Site, node: ts.BinaryExpression): Typed | undefined {
   const kind = node.operatorToken.kind

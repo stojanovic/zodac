@@ -1,0 +1,2177 @@
+{
+  "version": 6,
+  "source": "examples/golden/fixtures/ordinary-comparisons.theorem.ts",
+  "types": [
+    {
+      "kind": "brand",
+      "name": "RoomId",
+      "base": {
+        "kind": "text"
+      },
+      "check": null
+    },
+    {
+      "kind": "choice",
+      "name": "Access",
+      "values": [
+        "full",
+        "day-only",
+        "none"
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "Place",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "house"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "room"
+              }
+            },
+            {
+              "name": "room",
+              "type": {
+                "kind": "brand",
+                "name": "RoomId"
+              }
+            },
+            {
+              "name": "beds",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "garden"
+              }
+            },
+            {
+              "name": "plots",
+              "type": {
+                "kind": "int"
+              }
+            },
+            {
+              "name": "beds",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "Spot",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "anywhere"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "room"
+              }
+            },
+            {
+              "name": "room",
+              "type": {
+                "kind": "brand",
+                "name": "RoomId"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "Price",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "fixed"
+              }
+            },
+            {
+              "name": "amount",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "nightly"
+              }
+            },
+            {
+              "name": "amount",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Stay",
+      "fields": [
+        {
+          "name": "from",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "until",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "access",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "choice",
+              "name": "Access"
+            }
+          }
+        },
+        {
+          "name": "room",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "brand",
+              "name": "RoomId"
+            }
+          }
+        },
+        {
+          "name": "price",
+          "type": {
+            "kind": "union",
+            "name": "Price"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "Notice",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "open"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "closed"
+              }
+            },
+            {
+              "name": "until",
+              "type": {
+                "kind": "int"
+              }
+            },
+            {
+              "name": "at",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "union",
+      "name": "Chain",
+      "tag": "kind",
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "end"
+              }
+            }
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "kind",
+              "type": {
+                "kind": "literal",
+                "value": "link"
+              }
+            },
+            {
+              "name": "next",
+              "type": {
+                "kind": "union",
+                "name": "Chain"
+              }
+            },
+            {
+              "name": "size1",
+              "type": {
+                "kind": "int"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "allows",
+      "params": [
+        {
+          "name": "spot",
+          "type": {
+            "kind": "union",
+            "name": "Spot"
+          }
+        },
+        {
+          "name": "room",
+          "type": {
+            "kind": "brand",
+            "name": "RoomId"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "match",
+        "on": "spot",
+        "union": "Spot",
+        "arms": [
+          {
+            "tag": "anywhere",
+            "body": {
+              "kind": "bool",
+              "value": true
+            }
+          }
+        ],
+        "default": {
+          "kind": "cmp",
+          "op": "eq",
+          "left": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "spot"
+            },
+            "name": "room"
+          },
+          "right": {
+            "kind": "var",
+            "name": "room"
+          }
+        }
+      }
+    },
+    {
+      "name": "allowsEither",
+      "params": [
+        {
+          "name": "spot",
+          "type": {
+            "kind": "union",
+            "name": "Spot"
+          }
+        },
+        {
+          "name": "room",
+          "type": {
+            "kind": "brand",
+            "name": "RoomId"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "match",
+        "on": "spot",
+        "union": "Spot",
+        "arms": [
+          {
+            "tag": "anywhere",
+            "body": {
+              "kind": "bool",
+              "value": true
+            }
+          }
+        ],
+        "default": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "spot"
+              },
+              "name": "room"
+            },
+            "right": {
+              "kind": "var",
+              "name": "room"
+            }
+          },
+          "then": {
+            "kind": "bool",
+            "value": true
+          },
+          "else": {
+            "kind": "bool",
+            "value": false
+          }
+        }
+      }
+    },
+    {
+      "name": "allowsMaybe",
+      "params": [
+        {
+          "name": "spot",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "union",
+              "name": "Spot"
+            }
+          }
+        },
+        {
+          "name": "room",
+          "type": {
+            "kind": "brand",
+            "name": "RoomId"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "spot"
+        },
+        "then": {
+          "kind": "bool",
+          "value": false
+        },
+        "else": {
+          "kind": "match",
+          "on": "spot",
+          "union": "Spot",
+          "arms": [
+            {
+              "tag": "anywhere",
+              "body": {
+                "kind": "bool",
+                "value": false
+              }
+            }
+          ],
+          "default": {
+            "kind": "if",
+            "cond": {
+              "kind": "cmp",
+              "op": "eq",
+              "left": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "spot"
+                },
+                "name": "room"
+              },
+              "right": {
+                "kind": "var",
+                "name": "room"
+              }
+            },
+            "then": {
+              "kind": "bool",
+              "value": true
+            },
+            "else": {
+              "kind": "bool",
+              "value": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "bedsLeft",
+      "params": [
+        {
+          "name": "place",
+          "type": {
+            "kind": "union",
+            "name": "Place"
+          }
+        },
+        {
+          "name": "taken",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "match",
+        "on": "place",
+        "union": "Place",
+        "arms": [
+          {
+            "tag": "house",
+            "body": {
+              "kind": "int",
+              "value": "0"
+            }
+          }
+        ],
+        "default": {
+          "kind": "let",
+          "name": "beds",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "place"
+            },
+            "name": "beds"
+          },
+          "body": {
+            "kind": "bin",
+            "op": "sub",
+            "left": {
+              "kind": "var",
+              "name": "beds"
+            },
+            "right": {
+              "kind": "var",
+              "name": "taken"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "plotsLeft",
+      "params": [
+        {
+          "name": "place",
+          "type": {
+            "kind": "union",
+            "name": "Place"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "match",
+        "on": "place",
+        "union": "Place",
+        "arms": [
+          {
+            "tag": "house",
+            "body": {
+              "kind": "int",
+              "value": "0"
+            }
+          }
+        ],
+        "default": {
+          "kind": "match",
+          "on": "place",
+          "union": "Place",
+          "arms": [
+            {
+              "tag": "room",
+              "body": {
+                "kind": "int",
+                "value": "0"
+              }
+            }
+          ],
+          "default": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "place"
+            },
+            "name": "plots"
+          }
+        }
+      }
+    },
+    {
+      "name": "isRoomy",
+      "params": [
+        {
+          "name": "place",
+          "type": {
+            "kind": "union",
+            "name": "Place"
+          }
+        },
+        {
+          "name": "room",
+          "type": {
+            "kind": "brand",
+            "name": "RoomId"
+          }
+        },
+        {
+          "name": "least",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "match",
+        "on": "place",
+        "union": "Place",
+        "arms": [
+          {
+            "tag": "house",
+            "body": {
+              "kind": "bool",
+              "value": true
+            }
+          }
+        ],
+        "default": {
+          "kind": "match",
+          "on": "place",
+          "union": "Place",
+          "arms": [
+            {
+              "tag": "room",
+              "body": {
+                "kind": "cmp",
+                "op": "eq",
+                "left": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "place"
+                  },
+                  "name": "room"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "room"
+                }
+              }
+            }
+          ],
+          "default": {
+            "kind": "cmp",
+            "op": "gt",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "place"
+              },
+              "name": "plots"
+            },
+            "right": {
+              "kind": "var",
+              "name": "least"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "accessRank",
+      "params": [
+        {
+          "name": "access",
+          "type": {
+            "kind": "choice",
+            "name": "Access"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "match",
+        "on": "access",
+        "union": "Access",
+        "arms": [
+          {
+            "tag": "full",
+            "body": {
+              "kind": "int",
+              "value": "2"
+            }
+          }
+        ],
+        "default": {
+          "kind": "match",
+          "on": "access",
+          "union": "Access",
+          "arms": [
+            {
+              "tag": "day-only",
+              "body": {
+                "kind": "int",
+                "value": "1"
+              }
+            }
+          ],
+          "default": {
+            "kind": "int",
+            "value": "0"
+          }
+        }
+      }
+    },
+    {
+      "name": "chainLength",
+      "params": [
+        {
+          "name": "chain",
+          "type": {
+            "kind": "union",
+            "name": "Chain"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "recursion": {
+        "kind": "union",
+        "param": "chain"
+      },
+      "body": {
+        "kind": "match",
+        "on": "chain",
+        "union": "Chain",
+        "arms": [
+          {
+            "tag": "end",
+            "body": {
+              "kind": "int",
+              "value": "0"
+            }
+          }
+        ],
+        "default": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "call",
+            "fn": "chainLength",
+            "args": [
+              {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "chain"
+                },
+                "name": "next"
+              }
+            ]
+          },
+          "right": {
+            "kind": "int",
+            "value": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "scaledBeds",
+      "params": [
+        {
+          "name": "place",
+          "type": {
+            "kind": "union",
+            "name": "Place"
+          }
+        },
+        {
+          "name": "factors",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "element": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "match",
+        "on": "place",
+        "union": "Place",
+        "arms": [
+          {
+            "tag": "house",
+            "body": {
+              "kind": "var",
+              "name": "factors"
+            }
+          }
+        ],
+        "default": {
+          "kind": "map",
+          "array": {
+            "kind": "var",
+            "name": "factors"
+          },
+          "item": "beds",
+          "body": {
+            "kind": "bin",
+            "op": "mul",
+            "left": {
+              "kind": "var",
+              "name": "beds"
+            },
+            "right": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "place"
+              },
+              "name": "beds"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "failure",
+      "params": [
+        {
+          "name": "result",
+          "type": {
+            "kind": "result",
+            "value": {
+              "kind": "int"
+            },
+            "error": {
+              "kind": "int"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "matchResult",
+        "on": "result",
+        "ok": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "result"
+          },
+          "name": "value"
+        },
+        "err": {
+          "kind": "let",
+          "name": "error",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "result"
+              },
+              "name": "error"
+            },
+            "right": {
+              "kind": "int",
+              "value": "1"
+            }
+          },
+          "body": {
+            "kind": "bin",
+            "op": "mul",
+            "left": {
+              "kind": "var",
+              "name": "error"
+            },
+            "right": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "result"
+              },
+              "name": "error"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "isFull",
+      "params": [
+        {
+          "name": "access",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "choice",
+              "name": "Access"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "access"
+        },
+        "then": {
+          "kind": "bool",
+          "value": false
+        },
+        "else": {
+          "kind": "match",
+          "on": "access",
+          "union": "Access",
+          "arms": [
+            {
+              "tag": "full",
+              "body": {
+                "kind": "bool",
+                "value": true
+              }
+            }
+          ],
+          "default": {
+            "kind": "bool",
+            "value": false
+          }
+        }
+      }
+    },
+    {
+      "name": "rankOrZero",
+      "params": [
+        {
+          "name": "access",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "choice",
+              "name": "Access"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "access"
+        },
+        "then": {
+          "kind": "int",
+          "value": "0"
+        },
+        "else": {
+          "kind": "match",
+          "on": "access",
+          "union": "Access",
+          "arms": [
+            {
+              "tag": "full",
+              "body": {
+                "kind": "call",
+                "fn": "accessRank",
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": "access"
+                  }
+                ]
+              }
+            }
+          ],
+          "default": {
+            "kind": "if",
+            "cond": {
+              "kind": "or",
+              "left": {
+                "kind": "match",
+                "on": "access",
+                "union": "Access",
+                "arms": [
+                  {
+                    "tag": "day-only",
+                    "body": {
+                      "kind": "bool",
+                      "value": true
+                    }
+                  }
+                ],
+                "default": {
+                  "kind": "bool",
+                  "value": false
+                }
+              },
+              "right": {
+                "kind": "match",
+                "on": "access",
+                "union": "Access",
+                "arms": [
+                  {
+                    "tag": "none",
+                    "body": {
+                      "kind": "bool",
+                      "value": true
+                    }
+                  }
+                ],
+                "default": {
+                  "kind": "bool",
+                  "value": false
+                }
+              }
+            },
+            "then": {
+              "kind": "int",
+              "value": "1"
+            },
+            "else": {
+              "kind": "int",
+              "value": "0"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "sameRoom",
+      "params": [
+        {
+          "name": "first",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "brand",
+              "name": "RoomId"
+            }
+          }
+        },
+        {
+          "name": "second",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "brand",
+              "name": "RoomId"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "first"
+        },
+        "then": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "second"
+          },
+          "then": {
+            "kind": "bool",
+            "value": true
+          },
+          "else": {
+            "kind": "bool",
+            "value": false
+          }
+        },
+        "else": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "second"
+          },
+          "then": {
+            "kind": "bool",
+            "value": false
+          },
+          "else": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "var",
+              "name": "first"
+            },
+            "right": {
+              "kind": "var",
+              "name": "second"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "nextNight",
+      "params": [
+        {
+          "name": "night",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "wanted",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "night"
+        },
+        "then": {
+          "kind": "var",
+          "name": "wanted"
+        },
+        "else": {
+          "kind": "if",
+          "cond": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "var",
+              "name": "night"
+            },
+            "right": {
+              "kind": "var",
+              "name": "wanted"
+            }
+          },
+          "then": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "var",
+              "name": "night"
+            },
+            "right": {
+              "kind": "int",
+              "value": "1"
+            }
+          },
+          "else": {
+            "kind": "var",
+            "name": "wanted"
+          }
+        }
+      }
+    },
+    {
+      "name": "isHere",
+      "params": [
+        {
+          "name": "stay",
+          "type": {
+            "kind": "record",
+            "name": "Stay"
+          }
+        },
+        {
+          "name": "room",
+          "type": {
+            "kind": "brand",
+            "name": "RoomId"
+          }
+        },
+        {
+          "name": "isOpen",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "let",
+        "name": "nullable__read",
+        "type": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "brand",
+            "name": "RoomId"
+          }
+        },
+        "value": {
+          "kind": "field",
+          "record": {
+            "kind": "var",
+            "name": "stay"
+          },
+          "name": "room"
+        },
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "nullable__read"
+          },
+          "then": {
+            "kind": "int",
+            "value": "0"
+          },
+          "else": {
+            "kind": "if",
+            "cond": {
+              "kind": "cmp",
+              "op": "eq",
+              "left": {
+                "kind": "var",
+                "name": "nullable__read"
+              },
+              "right": {
+                "kind": "var",
+                "name": "room"
+              }
+            },
+            "then": {
+              "kind": "ifNull",
+              "value": {
+                "kind": "var",
+                "name": "isOpen"
+              },
+              "then": {
+                "kind": "let",
+                "name": "nullable__read",
+                "type": {
+                  "kind": "nullable",
+                  "inner": {
+                    "kind": "choice",
+                    "name": "Access"
+                  }
+                },
+                "value": {
+                  "kind": "field",
+                  "record": {
+                    "kind": "var",
+                    "name": "stay"
+                  },
+                  "name": "access"
+                },
+                "body": {
+                  "kind": "ifNull",
+                  "value": {
+                    "kind": "var",
+                    "name": "nullable__read"
+                  },
+                  "then": {
+                    "kind": "int",
+                    "value": "1"
+                  },
+                  "else": {
+                    "kind": "match",
+                    "on": "nullable__read",
+                    "union": "Access",
+                    "arms": [
+                      {
+                        "tag": "full",
+                        "body": {
+                          "kind": "int",
+                          "value": "1"
+                        }
+                      }
+                    ],
+                    "default": {
+                      "kind": "int",
+                      "value": "1"
+                    }
+                  }
+                }
+              },
+              "else": {
+                "kind": "if",
+                "cond": {
+                  "kind": "cmp",
+                  "op": "eq",
+                  "left": {
+                    "kind": "var",
+                    "name": "isOpen"
+                  },
+                  "right": {
+                    "kind": "bool",
+                    "value": false
+                  }
+                },
+                "then": {
+                  "kind": "int",
+                  "value": "0"
+                },
+                "else": {
+                  "kind": "let",
+                  "name": "nullable__read",
+                  "type": {
+                    "kind": "nullable",
+                    "inner": {
+                      "kind": "choice",
+                      "name": "Access"
+                    }
+                  },
+                  "value": {
+                    "kind": "field",
+                    "record": {
+                      "kind": "var",
+                      "name": "stay"
+                    },
+                    "name": "access"
+                  },
+                  "body": {
+                    "kind": "ifNull",
+                    "value": {
+                      "kind": "var",
+                      "name": "nullable__read"
+                    },
+                    "then": {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    "else": {
+                      "kind": "match",
+                      "on": "nullable__read",
+                      "union": "Access",
+                      "arms": [
+                        {
+                          "tag": "full",
+                          "body": {
+                            "kind": "int",
+                            "value": "2"
+                          }
+                        }
+                      ],
+                      "default": {
+                        "kind": "int",
+                        "value": "1"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "else": {
+              "kind": "int",
+              "value": "0"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "dayPrice",
+      "params": [
+        {
+          "name": "access",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "choice",
+              "name": "Access"
+            }
+          }
+        },
+        {
+          "name": "nights",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "ifNull",
+        "value": {
+          "kind": "var",
+          "name": "access"
+        },
+        "then": {
+          "kind": "int",
+          "value": "0"
+        },
+        "else": {
+          "kind": "match",
+          "on": "access",
+          "union": "Access",
+          "arms": [
+            {
+              "tag": "full",
+              "body": {
+                "kind": "var",
+                "name": "amount"
+              }
+            }
+          ],
+          "default": {
+            "kind": "if",
+            "cond": {
+              "kind": "and",
+              "left": {
+                "kind": "match",
+                "on": "access",
+                "union": "Access",
+                "arms": [
+                  {
+                    "tag": "day-only",
+                    "body": {
+                      "kind": "bool",
+                      "value": true
+                    }
+                  }
+                ],
+                "default": {
+                  "kind": "bool",
+                  "value": false
+                }
+              },
+              "right": {
+                "kind": "cmp",
+                "op": "ne",
+                "left": {
+                  "kind": "var",
+                  "name": "nights"
+                },
+                "right": {
+                  "kind": "null"
+                }
+              }
+            },
+            "then": {
+              "kind": "bin",
+              "op": "div",
+              "left": {
+                "kind": "var",
+                "name": "amount"
+              },
+              "right": {
+                "kind": "int",
+                "value": "2"
+              }
+            },
+            "else": {
+              "kind": "int",
+              "value": "0"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "hasFull",
+      "params": [
+        {
+          "name": "accesses",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "nullable",
+              "inner": {
+                "kind": "choice",
+                "name": "Access"
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "some",
+        "array": {
+          "kind": "var",
+          "name": "accesses"
+        },
+        "item": "includes__item",
+        "body": {
+          "kind": "ifNull",
+          "value": {
+            "kind": "var",
+            "name": "includes__item"
+          },
+          "then": {
+            "kind": "bool",
+            "value": false
+          },
+          "else": {
+            "kind": "match",
+            "on": "includes__item",
+            "union": "Access",
+            "arms": [
+              {
+                "tag": "full",
+                "body": {
+                  "kind": "bool",
+                  "value": true
+                }
+              }
+            ],
+            "default": {
+              "kind": "bool",
+              "value": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "countUnknown",
+      "params": [
+        {
+          "name": "accesses",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "nullable",
+              "inner": {
+                "kind": "choice",
+                "name": "Access"
+              }
+            }
+          }
+        },
+        {
+          "name": "access",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "choice",
+              "name": "Access"
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "if",
+        "cond": {
+          "kind": "some",
+          "array": {
+            "kind": "var",
+            "name": "accesses"
+          },
+          "item": "includes__item",
+          "body": {
+            "kind": "cmp",
+            "op": "eq",
+            "left": {
+              "kind": "var",
+              "name": "includes__item"
+            },
+            "right": {
+              "kind": "null"
+            }
+          }
+        },
+        "then": {
+          "kind": "int",
+          "value": "1"
+        },
+        "else": {
+          "kind": "if",
+          "cond": {
+            "kind": "some",
+            "array": {
+              "kind": "var",
+              "name": "accesses"
+            },
+            "item": "includes__item",
+            "body": {
+              "kind": "ifNull",
+              "value": {
+                "kind": "var",
+                "name": "includes__item"
+              },
+              "then": {
+                "kind": "ifNull",
+                "value": {
+                  "kind": "var",
+                  "name": "access"
+                },
+                "then": {
+                  "kind": "bool",
+                  "value": true
+                },
+                "else": {
+                  "kind": "bool",
+                  "value": false
+                }
+              },
+              "else": {
+                "kind": "ifNull",
+                "value": {
+                  "kind": "var",
+                  "name": "access"
+                },
+                "then": {
+                  "kind": "bool",
+                  "value": false
+                },
+                "else": {
+                  "kind": "cmp",
+                  "op": "eq",
+                  "left": {
+                    "kind": "var",
+                    "name": "includes__item"
+                  },
+                  "right": {
+                    "kind": "var",
+                    "name": "access"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "kind": "int",
+            "value": "2"
+          },
+          "else": {
+            "kind": "int",
+            "value": "3"
+          }
+        }
+      }
+    },
+    {
+      "name": "isMissing",
+      "params": [
+        {
+          "name": "nights",
+          "type": {
+            "kind": "array",
+            "element": {
+              "kind": "nullable",
+              "inner": {
+                "kind": "int"
+              }
+            }
+          }
+        },
+        {
+          "name": "night",
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "name": "last",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "bool"
+      },
+      "body": {
+        "kind": "and",
+        "left": {
+          "kind": "not",
+          "operand": {
+            "kind": "some",
+            "array": {
+              "kind": "var",
+              "name": "nights"
+            },
+            "item": "includes__item",
+            "body": {
+              "kind": "ifNull",
+              "value": {
+                "kind": "var",
+                "name": "includes__item"
+              },
+              "then": {
+                "kind": "ifNull",
+                "value": {
+                  "kind": "var",
+                  "name": "night"
+                },
+                "then": {
+                  "kind": "bool",
+                  "value": true
+                },
+                "else": {
+                  "kind": "bool",
+                  "value": false
+                }
+              },
+              "else": {
+                "kind": "ifNull",
+                "value": {
+                  "kind": "var",
+                  "name": "night"
+                },
+                "then": {
+                  "kind": "bool",
+                  "value": false
+                },
+                "else": {
+                  "kind": "cmp",
+                  "op": "eq",
+                  "left": {
+                    "kind": "var",
+                    "name": "includes__item"
+                  },
+                  "right": {
+                    "kind": "var",
+                    "name": "night"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "right": {
+          "kind": "let",
+          "name": "includes__value",
+          "type": {
+            "kind": "int"
+          },
+          "value": {
+            "kind": "bin",
+            "op": "add",
+            "left": {
+              "kind": "var",
+              "name": "last"
+            },
+            "right": {
+              "kind": "int",
+              "value": "1"
+            }
+          },
+          "body": {
+            "kind": "some",
+            "array": {
+              "kind": "var",
+              "name": "nights"
+            },
+            "item": "includes__item",
+            "body": {
+              "kind": "ifNull",
+              "value": {
+                "kind": "var",
+                "name": "includes__item"
+              },
+              "then": {
+                "kind": "bool",
+                "value": false
+              },
+              "else": {
+                "kind": "cmp",
+                "op": "eq",
+                "left": {
+                  "kind": "var",
+                  "name": "includes__item"
+                },
+                "right": {
+                  "kind": "var",
+                  "name": "includes__value"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "untilOrNull",
+      "params": [
+        {
+          "name": "stay",
+          "type": {
+            "kind": "record",
+            "name": "Stay"
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "inner": {
+          "kind": "int"
+        }
+      },
+      "body": {
+        "kind": "field",
+        "record": {
+          "kind": "var",
+          "name": "stay"
+        },
+        "name": "until"
+      }
+    },
+    {
+      "name": "total",
+      "params": [
+        {
+          "name": "stay",
+          "type": {
+            "kind": "record",
+            "name": "Stay"
+          }
+        },
+        {
+          "name": "nights",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "mul",
+        "left": {
+          "kind": "let",
+          "name": "union__read",
+          "type": {
+            "kind": "union",
+            "name": "Price"
+          },
+          "value": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "stay"
+            },
+            "name": "price"
+          },
+          "body": {
+            "kind": "field",
+            "record": {
+              "kind": "var",
+              "name": "union__read"
+            },
+            "name": "amount"
+          }
+        },
+        "right": {
+          "kind": "var",
+          "name": "nights"
+        }
+      }
+    },
+    {
+      "name": "share",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "basisPoints",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "div",
+        "left": {
+          "kind": "bin",
+          "op": "add",
+          "left": {
+            "kind": "bin",
+            "op": "mul",
+            "left": {
+              "kind": "var",
+              "name": "amount"
+            },
+            "right": {
+              "kind": "var",
+              "name": "basisPoints"
+            }
+          },
+          "right": {
+            "kind": "int",
+            "value": "5000"
+          }
+        },
+        "right": {
+          "kind": "int",
+          "value": "10000"
+        }
+      }
+    },
+    {
+      "name": "minutes",
+      "params": [
+        {
+          "name": "seconds",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "bin",
+        "op": "mod",
+        "left": {
+          "kind": "var",
+          "name": "seconds"
+        },
+        "right": {
+          "kind": "int",
+          "value": "60"
+        }
+      }
+    },
+    {
+      "name": "extended",
+      "params": [
+        {
+          "name": "stay",
+          "type": {
+            "kind": "record",
+            "name": "Stay"
+          }
+        },
+        {
+          "name": "nights",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "Stay"
+      },
+      "body": {
+        "kind": "update",
+        "record": {
+          "kind": "var",
+          "name": "stay"
+        },
+        "type": "Stay",
+        "fields": [
+          {
+            "name": "from",
+            "value": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "stay"
+              },
+              "name": "from"
+            }
+          },
+          {
+            "name": "until",
+            "value": {
+              "kind": "bin",
+              "op": "add",
+              "left": {
+                "kind": "field",
+                "record": {
+                  "kind": "var",
+                  "name": "stay"
+                },
+                "name": "from"
+              },
+              "right": {
+                "kind": "var",
+                "name": "nights"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "closedFor",
+      "params": [
+        {
+          "name": "notice",
+          "type": {
+            "kind": "union",
+            "name": "Notice"
+          }
+        },
+        {
+          "name": "now",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "int"
+      },
+      "body": {
+        "kind": "match",
+        "on": "notice",
+        "union": "Notice",
+        "arms": [
+          {
+            "tag": "open",
+            "body": {
+              "kind": "int",
+              "value": "0"
+            }
+          }
+        ],
+        "default": {
+          "kind": "bin",
+          "op": "sub",
+          "left": {
+            "kind": "bin",
+            "op": "sub",
+            "left": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "notice"
+              },
+              "name": "until"
+            },
+            "right": {
+              "kind": "field",
+              "record": {
+                "kind": "var",
+                "name": "notice"
+              },
+              "name": "at"
+            }
+          },
+          "right": {
+            "kind": "var",
+            "name": "now"
+          }
+        }
+      }
+    },
+    {
+      "name": "closing",
+      "params": [
+        {
+          "name": "start",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "days",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "result": {
+        "kind": "union",
+        "name": "Notice"
+      },
+      "body": {
+        "kind": "record",
+        "type": "Notice",
+        "fields": [
+          {
+            "name": "kind",
+            "value": {
+              "kind": "str",
+              "value": "closed"
+            }
+          },
+          {
+            "name": "until",
+            "value": {
+              "kind": "bin",
+              "op": "add",
+              "left": {
+                "kind": "var",
+                "name": "start"
+              },
+              "right": {
+                "kind": "var",
+                "name": "days"
+              }
+            }
+          },
+          {
+            "name": "at",
+            "value": {
+              "kind": "var",
+              "name": "start"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -48,7 +48,7 @@ test('the copy has every word of lean-tokens.json', () => {
   expect(tokens.filter((word) => !LEAN_WORDS.includes(word))).toEqual([])
 })
 
-test('every word of Lean is rejected as the name of a field', () => {
+test('every word of Lean is accepted as the name of a field, where the translator quotes it', () => {
   expect(LEAN_WORDS.length).toBeGreaterThan(200)
-  expect(reports(LEAN_WORDS).filter(([, codes]) => codes.join() !== 'S116')).toEqual([])
+  expect(reports(LEAN_WORDS).filter(([, codes]) => codes.length > 0)).toEqual([])
 })

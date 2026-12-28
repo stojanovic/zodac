@@ -1,7 +1,7 @@
 import type { AstField, AstType, AstTypeDecl } from './ast.ts'
 import { ts } from './checker.ts'
 import { type Context, declareName, EMPTY_SCOPE, onlyExported, reject } from './context.ts'
-import { type DiagnosticCode, isLeanValue, RECURSOR_NAMES } from './diagnostics.ts'
+import { type DiagnosticCode, isLeanValue, LEAN_TOKENS, RECURSOR_NAMES } from './diagnostics.ts'
 import { mentions } from './typed.ts'
 
 const TYPE_CODES: ReadonlyMap<ts.SyntaxKind, DiagnosticCode> = new Map([
@@ -151,7 +151,8 @@ function fieldsOf(ctx: Context, node: ts.TypeLiteralNode, tag?: string): readonl
 
 function compileField(ctx: Context, member: ts.TypeElement, tag?: string): AstField | undefined {
   if (!ts.isPropertySignature(member) || !ts.isIdentifier(member.name)) return reject(ctx, 'S112', member)
-  const named = declareName(ctx, EMPTY_SCOPE, member.name)
+  // Nobody can rename a stored field for Lean, so the translator quotes one that is a token.
+  const named = LEAN_TOKENS.has(member.name.text) || declareName(ctx, EMPTY_SCOPE, member.name)
   const optional = member.questionToken !== undefined
   if (optional) reject(ctx, 'S105', member)
   const readonly = (member.modifiers ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ReadonlyKeyword)

@@ -98,6 +98,7 @@ A module report is also what `<Module/Path>.report.json` holds:
   "functions": [
     {
       "name": "low",
+      "line": 3,
       "source": "5d1c2f7be0a94c3f8a6de1b2c4f79a03",
       "translation": { "status": "proven", "reasons": [] },
       "nodeComparison": { "status": "passed", "cases": 1000, "seed": 7, "nodes": ["v24.0.0", "v22.0.0"] },
@@ -105,6 +106,7 @@ A module report is also what `<Module/Path>.report.json` holds:
     },
     {
       "name": "total",
+      "line": 8,
       "source": "c81e0d93ab5f4427b6f0e2a91d3c7785",
       "translation": { "status": "unproven", "reasons": ["statement mismatch"] },
       "nodeComparison": { "status": "not-run" },
@@ -115,6 +117,7 @@ A module report is also what `<Module/Path>.report.json` holds:
 }
 ```
 
+- **`line`** is where `file` declares the function. A lifted lambda has the line of the function it was written in.
 - **`source`** of a function is its `ast` hash in `zodac.lock`. The module's `source` is a hash over those of its functions.
 - **`translation`** is `proven` only when `check-statements` proved the function. It is `not-checked` when the module, or one it imports, did not build. Anything else is `unproven`. Both come with the reasons.
 - **`nodeComparison`** is the result `zodac drt --config` saved:
@@ -164,7 +167,7 @@ Each entry of a property file's `properties` keeps three facts apart, `tested`, 
 
 A failed test on the current source makes `verify` exit 1. A stale or missing test result does not change its exit code, and neither does any mutation result.
 
-The printed summary shows, per module, the proven count, the Node comparison and the mutation result, and lists a function only where it is unproven or its comparison did not pass. For a module that was not checked, one line gives the reason in place of its unproven functions. Per property file it prints one line of counts and the file's problems, then only the properties that fail, each with the reason and the next step. A table then gives, per construct, the number of functions using it, how many are proven and the share, marking a share below 90%.
+The printed summary shows, per module, the proven count, the Node comparison and the mutation result, and lists a function only where it is unproven, with its place in the TypeScript, or its comparison did not pass. When the comparisons are out of date because zodac changed, one line says so for all modules and names the command. For a module that was not checked, one line gives the reason in place of its unproven functions. Per property file it prints one line of counts and the file's problems, then only the properties that fail, each with the reason and the next step. A table then gives, per construct, the number of functions using it, how many are proven and the share, marking a share below 90%.
 
 ## `zodac drt --config <path> [--runs <n>] [--seed <n>]`
 

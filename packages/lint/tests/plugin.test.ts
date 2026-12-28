@@ -10,11 +10,12 @@ import { compileFile } from '../../frontend/src/compile.ts'
 import {
   DIAGNOSTICS,
   type Diagnostic,
+  LEAN_TOKENS as FRONTEND_TOKENS,
   type DiagnosticCode,
   RESERVED_NAMES as FRONTEND_RESERVED,
   STDLIB_NAMES as FRONTEND_STDLIB,
 } from '../../frontend/src/diagnostics.ts'
-import plugin, { RESERVED_NAMES, recommended, STDLIB_NAMES, THEOREM_SUFFIXES } from '../src/plugin.mjs'
+import plugin, { LEAN_TOKENS, RESERVED_NAMES, recommended, STDLIB_NAMES, THEOREM_SUFFIXES } from '../src/plugin.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const repo = resolve(here, '../../..')
@@ -221,7 +222,7 @@ test('a loop body with twelve ifs gives no report in either linter, and the fron
 const NAMES = [
   "import { sortBy } from '@zodac/stdlib'",
   '',
-  "export type Two__parts = { readonly kind: 'two words'; readonly match: bigint }",
+  "export type Two__parts = { readonly kind: 'two words'; readonly match: bigint; readonly rec: bigint }",
   '',
   'export function encode(x_: bigint, xs: readonly bigint[]): bigint {',
   '  let total = 0n',
@@ -551,7 +552,7 @@ const SAMPLES: readonly Sample[] = [
     matchesFrontend: true,
     expected: [
       expected('3:13 subset/lean-names', 'S116', 'Two__parts'),
-      expected('3:65 subset/lean-names', 'S116', 'match'),
+      expected('3:89 subset/lean-names', 'S116', 'rec'),
       expected('5:17 subset/lean-names', 'S116', 'encode'),
       expected('5:24 subset/lean-names', 'S116', 'x_'),
       expected('7:14 subset/lean-names', 'S116', 'none'),
@@ -827,6 +828,7 @@ for (const sample of SAMPLES) {
 
 test('the reserved and @zodac/stdlib names are the frontend names exactly, each listed once', () => {
   expect(RESERVED_NAMES).toEqual(FRONTEND_RESERVED)
+  expect(LEAN_TOKENS).toEqual(FRONTEND_TOKENS)
   expect(STDLIB_NAMES).toEqual(FRONTEND_STDLIB)
   const listed: unknown = JSON.parse(readFileSync(resolve(here, '../src/reserved-names.json'), 'utf8'))
   expect(Array.isArray(listed) && listed.length).toBe(RESERVED_NAMES.size)

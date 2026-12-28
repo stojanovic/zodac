@@ -202,6 +202,25 @@ theorem named (s : Swapped) (h : s ≠ .right) (t : String) (g : t ≠ "a \"b\""
       {"kind":"cmp","op":"ne","left":{"kind":"var","name":"t"},"right":{"kind":"str","value":"a \"b\""}}],
     "types":[{"kind":"choice","name":"Swapped","values":["right","left",""]}]}"#)
 
+-- A field that is a word of Lean's own is read, described and decided under the name the TypeScript has.
+private unsafe def fieldWords (env : Environment) : IO Unit := do
+  let text := r#"structure Span where
+  «from» : Int
+  «until» : Option Int
+  deriving DecidableEq
+instance : Semantics.Encode Span := ⟨fun r => .record [("from", Semantics.encode r.«from»), ("until", Semantics.encode r.«until»)]⟩
+theorem open_end (s : Span) (h : s.«from» = 1) : s.«until» = none := by decide"#
+  let env ← IO.ofExcept (← elaborate env "fieldWords" text .statements)
+  let span (start last : String) : IO Json := json s!"\{\"from\":\{\"$bigint\":\"{start}\"},\"until\":{last}}"
+  let inputs := #[#[← span "1" "null"], #[← span "2" "null"], #[← span "1" "{\"$bigint\":\"5\"}"], #[← json r#"{"«from»":{"$bigint":"1"},"until":null}"#]]
+  let line ← runTheorem env 0 `open_end { name := `open_end, inputs }
+  expect "field words" (only ["status", "held", "failed", "noPremise", "invalid"] line) (← json r#"{"status":"tested","held":1,"failed":1,"noPremise":0,"invalid":1}"#)
+  let statement ← statementOf env `open_end
+  expect "field words in the kernel" (toJson (← inMeta env (kernelDecides statement #[← span "1" "null"]))) (toJson (some true))
+  expect "field words described" (← inMeta env (describe statement)) (← json r#"{"binders":[{"name":"s","type":{"kind":"record","name":"Span"}}],
+    "hypotheses":[{"kind":"cmp","op":"eq","left":{"kind":"field","record":{"kind":"var","name":"s"},"name":"from"},"right":{"kind":"int","value":"1"}}],
+    "types":[{"kind":"record","name":"Span","fields":[{"name":"from","type":{"kind":"int"}},{"name":"until","type":{"kind":"nullable","inner":{"kind":"int"}}}]}]}"#)
+
 -- A type whose text does not tell its values apart, or that is text only in part, is refused.
 private unsafe def refusedChoices (env : Environment) : IO Unit := do
   let text := r#"inductive Blurred where | a | b
@@ -294,6 +313,7 @@ private unsafe def mutants (base : Environment) : IO Unit := do
   kernel env
   textAndChoices env
   readBack env
+  fieldWords env
   refusedChoices env
   refusedInstances env
   mutants env

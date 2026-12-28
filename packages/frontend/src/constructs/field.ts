@@ -1,7 +1,8 @@
 import type { AstType } from '../ast.ts'
 import type { ts } from '../checker.ts'
 import { type Context, reject, type Site } from '../context.ts'
-import { instantiate, type Typed } from '../typed.ts'
+import { instantiate, letIn, type Typed } from '../typed.ts'
+import { compileVariantField } from './union.ts'
 
 type RecordType = Extract<AstType, { readonly kind: 'record' }>
 
@@ -14,6 +15,11 @@ export function compileField({ ctx, scope, narrowings }: Site, node: ts.Property
     const name = node.name.text
     const type = name === 'head' ? receiver.element : name === 'tail' ? { kind: 'array' as const, element: receiver.element } : undefined
     return type === undefined ? reject(ctx, 'S112', node) : { kind: 'field', type, record, name }
+  }
+  if (receiver.kind === 'union') {
+    const name = 'union__read'
+    const field = compileVariantField({ ctx, scope, narrowings }, node, { name, type: receiver, narrowing: undefined })
+    return field === undefined ? undefined : letIn(receiver, { name, value: record, body: field })
   }
   if (record.type.kind !== 'record') return reject(ctx, 'S112', node)
   const decl = ctx.types.get(record.type.name)

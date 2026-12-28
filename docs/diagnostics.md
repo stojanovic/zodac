@@ -1,6 +1,6 @@
 # Subset diagnostics, phase 4
 
-Every rejection carries a stable code, the construct found, why the subset excludes it, and the in-subset rewrite. For every code still in use, the `Reason` and `Rewrite` columns are the exact strings `DIAGNOSTICS` holds. A retired code keeps its row so older output can still be looked up; the frontend no longer reports it. The lint plugin (plan 1b) reuses these codes.
+Every rejection carries a stable code, the construct found, why the subset excludes it, and the in-subset rewrite. For every code still in use, the `Reason` and `Rewrite` columns are the exact strings `DIAGNOSTICS` holds. Some reports of S107, S112 and S116 say more about their place instead: which check on a union is missing, which function to write for a constant, or that a name is taken. A retired code keeps its row so older output can still be looked up; the frontend no longer reports it. The lint plugin (plan 1b) reuses these codes.
 
 | Code | Construct | Reason | Rewrite |
 | --- | --- | --- | --- |
@@ -11,10 +11,10 @@ Every rejection carries a stable code, the construct found, why the subset exclu
 | S104 | throw or try | Failure is not in the subset. | Return a value for every input. |
 | S105 | any, unknown, undefined, an optional property, or a union type other than T \| null | Only null is an absent value, and only through === null, !== null and ??. | Type it T \| null and test it with === null, or use ??; never undefined, ?. or an optional property. |
 | S106 | a condition, or an operand of &&, \|\| or !, that is not a boolean | Truthiness differs between JavaScript and Lean. | Compare explicitly, for example x > 0n. |
-| S107 | == or !=, === and !== on records or arrays, or a T \| null compared with a value | Loose equality coerces, and JavaScript compares records by reference. | Use === or !== on bigint, boolean, text, tag or null values, and put a T \| null in a const and test it for null before comparing it with a value. |
+| S107 | == or !=, or ===, !== and includes on records or arrays | Loose equality coerces, so it can call two different values equal. | Use === or !==, and equals from @zodac/stdlib for records and lists. |
 | S108 | a call to a function not declared above in the same file or imported, or a method call other than reduce, map, filter, concat, every, some or includes | Calls reach earlier functions of the file, functions imported from other theorem files, the function itself through structural recursion, and function values. | Declare the function above its first use or import it, and call a function value through a parameter, const or field of function type. |
 | S109 | an assignment other than to a let accumulator inside its loop, ++, -- or a property write | The only assignment is to a let accumulator, inside the for...of loop that updates it. | Assign the let only inside its loop with =, +=, -= or *=, or build a new value with const. |
-| S110 | / or % with a divisor that is not a NonZero | Division needs a divisor known not to be zero, and truncates toward zero as JavaScript does. | Divide by a NonZero from nonZero(n), or use divide(a, b) and remainder(a, b) from @zodac/stdlib. |
+| S110 | / or % with a divisor that is neither a NonZero nor a literal other than zero | Division needs a divisor known not to be zero, and truncates toward zero as JavaScript does. | Divide by a literal other than zero or by a NonZero from nonZero(n), or use divide(a, b) and remainder(a, b) from @zodac/stdlib. |
 | S111 | a property or array type without readonly | Theorem files take only readonly data. | Add readonly, or use readonly T[]. |
 | S112 | a construct outside the subset | The subset has bigint and boolean values, text ids and fixed text, readonly records, arrays and discriminated unions, T \| null, Result, brands, OrderedMap, generics, function values, const, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, includes, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min and max from @zodac/stdlib. | Rewrite it with the constructs listed in the reason. |
 | S113 | an import other than named imports from @zodac/stdlib or from a relative theorem file, a default or namespace import, or a re-export | Theorem files import only @zodac/stdlib and other theorem files (.theorem.ts, .zodac.ts or .lean.ts), by name, with the file's real extension. | Write import { name } from './other.lean.ts' or from '@zodac/stdlib'. |
@@ -25,7 +25,7 @@ Every rejection carries a stable code, the construct found, why the subset exclu
 | S118 | a parameter or return type that is not written out | Types become the Lean signature. | Annotate every parameter and the return type. |
 | S119 | a type used above its declaration, or a type that is not a declared alias | Lean declares types in order, and each needs a name. | Declare the type above its first use, as type T = { readonly ... } or type T = 'a' \| 'b'. |
 | S120 | a missing return, or statements after a return | Every path must end in exactly one return. | End each branch with return, and put nothing after it. |
-| S121 | a switch on a union's tag or on fixed text, without a default, that misses a variant or value | A switch on a union's tag or on fixed text without a default must cover every variant or value. | Add a case for each missing one, or a default. |
+| S121 | a switch on a union's tag or on fixed text, without a default, that misses a variant or value no earlier test has ruled out | A switch on a union's tag or on fixed text without a default must cover every variant or value. | Add a case for each missing one, or a default. |
 | S122 | a cast to a checked brand outside its constructor | A cast to a checked brand is allowed only inside its one constructor. | Build the value with the brand's constructor function. |
 | S123 | a Checked brand without exactly one constructor of the required form | A Checked brand needs exactly one constructor of the form return predicate ? (n as Brand) : null. | Write function brand(n: bigint): Brand \| null { return predicate ? (n as Brand) : null }. |
 | S124 | a union type alias that is not a union of object types tagged by a common literal field | A union's tag is a field every variant has, typed with a distinct literal. | Give every variant a kind field with its own string literal type. |
@@ -50,12 +50,12 @@ Every rejection carries a stable code, the construct found, why the subset exclu
 
 A name is rejected if it is in one of these lists, or shadows a function, a type, or a name already in scope:
 
-- Every word Lean reads as a keyword: the list in `packages/frontend/src/lean-tokens.json`, checked against Lean's own token table. It holds ordinary words too, such as `at`, `from`, `end`, `until`, `repeat`, `steps`, `calls`, `matches` and `public`.
+- Every word Lean reads as a keyword: the list in `packages/frontend/src/lean-tokens.json`, checked against Lean's own token table. It holds ordinary words too, such as `at`, `from`, `end`, `until`, `repeat`, `steps`, `calls`, `matches` and `public`. A field may have any of these names, because nobody can rename a stored field for Lean: the translator writes it in quotes, `«until»`.
 - Other Lean names: `admit extend lemma mk rec List Int Bool String Nat true false encode casesOn recOn noConfusion noConfusionType ctorIdx ctorElim ctorElimType ofNat none some Option Except rfl Semantics`
 - Every `@zodac/stdlib` export, whether the file imports it or not: `Brand Checked Result ok err NonZero nonZero divide remainder DivisionByZero length elementAt slice range sortBy equals Entry OrderedMap emptyMap get set remove size entries uncons min max Uncons`
 - Every public name `open Semantics` makes visible: the list in `packages/frontend/src/semantics-names.json`, generated from the built Lean environment.
 
-A name declared inside a narrowed scope (a switch case, a tag test, or `if (r.ok)` and `if (!r.ok)` on a Result) is also rejected when it equals a field of the narrowed variant, the tag included, or `value` and `error` for a Result: the generated Lean binds those fields by their own names.
+A local variable may have the name of a field, also in a branch where the field can be read: `const fee = method.fee`. The generated Lean then gives the field another name.
 
 Added after the plan 1a review, which found Lean keywords that are valid TypeScript names (`unless`, `forall` and others) passing the frontend and breaking the generated Lean.
 

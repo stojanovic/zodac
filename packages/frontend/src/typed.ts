@@ -101,6 +101,9 @@ export function isInt(types: Types, type: Type): boolean {
   return baseKind(types, type) === 'int' || isNonZero(type)
 }
 
+/** The `T` of a `T | null`, and any other type as it is. */
+export const presentType = (type: Type): Type => (type.kind === 'nullable' ? type.inner : type)
+
 /** Whether the type is a text id: `string` or a brand over it. */
 export function isId(types: Types, type: Type): boolean {
   return baseKind(types, type) === 'text'

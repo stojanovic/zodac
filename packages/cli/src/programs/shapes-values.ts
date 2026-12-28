@@ -1,12 +1,12 @@
 import { type Field, type FunctionDecl, type RecordType, type Type, typeText, type UnionType } from './program.ts'
 import type { Scope, ShapeWriter, World } from './world.ts'
 
-type Variant = UnionType['variants'][number]
+export type Variant = UnionType['variants'][number]
 type Written = { readonly name?: string; readonly params: Scope; readonly result: Type; readonly body: readonly string[] }
 
-const INT: Type = { kind: 'int' }
-const BOOL: Type = { kind: 'bool' }
-const nullable = (of: Type): Type => ({ kind: 'nullable', of })
+export const INT: Type = { kind: 'int' }
+export const BOOL: Type = { kind: 'bool' }
+export const nullable = (of: Type): Type => ({ kind: 'nullable', of })
 const text = (written: string): Type => ({ kind: 'text', text: written })
 
 /** The error type behind each `Result<bigint, ...>` written here: the text of a type does not hold the union's variants. */
@@ -587,7 +587,7 @@ function constant(world: World, variable: Field, field: Field): Field & { readon
 }
 
 /** Without parentheses around it, so only for a place where any expression fits. */
-function operation(world: World, left: string, right: string): string {
+export function operation(world: World, left: string, right: string): string {
   const operator = world.random.pick(['+', '-', '*', 'min', 'max'])
   return operator.startsWith('m') ? `${operator}(${left}, ${right})` : `${left} ${operator} ${right}`
 }
@@ -607,7 +607,7 @@ function atMostOne(world: World, variable: Field): string {
   return world.random.chance(60) ? variable.name : `(${operation(world, variable.name, world.int([], 0))})`
 }
 
-function hasInt(variant: Variant): boolean {
+export function hasInt(variant: Variant): boolean {
   return variant.fields.some((field) => field.type.kind === 'int')
 }
 
@@ -628,7 +628,7 @@ function switchOn(
 }
 
 /** An int that reads a field of the variant, where the first variable of the scope is known to hold that variant. */
-function payload(world: World, scope: readonly [Field, ...Field[]], variant: Variant): string {
+export function payload(world: World, scope: readonly [Field, ...Field[]], variant: Variant): string {
   const [variable, ...others] = scope
   if (variant.fields.length === 0) return world.int(others, 1)
   const known: Scope = [...others, { name: variable.name, type: { kind: 'record', name: variant.tag, fields: variant.fields } }]
@@ -640,7 +640,7 @@ function payload(world: World, scope: readonly [Field, ...Field[]], variant: Var
 }
 
 /** A union whose variants all have the same two fields, which the world's own unions never do. */
-function sharedUnion(world: World): { readonly type: Type; readonly amount: string; readonly flag: string } {
+export function sharedUnion(world: World): { readonly type: Type; readonly amount: string; readonly flag: string } {
   const [name, amount, flag] = [world.name('type'), world.name('field'), world.name('field')]
   const variants = Array.from(
     { length: world.random.int(2, 3) },

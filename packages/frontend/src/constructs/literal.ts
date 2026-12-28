@@ -37,6 +37,15 @@ export function stripParens(node: ts.Expression): ts.Expression {
   return ts.isParenthesizedExpression(node) ? stripParens(node.expression) : node
 }
 
+/** The two sides of a `===` or `!==`, without parentheses. */
+export function strictEquality(cond: ts.Expression): { readonly left: ts.Expression; readonly right: ts.Expression; readonly equal: boolean } | undefined {
+  const test = stripParens(cond)
+  if (!ts.isBinaryExpression(test)) return undefined
+  const equal = test.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken
+  if (!equal && test.operatorToken.kind !== ts.SyntaxKind.ExclamationEqualsEqualsToken) return undefined
+  return { left: stripParens(test.left), right: stripParens(test.right), equal }
+}
+
 export function tagLiteral(node: ts.Expression): string | boolean | undefined {
   const value = stripParens(node)
   if (ts.isStringLiteral(value)) return value.text

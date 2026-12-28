@@ -11,6 +11,20 @@ export type Checked = {
   readonly sourceFile: ts.SourceFile
   diagnostics(): readonly TscDiagnostic[]
   isBigInt(node: ts.Node): boolean
+  /** Whether the value can be null where the node stands, after what TypeScript narrows. */
+  canBeNull(node: ts.Node): boolean
+}
+
+/** The line each top-level function of a theorem file is declared at, by name. */
+export function functionLines(text: string): ReadonlyMap<string, number> {
+  const file = ts.createSourceFile('module.ts', text, ts.ScriptTarget.Latest)
+  return new Map(
+    file.statements.flatMap((statement) =>
+      ts.isFunctionDeclaration(statement) && statement.name !== undefined
+        ? [[statement.name.text, file.getLineAndCharacterOfPosition(statement.getStart(file)).line + 1] as const]
+        : [],
+    ),
+  )
 }
 
 const BIGINT_FLAGS = ts.TypeFlags.BigInt | ts.TypeFlags.BigIntLiteral
@@ -53,7 +67,12 @@ export function openFile(file: string): Checked {
     sourceFile: parsed ?? ts.createSourceFile(resolved, '', ts.ScriptTarget.ES2023),
     diagnostics: () => ts.getPreEmitDiagnostics(program, parsed).map(toPosition),
     isBigInt: (node) => (checker.getTypeAtLocation(node).flags & BIGINT_FLAGS) !== 0,
+    canBeNull: (node) => holdsNull(checker.getTypeAtLocation(node)),
   }
+}
+
+function holdsNull(type: ts.Type): boolean {
+  return type.isUnion() ? type.types.some(holdsNull) : (type.flags & ts.TypeFlags.Null) !== 0
 }
 
 function toPosition(d: ts.Diagnostic): TscDiagnostic {

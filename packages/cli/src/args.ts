@@ -82,8 +82,13 @@ function parseOptions(argv: readonly string[]) {
   }
 }
 
-function moduleName(module: string | undefined): string {
+function givenModule(module: string | undefined): string {
   if (module === undefined) throw new UsageError('missing --module <Module.Name>')
+  return module
+}
+
+export function moduleName(given: string | undefined): string {
+  const module = givenModule(given)
   if (!MODULE_NAME.test(module)) throw new UsageError(`invalid module name '${module}': use dotted capitalised names like Golden.Purchase`)
   return module
 }
@@ -212,7 +217,8 @@ export function parseArgs(argv: readonly string[]): Command {
     const [file, ...extra] = rest
     if (file === undefined) throw new UsageError('missing <file> for compile')
     if (extra.length > 0) throw new UsageError(`unexpected argument '${extra[0]}'`)
-    return { command, file, module: moduleName(values.module), leanProject, out: values.out ?? leanProject }
+    // Its form is checked by compile, after the Lean project: without one, a good name would not help.
+    return { command, file, module: givenModule(values.module), leanProject, out: values.out ?? leanProject }
   }
   if (command === 'verify') {
     if (values.out !== undefined) throw new UsageError('--out applies only to compile')

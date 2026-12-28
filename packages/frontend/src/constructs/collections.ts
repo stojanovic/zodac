@@ -1,7 +1,9 @@
 import { ts } from '../checker.ts'
-import { bind, type Context, declareLocal, reject, type Site } from '../context.ts'
-import { BOOL, INT, instantiate, isInt, isText, letIn, mentions, parts, sameType, type Type, type Typed } from '../typed.ts'
+import { bind, declareLocal, reject, type Site } from '../context.ts'
+import { BOOL, INT, isInt, isText, letIn, presentType, sameType, type Type, type Typed } from '../typed.ts'
 import { applyCallback, type CallArguments, type Callback } from './fold.ts'
+import { isDecidable, unfindable } from './incomparable.ts'
+import { areComparable, compareNullable, isHeld } from './nullable.ts'
 
 type CallbackBody = { readonly callback: Callback | undefined; readonly element: Type | undefined; readonly expected: Type | undefined }
 
@@ -19,23 +21,25 @@ export function compileMap(site: Site, _node: ts.CallExpression, args: CallArgum
   return method === undefined ? undefined : { kind: 'map', type: { kind: 'array', element: method.body.type }, ...method }
 }
 
-// `xs.includes(v)` as `xs.some((x) => x === v)`, with v bound before the list is read. JavaScript finds a record by reference and has
-// no null in these lists to find, so the items are the values === compares.
+// `xs.includes(v)` as `xs.some((x) => x === v)`, with v bound before the list is read. JavaScript finds a record by reference, so the
+// items are the values === compares.
 export function compileIncludes(site: Site, node: ts.CallExpression, { receiver: array }: CallArguments): Typed | undefined {
   const { types } = site.ctx
   const element = array === undefined ? undefined : elementOf(array)
   const value = argument(site, node.arguments[0], element)
   if (array === undefined || element === undefined || value === undefined) return undefined
-  const ints = isInt(types, element) && isInt(types, value.type)
-  const comparable = ints || element.kind === 'bool' || isText(types, element)
-  if (!comparable) return reject(site.ctx, 'S107', node)
-  if (!ints && !sameType(element, value.type)) return reject(site.ctx, 'S140', node)
-  const item = 'includes__item'
+  const present = presentType(element)
+  if (!isInt(types, present) && present.kind !== 'bool' && !isText(types, present))
+    return reject(site.ctx, { code: 'S107', detail: unfindable(types, element) }, node)
+  if (!areComparable(types, element, value.type)) return reject(site.ctx, 'S140', node)
+  const item: Typed = { kind: 'var', type: element, name: 'includes__item' }
   const name = 'includes__value'
-  const held = value.kind === 'var' || value.kind === 'int' || value.kind === 'bool' || value.kind === 'str'
+  const held = isHeld(value)
   const right: Typed = held ? value : { kind: 'var', type: value.type, name }
-  const body: Typed = { kind: 'cmp', type: BOOL, op: 'eq', left: { kind: 'var', type: element, name: item }, right }
-  const found: Typed = { kind: 'some', type: BOOL, array, item, body }
+  const body: Typed | undefined =
+    element.kind === 'nullable' ? compareNullable(types, { op: 'eq', left: item, right }) : { kind: 'cmp', type: BOOL, op: 'eq', left: item, right }
+  if (body === undefined) return undefined
+  const found: Typed = { kind: 'some', type: BOOL, array, item: item.name, body }
   return held ? found : letIn(value.type, { name, value, body: found })
 }
 
@@ -202,22 +206,8 @@ export function compileEquals(site: Site, node: ts.CallExpression): Typed | unde
   const left = argument(site, leftNode)
   const right = argument(site, rightNode, left?.type)
   if (left === undefined || right === undefined) return undefined
-  const comparable = decidable(site.ctx, left.type, new Set())
+  const comparable = isDecidable(site.ctx.types, left.type)
   return comparable && sameType(left.type, right.type) ? { kind: 'equals', type: BOOL, operands: left.type, left, right } : reject(site.ctx, 'S112', node)
-}
-
-// `seen` holds the declared types already entered, so each is walked once. A recursive union, anywhere inside, makes the type
-// undecidable here: equals on one is outside the subset.
-function decidable(ctx: Context, type: Type, seen: Set<string>): boolean {
-  if (type.kind === 'function' || type.kind === 'typeVar') return false
-  const decl = (type.kind === 'record' || type.kind === 'union') && !seen.has(type.name) ? ctx.types.get(type.name) : undefined
-  if (decl !== undefined) seen.add(decl.name)
-  if (decl?.kind === 'union' && decl.variants.some((variant) => variant.fields.some((field) => mentions(field.type, decl.name)))) return false
-  const fields = decl?.kind === 'record' ? decl.fields : decl?.kind === 'union' ? decl.variants.flatMap((variant) => variant.fields) : []
-  const args = type.kind === 'record' || type.kind === 'union' ? type.args : undefined
-  const typeParams = decl?.kind === 'record' || decl?.kind === 'union' ? decl.typeParams : undefined
-  const inner = [...parts(type), ...fields.map((field) => instantiate(field.type, typeParams, args))]
-  return inner.every((part) => decidable(ctx, part, seen))
 }
 
 function compileItemMethod(site: Site, { receiver: array, callbacks }: CallArguments, expected: Type | undefined): ItemMethod | undefined {

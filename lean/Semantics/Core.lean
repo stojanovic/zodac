@@ -450,6 +450,11 @@ theorem encode_list [Encode α] (xs : List α) : encode xs = .array (xs.map enco
 @[translation_simp] theorem encode_strLit (s : String) : (Value.str s) = .str s := rfl
 @[translation_simp] theorem binop_eq_null_int (n : Int) : binop .eq (encode n) .null = .ok (encode false) := rfl
 @[translation_simp] theorem binop_eq_null_null : binop .eq .null .null = .ok (encode true) := rfl
+@[translation_simp] theorem binop_ne_null_int (n : Int) : binop .ne (encode n) .null = .ok (encode true) := rfl
+@[translation_simp] theorem binop_ne_null_null : binop .ne .null .null = .ok (encode false) := rfl
+-- `simp` writes a boolean out, so the lemmas on an encoded value do not match one.
+@[translation_simp] theorem binop_eq_null_bool (b : Bool) : binop .eq (.bool b) .null = .ok (encode false) := rfl
+@[translation_simp] theorem binop_ne_null_bool (b : Bool) : binop .ne (.bool b) .null = .ok (encode true) := rfl
 @[translation_simp] theorem binop_ne_bool (a b : Bool) : binop .ne (.bool a) (.bool b) = .ok (encode (decide (a ≠ b))) := by
   cases a <;> cases b <;> rfl
 @[translation_simp] theorem binop_eq_bool (a b : Bool) : binop .eq (.bool a) (.bool b) = .ok (encode (decide (a = b))) := by
@@ -733,6 +738,16 @@ theorem valueEq_int (a b : Int) : valueEq .scalar (encode a) (encode b) = some (
     binop .eq (encode a) .null = .ok (encode false) := by
   have := EncodeNotNull.ne_null a
   cases h : encode a <;> simp_all [binop, same] <;> rfl
+@[translation_simp] theorem binop_ne_null [Encode α] [EncodeNotNull α] (a : α) :
+    binop .ne (encode a) .null = .ok (encode true) := by
+  have := EncodeNotNull.ne_null a
+  cases h : encode a <;> simp_all [binop, same] <;> rfl
+
+/-- `some` over items that may be null, for a callback that treats a null and a value apart: each is proven on its own. -/
+theorem anyValues_encode_option {α : Type} [Encode α] (p : Value → Result) (b : Bool) (g : α → Bool)
+    (hn : p .null = .ok (.bool b)) (hs : ∀ a, p (encode a) = .ok (.bool (g a))) (xs : List (Option α)) :
+    anyValues p (encode xs) = .ok (encode (xs.any fun x => match x with | none => b | some a => g a)) :=
+  anyValues_encode p _ (fun x => by cases x <;> simp_all [encode_none, encode_some]) xs
 
 /-- `x === null` on a `T | null` value that has not been narrowed yet. -/
 @[translation_simp] theorem binop_eq_null_option [Encode α] [EncodeNotNull α] (o : Option α) :
@@ -794,6 +809,15 @@ theorem EqualsEncode.ofValues [Encode α] [DecidableEq α] (values : List α)
   have h : same (encode a) (encode b) = some (decide (a = b)) := by
     rw [← valueEq_encode (s := .scalar) a b, valueEq]
   simp only [binop, h, decide_not]; rfl
+
+/-- `x === v` where `x` is still a `T | null`, as a field that no `match` has taken apart. -/
+@[translation_simp] theorem binop_eq_option_scalar [Encode α] [EncodeNotNull α] [DecidableEq α] [EqualsEncode α .scalar]
+    (o : Option α) (a : α) : binop .eq (encode o) (encode a) = .ok (encode (decide (o = some a))) := by
+  cases o with
+  | none =>
+    have := EncodeNotNull.ne_null a
+    cases h : encode a <;> simp_all [binop, same, encode_none] <;> rfl
+  | some b => simp only [encode_some, binop_eq_scalar, Option.some.injEq]
 instance [Encode α] [DecidableEq α] {p : α → Prop} [EqualsEncode α s] : EqualsEncode (Subtype p) s :=
   ⟨fun a b => by
     show valueEq s (encode a.val) (encode b.val) = _

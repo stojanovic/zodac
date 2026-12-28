@@ -189,7 +189,7 @@ test.each([
   ['a search inside an id', f('a: string', 'boolean', "a.includes('x')"), 'S115:2'],
   ['a method of an id', f('a: string', 'boolean', "a.startsWith('x')"), 'S115:2'],
   ['a literal with no type', "export function f(n: bigint): bigint {\n  const s = 'open'\n  return n\n}\n", 'S115:2'],
-  ['a nullable text compared with a value', f('s: State | null', 'boolean', "s === 'open'"), 'S107:2'],
+  ['fixed text that may be null compared with another type', f('s: State | null, p: Paid', 'boolean', 's === p'), 'S140:2'],
   ['a record looked for in a list', f('hs: readonly Hold[], h: Hold', 'boolean', 'hs.includes(h)'), 'S107:2'],
   ['includes with a start index', f('xs: readonly bigint[]', 'boolean', 'xs.includes(1n, 0)'), 'S112:2'],
   ['a checked brand over text', "export type Code = Checked<string, 'Code'>\n", 'S112:1'],

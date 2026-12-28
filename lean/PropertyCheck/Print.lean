@@ -615,17 +615,56 @@ private def isExplained (values own : List Name) : String × String × String �
     let [(c, [])] ← resolveGlobalName (.str type n) | return false
     return values.contains c
 
-/-- A line for each value in quotes in `texts`, which come with the cases their list of constructors may show. There is
-none when any other name is in quotes: it may imitate other syntax. -/
-private def quotedValues (texts : List (List Name × String)) : MetaM (List String) := do
-  let values := texts.flatMap (·.1)
+/-- The fields a reader can be told about when their names are in quotes: those of the types `made` from the TypeScript whose
+names are plain words, which Lean quotes as it keeps them for itself. `names` are all constants and universes the property
+rests on, and `terms` everything of them that may be printed with its variables. A word that anything else there has in its
+name, a variable or a function of Lean's own included, is left out: a reader could take one for the other. -/
+private def quotableFields (env : Environment) (made names : List Name) (terms : List Expr) : List String :=
+  let isWord (s : String) := s.toList.head?.any Char.isAlpha && s.toList.all fun c => c.isAlphanum || c == '_'
+  let fieldsOf (t : Name) : List Name := match env.find? t with
+    | some (.inductInfo i) => i.ctors.flatMap fun c => match env.find? c with
+      | some (.ctorInfo info) => (binderNames info.type).drop i.numParams
+      | _ => []
+    | _ => []
+  let fields := made.flatMap fun t => (fieldsOf t).map (t, ·)
+  let reads := fields.filterMap fun (t, f) => if env.isProjectionFn (t ++ f) then some (t ++ f) else none
+  let words := (fields.map (·.2.toString (escape := false))).filter isWord |>.eraseDups
+  let names := names ++ terms.flatMap (·.getUsedConstants.toList)
+  words.filter fun w =>
+    let has (n : Name) := n.eraseMacroScopes.components.contains (.mkSimple w)
+    !names.any (fun n => has n && !reads.contains n) && !terms.any fun e => (e.find? fun
+      | .lam n .. | .forallE n .. | .letE n .. => has n
+      | _ => false).isSome
+
+/-- Whether a name between `before` and `after` stands where only a field can: declared in a type, given a value in a record,
+or read after a dot. A `match` can call its variables what a type calls its fields, and in a pattern none of these fits. -/
+private def isFieldPlace (inType : Bool) : String × String × String → Bool
+  | (before, _, after) =>
+    let start := before.trimAsciiEnd.toString
+    if inType then after.startsWith " :" && (before.endsWith "\n  " || before.endsWith "(")
+    else (after.startsWith " :=" && (start.endsWith "{" || start.endsWith "," || start.endsWith " with")) ||
+      (before.endsWith "." && !after.toList.head?.any fun c => c == '.' || isIdRest c)
+
+/-- A printed text, with what it says of a type made from the TypeScript: whether it is one, and its cases that are texts. -/
+private structure Shown where
+  text : String
+  isType : Bool := false
+  cases : List Name := []
+
+/-- What the names in quotes in `texts` are, a line each: first the values, then the `fields`. There is no line at all when
+any other name is in quotes: it may imitate other syntax. -/
+private def quotedNames (fields : List String) (texts : List Shown) : MetaM (List String × List String) := do
+  let values := texts.flatMap (·.cases)
   let mut found := []
-  for (own, text) in texts do
-    let some names := quotes text | return []
-    unless ← names.allM (isExplained values own) do return []
+  for shown in texts do
+    let some names := quotes shown.text | return ([], [])
+    unless ← names.allM fun name =>
+        return (fields.contains name.2.1 && isFieldPlace shown.isType name) || (← isExplained values shown.cases name) do
+      return ([], [])
     found := found ++ names.map (·.2.1)
-  return (values.map (·.getString!)).filter found.contains |>.eraseDups.map fun n =>
-    s!"  «{n}» is the text {(Json.str n).compress}"
+  let lines (names : List String) (what : String) := (names.filter found.contains).eraseDups.map fun n =>
+    s!"  «{n}» is the {what} {(Json.str n).compress}"
+  return (lines (values.map (·.getString!) |>.filter (!fields.contains ·)) "text", lines fields "field")
 
 private def imitationNote : String := "a name is written in quotes, so it may imitate other syntax"
 
@@ -686,18 +725,28 @@ def printProperty (p : Printer) (d : Description) (thm : Name) (label : String) 
     let casesOf (i : Item) : List Name := match known.find? i.name with
       | some (.inductInfo t) => if isGenerated i.name then t.ctors.filter (isTextValue known) else []
       | _ => []
-    let shown := (listed.zip texts).toList.map fun (i, _, t) => (casesOf i, t)
-    let terms := constants.toList.flatMap fun (n, info) => info.type :: ((body n).toList ++ match info with
+    let shown : List Shown := (listed.zip texts).toList.map fun (i, kind, text) =>
+      { text, isType := kind == "inductive" && isGenerated i.name, cases := casesOf i }
+    let termsOf : Name × ConstantInfo → List Expr := fun (n, info) => info.type :: ((body n).toList ++ match info with
       | .defnInfo d => [d.value]
       | _ => [])
+    let terms := constants.toList.flatMap termsOf
+    -- Of what is made from the TypeScript, only the signatures of functions are printed with variables, beside the types. What
+    -- Lean makes for a `match` is printed only as that `match`, with the variables of its cases.
+    let isShown (n : Name) := listed.any (fun i => i.name == n && i.kind != "inductive") ||
+      !(isGenerated n || (Match.Extension.getMatcherInfo? known n).isSome)
     let names := closure ++ constants.values.flatMap (·.levelParams)
+    let fields := quotableFields known (closure.filter isGenerated) names ((constants.toList.filter (isShown ·.1)).flatMap termsOf)
     if isNamedWith "✝" names terms then notes := notes.push "a name holds ✝, so it is printed without quotes and may imitate other syntax"
-    let quoted ← if isNamedWith "«»" names terms then pure [] else quotedValues (shown ++ [([], statement)])
-    let usual := "≤≥≠∀∃∧∨¬→↔↑∈∉×⟨⟩⋯λ∘∣∅∪∩⊆₁₂₃αβ▸✝∑←" ++ if quoted.isEmpty then "" else "«»"
+    let (inValues, inFields) ← if isNamedWith "«»" names terms then pure ([], []) else quotedNames fields (shown ++ [{ text := statement }])
+    let explained := [("VALUES IN QUOTES", inValues), ("FIELDS IN QUOTES", inFields)].filter (!·.2.isEmpty)
+    let usual := "≤≥≠∀∃∧∨¬→↔↑∈∉×⟨⟩⋯λ∘∣∅∪∩⊆₁₂₃αβ▸✝∑←" ++ if explained.isEmpty then "" else "«»"
     let odd := (text.toList.filter fun c => c.toNat ≥ 128 && !usual.contains c).eraseDups
     let codes := odd.map fun c => "U+" ++ String.ofList (Nat.toDigits 16 c.toNat)
     unless odd.isEmpty do notes := notes.push s!"unexpected characters: {", ".intercalate codes}"
-    unless quoted.isEmpty do return (s!"VALUES IN QUOTES\n\n{"\n".intercalate quoted}\n\n{text}", notes)
+    unless explained.isEmpty do
+      let sections := explained.map fun (title, lines) => s!"{title}\n\n{"\n".intercalate lines}\n\n"
+      return (String.join sections ++ text, notes)
     if text.contains '«' then notes := notes.push imitationNote
     return (text, notes)
   let print (openDecls : List OpenDecl) : IO (String × Array String) := do

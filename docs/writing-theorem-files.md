@@ -35,6 +35,7 @@ export function withoutDiscount(order: Order): Order {
 
 - A condition is a boolean: write `x > 0n`, not `x`.
 - `null` is the only absent value. Test it with `=== null` or use `??`. Put a nullable field in a `const` before you test it, as `discount` above.
+- `===` and `!==` also compare a `T | null` with a value: `order.discount === 5n` is false for `null`. Where a variable equals a value, it is known not to be `null`.
 - A record literal names every field, or spreads one value of the same type first.
 - `===` compares `bigint`, `boolean`, text and `null`, and a union's tag as described below. For records and arrays, use `equals` from `@zodac/stdlib`.
 
@@ -57,11 +58,25 @@ export function paid(payment: Payment): bigint {
 }
 ```
 
-Compare a tag with `===` or `!==` anywhere a boolean fits. After the comparison, the fields of that variant can be read:
+Compare a tag with `===` or `!==` anywhere a boolean fits. As in TypeScript, the comparison decides which fields can be read:
+
+- Where it holds, the fields of that variant.
+- Where it does not, the fields that all remaining variants have with the same type. That includes the rest of the function after an `if` that returns, the other half of a `?:`, and what follows `||`. A `switch` there needs a case only for the variants that are left.
+- Without a comparison, the fields that every variant has.
 
 ```ts
 export type Method = { readonly kind: 'card'; readonly fee: bigint } | { readonly kind: 'cash' }
 export type Order = { readonly method: Method; readonly total: bigint }
+
+export function toPay(method: Method, amount: bigint): bigint {
+  if (method.kind === 'cash') return amount
+  const fee = method.fee
+  return amount + fee
+}
+
+export function isFree(method: Method): boolean {
+  return method.kind === 'cash' || method.fee === 0n
+}
 
 export function needsCheck(method: Method, amount: bigint): boolean {
   return method.kind === 'card' && amount > method.fee
@@ -72,7 +87,7 @@ export function isCash(order: Order): boolean {
 }
 ```
 
-To read a variant's fields, the union has to be in a variable. Write `const method = order.method` first and compare `method.kind`.
+To read the fields of only some variants, the union has to be in a variable. Write `const method = order.method` first and compare `method.kind`. An arrow function written directly in `map`, `reduce` or another array method knows what a test outside it found. One that is kept in a `const` or passed to your own function does not: test inside it, or read the field into a `const` first.
 
 ## Text
 
@@ -110,21 +125,28 @@ export function start(hold: Hold): Hold {
 export function anyOpen(states: readonly State[], workers: readonly WorkerId[], worker: WorkerId): boolean {
   return states.includes('open') || workers.includes(worker)
 }
+
+export function wasOpen(hold: Hold, earlier: readonly (State | null)[]): boolean {
+  return hold.before === 'open' || earlier.includes('open')
+}
 ```
 
 - A tag or a fixed value can be any text, such as `'people:read'` or `'2xx'`, apart from a few names Lean needs itself (S139). Lean writes it in quotes where it has to: `.«people:read»`.
 - Give a `const` that holds a fixed value its type: `const state: State = 'open'`.
 - Two fixed text types are two types in Lean, even when they list the same values. Turn one into the other with a `switch`.
 - A `switch` on fixed text needs a variable: write `const state = hold.state` first.
-- `list.includes(value)` works on lists of ids, fixed text, `bigint` and `boolean`.
-- Test a `State | null` for `null` before you compare it with a value.
+- `list.includes(value)` works on lists of ids, fixed text, `bigint` and `boolean`, also when the list or the value can hold `null`.
 
 ## Division
 
-A divisor must be known not to be zero. `nonZero` gives a value to test once and then divide by; `divide` and `remainder` return a `Result`.
+A divisor must be known not to be zero. A literal is, when it is written in place: `amount / 10000n`. For any other divisor, `nonZero` gives a value to test once and then divide by; `divide` and `remainder` return a `Result`.
 
 ```ts
 import { type DivisionByZero, type Result, divide, nonZero } from '@zodac/stdlib'
+
+export function percent(amount: bigint, basisPoints: bigint): bigint {
+  return (amount * basisPoints) / 10000n
+}
 
 export function share(amount: bigint, people: bigint): bigint {
   const count = nonZero(people)
@@ -161,7 +183,9 @@ export function balanceAfter(balance: bigint, amount: bigint): bigint {
 
 ## Brands
 
-A `Brand` keeps two kinds of `bigint` apart. A `Checked` brand also carries a condition: it has one constructor, in exactly this form, and a property may then rely on the condition. The condition compares the parameter with literals, also negative ones, and joins comparisons with `&&`, `||` and `!`: `-40n <= n && n <= 60n`.
+A `Brand` keeps two kinds of `bigint` apart where a value is passed on: a function that takes `Days` refuses `Hours`. It does not stop `days + hours`, because TypeScript lets any two `bigint`s be added and gives a plain `bigint`. To protect a sum, put it in a function that takes the brands.
+
+A `Checked` brand also carries a condition: it has one constructor, in exactly this form, and a property may then rely on the condition. The condition compares the parameter with literals, also negative ones, and joins comparisons with `&&`, `||` and `!`: `-40n <= n && n <= 60n`.
 
 ```ts
 import { type Brand, type Checked } from '@zodac/stdlib'
@@ -296,7 +320,7 @@ export function isTransfer(amount: bigint, fee: bigint): boolean {
 
 ## Names
 
-Types, fields, functions, parameters and variables are letters and digits, joined by single underscores. Tags and fixed values are free text (see [Text](#text)). Lean keywords, everything `@zodac/stdlib` exports and a few names of Zodac's own are taken, so `end`, `have`, `from`, `until`, `steps`, `set` and `size` are rejected (S116), and so are `limit`, `lookup`, `run`, `Value`, `Shape` and `Table`. [diagnostics.md](diagnostics.md#reserved-words-s116) has the list.
+Types, fields, functions, parameters and variables are letters and digits, joined by single underscores. Tags and fixed values are free text (see [Text](#text)). Everything `@zodac/stdlib` exports and a few names of Zodac's own are taken, so `set` and `size` are rejected (S116), and so are `limit`, `lookup`, `run`, `Value`, `Shape` and `Table`. Lean keywords, such as `end`, `have`, `from`, `until` and `steps`, are rejected too, except as the name of a field: Lean writes `readonly until: bigint` as `«until»`. [diagnostics.md](diagnostics.md#reserved-words-s116) has the list.
 
 ## What is rejected
 
@@ -363,7 +387,7 @@ export function f(a: bigint): bigint {
   return a
 }
 
-// S110: divide by a nonZero(n), or use divide(a, b)
+// S110: divide by a literal or a nonZero(n), or use divide(a, b)
 export function f(a: bigint, b: bigint): bigint {
   return a / b
 }
@@ -532,6 +556,8 @@ A function that compiles can still be reported as unproven, because Lean could n
 | A function that chooses which function to return: `if (up) return (x) => x + 1n`, then another `return` | Return one arrow and choose inside it. |
 | A function parameter passed on inside a callback: `xs.reduce((sum, x) => sum + twice(f, x), 0n)` | Use `f` in the callback itself, or map with `f` first. |
 | A null check on a generic value: `pick<T>(first: T \| null, next: T)` | Write the function for the type you use it with. |
+| A function value that reads a `const` or a union and is passed to your own function: `apply((x) => rate * x, n)` after `const rate = ...` | Move the call into a function that takes `rate` as a parameter. |
+| Two `T \| null` compared twice in one loop body: `if (x === m) t += 1n`, then `if (x !== m && x !== null) t += x` | Move the body into a function that returns what to add. |
 
 "Known proof limits" in [render-rules.md](render-rules.md#known-proof-limits) lists the others.
 

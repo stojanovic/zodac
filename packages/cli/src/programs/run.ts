@@ -227,20 +227,21 @@ function standing(name: string, own: readonly JudgedFunction[], owner: (name: st
   return { status: 'blocked', reason: `depends on unproven ${others.join(', ')}` }
 }
 
-/** The words of LEAN_WORDS the frontend accepts as a field's name. */
+/** The words of LEAN_WORDS the frontend accepts as a function's name. As a field's name each is quoted, so it may be one. */
 export function acceptedLeanWords(): readonly string[] {
   const dir = mkdtempSync(join(tmpdir(), 'zodac-words-'))
   try {
     const files = LEAN_WORDS.map((word, i) => {
       const name = fileName(`Word${i}`)
-      writeFileSync(join(dir, name), `export type Row = { readonly ${word}: bigint }\n`)
+      writeFileSync(join(dir, name), `export function ${word}(a: bigint): bigint {\n  return a\n}\n`)
       return name
     })
     const { diagnostics } = compileFiles(
       files.map((name) => join(dir, name)),
       { sourceRoot: dir },
     )
-    const refused = new Set(diagnostics.filter((each) => each.code === 'S116').map((each) => each.file))
+    // TypeScript refuses its own keywords, such as `for`, before the subset is checked.
+    const refused = new Set(diagnostics.map((each) => each.file))
     return LEAN_WORDS.filter((_, i) => !refused.has(files[i] ?? ''))
   } finally {
     rmSync(dir, { recursive: true, force: true })

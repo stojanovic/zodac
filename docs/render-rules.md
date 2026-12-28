@@ -11,6 +11,7 @@ The golden files are the agreed target shape. Rendering each `.ast.json` as the 
 | `lean/Golden/Ledger.ast.json` | `Golden.Ledger` | every version 4 rule |
 | `lean/Golden/CreditWallet/{Money,Rules,Wallet,Cycles}.ast.json` | `Golden.CreditWallet.{Money,Rules,Wallet,Cycles}` | the version 5 rules: imports, generics, function values, lifted lambdas, record updates, array literals, `every`, `min` and `max`, and the three recursion kinds |
 | `lean/Acceptance/TextValues.ast.json` | `Acceptance.TextValues` | the version 6 rules: text ids, fixed text and quoted names (`lean/Acceptance/Tests.lean` checks it) |
+| `lean/Acceptance/OrdinaryComparisons.ast.json` | `Acceptance.OrdinaryComparisons` | variants that are left, comparisons with a `T \| null`, fields that are tokens, literal divisors (checked there too) |
 
 Where this text and those files disagree, the files win.
 
@@ -21,6 +22,8 @@ Notation: `M` is the module name (`Golden.CreditWallet.Wallet`), `P` is `M` with
 Source names match `^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$`, so they never contain `__`. Every name the translator or the frontend writes beyond the source's own contains `__`, so the two cannot clash. Every public `Semantics` name (the list `open Semantics` makes visible) and every `@zodac/stdlib` export is reserved for source names, whether imported or not (S116).
 
 A **tag or a fixed value** can be any text apart from those of S139. As a component of a Lean name it is written as it is when it is a letter followed by letters, digits and `_`, and no token of Lean's; otherwise in quotes: `.open` is `.«open»`, and `U.encode__in-progress` is `U.«encode__in-progress»`. The quotes are no part of the name. Every string in a term is escaped as a Lean string.
+
+A **field** that is a token of Lean's is quoted in the same way wherever it stands as a field: `«until» : Int`, `r.«until»`, `{ r with «until» := n }`. No other source name can be a token.
 
 | Name | Where |
 | --- | --- |
@@ -40,7 +43,8 @@ A **tag or a fixed value** can be any text apart from those of S139. As a compon
 | `<function>__loop<N>`, its fields `<a>__loop<N>`, the state `loop<N>__state` | a loop with several accumulators (the frontend writes them) |
 | `<parent>__lambda<N>` | a lifted lambda (the frontend writes it) |
 | `callback__<N>`, `item__<N>`, `acc__<N>`, `update__<N>` | a callback bound once, its binders, and a spread source bound once (the frontend writes them) |
-| `<x>__<f>` | a match arm's binder for field `f` of `x` (or `head` and `tail` of an `uncons`) when `f` is taken |
+| `union__read`, `nullable__read`, `left__read`, `right__read` | a union or a value that may be null, bound before it is tested or compared (the frontend writes them) |
+| `<x>__<f>` | a match arm's binder for field `f` of `x` (or `head` and `tail` of an `uncons`) when `f` is taken, a token, or the name of a local that would hide it |
 | `on__value`, `on__error` | `matchResult` binders when `value` or `error` is taken |
 | `h__` | a checked brand constructor's proof when `h` is taken |
 | `true__`, `false__` | the constructors of a variant with a boolean tag |
@@ -266,7 +270,8 @@ Statement position is a definition body, the body of a `let` in statement positi
 - **`match on U arms default`:** `match on with`, then one arm per variant of `U` in the union's declared order.
   - Each arm reads `| .v a1 a2 => <body>`. Its body is the arm with tag `v`, or the default.
   - Each non-tag field is bound by its own name when the body reads that field of `on`, and `_` otherwise. A read inside a callback whose accumulator or item is named `on` does not count.
-  - Inside the body, `on.f` renders as `f`. When `f` is already a name in scope (a variable, a function or a type, the imports' included), the binder is `on__f`.
+  - Inside the body, `on.f` renders as `f`. When `f` is already a name in scope (a variable, a function or a type, the imports' included), a token, or bound inside the body where the field is read, the binder is `on__f`.
+  - A `match` on `on` inside an arm of another one, where some arm reads a field its variant does not have, renders as the body of the arm that applies: the frontend allows such a read once an outer test has ruled the variant out. Any other nested `match` renders in full.
 - **`match on C arms default`, with `C` a choice:** the arms in the declared order of their values, `| .v => <body>`, then `| _ => <default>` when there is a default. The default is written once, so a chain of comparisons does not repeat what follows it for every value.
 - **`matchResult on o e`:** `match on with`, then `| .ok value => <o>` and `| .error error => <e>`, with binders as for `match`.
 - **`divide`:** as the inline form, but split like `if`: `if <r> = 0 then`, `.error .divisionByZero` at indent + 2, `else`, `.ok (<l>.tdiv <r>)` at indent + 2.
@@ -537,6 +542,10 @@ The first bullet's lemmas are the plain list without the definition and without 
 **A null check on a generic `T | null`**, as in `pick<T>(first: T | null, next: T)`. `T` may itself be a `T | null`, and then the Lean definition tells an absent value from a present `null` where JavaScript does not. Workaround: write the function for the type it is used with.
 
 **A plain `T` or `null` passed to a `T | null` parameter of a function that also takes a function.** Workaround: check for null before the call and take a `T`.
+
+**A function value that captures a local or a union variable**, passed to a function of the module, as in `const rate = s.value; return apply((x) => rate * x, n)`. One that captures only parameters that are no union proves. Workaround: make the call in a function that takes the value as a parameter.
+
+**Two `T | null` compared twice in one loop body**, as in `if (x === m) t += 1n; if (x !== m && x !== null) t += x`. The null checks written out do not prove either. Workaround: a function that returns what to add, called in the loop.
 
 **Imports.** The module's table extends its last import's, so a module whose imports do not all reach each other through the last one (two imports that do not import each other) could not build its `table__extends__` lemmas; the frontend rejects such imports (S134) until the table can join them. An imported function that returns a function value has no `__imported` lemma, so a call to one does not prove.
 

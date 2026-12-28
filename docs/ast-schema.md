@@ -122,7 +122,7 @@ The version 2 kinds keep their keys. In the table, **E** is the expression the L
 | `str` | `value`; `type`, a choice's name | with `type`, a value of that choice, which a reader checks. Without it, a union record's tag field value; the random programs also use it as an id, which no theorem file can write | `.str s` |
 | `null` | none | `null` | `.null` |
 | `var` | `name` | parameter, `const`, or fold accumulator or item | `.var name` |
-| `bin` | `op`: `add` `sub` `mul` `div` `mod` `min` `max`; `left`; `right` | arithmetic. For `div` and `mod`, `right` has type `library NonZero`. `min` and `max` are the standard library's `min(a, b)` and `max(a, b)` | `.bin .op l r` |
+| `bin` | `op`: `add` `sub` `mul` `div` `mod` `min` `max`; `left`; `right` | arithmetic. For `div` and `mod`, `right` has type `library NonZero` or is an `int` literal other than zero. `min` and `max` are the standard library's `min(a, b)` and `max(a, b)` | `.bin .op l r` |
 | `cmp` | `op`: `lt` `le` `gt` `ge` `eq` `ne`; `left`; `right` | comparison, a value of type `bool`. Ordering compares `int`s; `eq` and `ne` compare two `int`s, two `bool`s, two ids of one type, two values of one choice, or a value with `null` | `.bin .op l r` |
 | `and`, `or` | `left`; `right` | `&&`, `\|\|` on `bool`s, short-circuiting | `.and l r`, `.or l r` |
 | `not` | `operand` | `!` on a `bool` | `.not a` |
@@ -184,7 +184,8 @@ The version 5 kinds, with their keys in order:
     - With a default, the default covers the variants that have no arm.
     - An `if` testing `on.tag === 'x'` is a `match` with one arm (`x`, the then branch) and the else branch as `default`. `!==` puts the else branch in the arm.
   - **Erased:** for each arm in order, `.ite (.bin .eq (.field (.var on) tag) T) body rest`, where `T` is `.str tag`, or `.bool tag` for a boolean tag. The last `rest` is the default. With no default, the last arm is that final `rest`, untested.
-  - **Inside an arm,** a field read on `on` reads the narrowed variant.
+  - **Inside an arm,** a field read on `on` reads the narrowed variant. In a default it reads a field that every variant left has, where the matches on `on` around it have ruled the others out.
+  - **A `switch` after tests on the same variable** may miss the variants they ruled out. Its last case is then written as the `default`, so that the `match` still covers the whole union, and a `switch` with one case is that case's body.
   - **On a choice,** `union` names the choice, `on` is a variable of that type and each `tag` one of its values. The variable itself is compared: `.ite (.bin .eq (.var on) (.str tag)) body rest`.
 - **Unary minus:** `-x` is written as `{ "kind": "bin", "op": "sub", "left": { "kind": "int", "value": "0" }, "right": x }`.
 - **Standard library calls:**
@@ -196,7 +197,10 @@ The version 5 kinds, with their keys in order:
 - **A `reduce` that starts from a narrower value than its accumulator** (`xs.reduce<bigint | null>(f, start)` with a `bigint` start): the `fold`'s `init` is `let init__fold = start` at the accumulator's type, with the body `var init__fold`. A `fold` has no type of its own, so readers take the accumulator's from `init`.
 - **Null checks joined by `&&`, `||` and `!`,** when a later operand or a branch reads a name they found not to be null: one test per operand, nested. `a === null || b === null ? t : e` is `ifNull a t (ifNull b t e)`, and `a !== null && c ? t : e` is `ifNull a e (if c t e)`. The branch several tests lead to is written once for each, at most 32 times (S138). Where `a` is already known not to be null, `a === null` in such a branch is decided and `a ?? d` is `a`. As a value, the condition has `t` and `e` as `true` and `false`. When nothing reads the names, the condition stays an `and` or `or`. A tag comparison on a variable, `k.kind === 'a'`, is taken apart the same way when a later operand or a branch reads `k`, with a `match` in place of the `ifNull`.
 - **A tag comparison as a value,** `k.kind === 'a'`, is `match k` with `true` for that variant and `false` as its default. The tag of a value read through fields, `rule.scope.kind === 'a'`, is a `match` on `let union__read = rule.scope`. Fixed text compared with a literal, `state === 'open'`, is a `match` on the choice in the same way, and a value that is no variable is bound first: `let choice__read = hold.state`.
-- **`includes`:** `xs.includes(v)` is `some(xs, includes__item, includes__item === v)`. A `v` that is neither a variable nor a literal is bound around it: `let includes__value = v`.
+- **A `T | null` compared with a value,** `c === v`, is `c !== null && c === v`: `ifNull c false (c === v)`, with a `match` in place of the inner `cmp` for a literal of fixed text. In a condition it is taken apart like a null check, so `c` is a `T` where the two are equal, and it counts as one for S138. A side that is no variable or literal is bound first, the left one before the right one. Two values that may both be null are equal when both are null.
+- **`v ?? null`** is `v`.
+- **A field of a union that is itself read through a field,** `b.stock.value`, is read from `let union__read = b.stock`.
+- **`includes`:** `xs.includes(v)` is `some(xs, includes__item, includes__item === v)`, where either side may be null. A `v` that is neither a variable nor a literal is bound around it: `let includes__value = v`.
 - **`equals`:** `type` is the type both operands have; the frontend rejects `equals` on two different types. The reader computes the shape `S` from `type` and the module's declarations:
 
   | `type` | Shape |

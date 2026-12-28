@@ -13,6 +13,7 @@ import {
   type ModuleReport,
   moduleSource,
   mutationReport,
+  placeOf,
   propertyFails,
   propertyFileReport,
   type PropertyFileReport,
@@ -260,7 +261,8 @@ export async function verifyProject(config: Config, options: VerifyOptions): Pro
   }
   for (const r of report.modules.filter(({ module }) => !unbuilt.has(module))) {
     for (const f of r.functions.filter((g) => g.translation.status !== 'proven')) {
-      process.stderr.write(`${r.mustProve ? 'error' : 'warning'}: ${r.module}.${f.name} is unproven (${f.translation.reasons.join('; ')})\n`)
+      const what = `${r.module}.${f.name} is unproven (${f.translation.reasons.join('; ')})`
+      process.stderr.write(`${r.mustProve ? 'error' : 'warning'}: ${placeOf(r, f)}: ${what}\n`)
     }
   }
   process.stdout.write(options.json ? JSON.stringify(report) + '\n' : summary(report, options.config))
@@ -303,11 +305,13 @@ async function moduleReports(config: Config, { modules, hashes }: Committed, jud
   const typesOnly = all.filter((t) => t.ast.functions.length === 0)
   const { verdicts: found, unbuilt, firstError } = await verdicts(config.lean, targets, typesOnly)
   const drtTool = await compareFingerprint(config)
+  const { functionLines } = await import('@zodac/frontend')
   const reports: ModuleReport[] = []
   for (const { entry, ast } of modules) {
     const { module } = entry
     const mutation = mutationReport(await loadMutation(config, module), { module, source: moduleSource(module, ast, hashes), ...judges })
-    const report = moduleReport({ entry, ast, verdicts: found.get(module) ?? [], hashes, drt: await loadDrt(config, module), drtTool, mutation })
+    const lines = functionLines(await readFile(entry.file, 'utf8'))
+    const report = moduleReport({ entry, ast, lines, verdicts: found.get(module) ?? [], hashes, drt: await loadDrt(config, module), drtTool, mutation })
     // Always written, so its time says when the module was last verified.
     await writeFile(join(config.lean, `${modulePath(entry.module)}.report.json`), JSON.stringify(report, null, 2) + '\n')
     reports.push(report)

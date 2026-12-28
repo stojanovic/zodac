@@ -918,4 +918,114 @@ private def stepsModule : Ast.Module :=
       body := .bin .add (.call "flagOf" [v "g"]) (.coalesce (v "o") (.int 0)) }]
   missing (renderEquiv m "T") ["  cases o <;> translation_call passed__ast [passed__ast, passed, flagOf__limit]"]
 
+private def seat : Ast.TypeDecl := .union "Seat" "kind"
+  [[⟨"kind", .literal (.str "open")⟩, ⟨"n", .int⟩], [⟨"kind", .literal (.str "worker")⟩, ⟨"n", .int⟩, ⟨"id", .int⟩],
+    [⟨"kind", .literal (.str "team")⟩, ⟨"n", .int⟩, ⟨"size", .int⟩]]
+
+private def onSeat (arms : List (String × Expr)) (default : Expr) : Expr :=
+  .match_ "s" "Seat" "kind" (arms.map fun (t, e) => (.str t, e)) (some default)
+
+private def seatFn (name : String) (body : Expr) : Ast.Function :=
+  { name, params := [⟨"s", .union "Seat"⟩, ⟨"k", .int⟩, ⟨"xs", .array .int⟩, ⟨"seats", .array (.union "Seat")⟩], result := .int, body }
+
+private def ofSeat (f : String) : Expr := .field (v "s") f
+
+/-- What is left after several tests on one name, a local with the name of a field, and callbacks that do both. -/
+private def leftModule : Ast.Module :=
+  let chain := onSeat [("open", v "k")] (onSeat [("worker", ofSeat "id")] (ofSeat "size"))
+  let sum (item : String) (body : Expr) (over : Expr := v "xs") : Expr := .foldl over (.int 0) "t" item (.bin .add (v "t") body)
+  moduleOf [seat] [
+    seatFn "chained" chain,
+    seatFn "untouched" (onSeat [("open", v "k")] (onSeat [("worker", ofSeat "id")] (ofSeat "n"))),
+    seatFn "hiddenByLet" (onSeat [("open", v "k")] (.let_ "n" .int (.bin .add (v "k") (.int 1)) (.bin .mul (ofSeat "n") (v "n")))),
+    seatFn "hiddenByItem" (onSeat [("open", v "k")] (sum "n" (.bin .mul (ofSeat "n") (v "n")))),
+    seatFn "sameName" (onSeat [("open", v "k")] (.let_ "n" .int (ofSeat "n") (.bin .mul (v "n") (v "k")))),
+    seatFn "inCallback" (.bin .add (sum "s" chain (v "seats")) (.int 1)),
+    { name := "adder", params := [⟨"by1", .int⟩], result := .function [.int] .int, body := .closure "adder__lambda1" ["by1"] },
+    { name := "adder__lambda1", params := ints ["by1", "x"], result := .int, body := .bin .add (v "x") (v "by1"), lifted := some ⟨"adder", ["by1"]⟩ }]
+
+/-- A function value that reads a field renders where it is used, so a local there hides the field. -/
+private def inlinedModule : Ast.Module :=
+  let adder : Ast.Ty := .function [.int] .int
+  let body := Expr.let_ "add" adder (.call "adder" [ofSeat "n"]) (.let_ "n" .int (.int 1) (.apply (v "add") [v "n"]))
+  moduleOf [seat] (leftModule.functions.drop 6 ++ [seatFn "inlined" (onSeat [("open", v "k")] body)])
+
+/-- `v` is another type in the variant that the first test rules out. -/
+private def otherTypeModule : Ast.Module :=
+  let mixed : Ast.TypeDecl := .union "Mixed" "kind" [[⟨"kind", .literal (.str "a")⟩, ⟨"v", .int⟩],
+    [⟨"kind", .literal (.str "b")⟩, ⟨"v", .bool⟩], [⟨"kind", .literal (.str "c")⟩, ⟨"v", .int⟩]]
+  let on (tag : String) (arm default : Expr) : Expr := .match_ "s" "Mixed" "kind" [(.str tag, arm)] (some default)
+  let ofMixed : Expr := .field (v "s") "v"
+  moduleOf [mixed] [{ name := "mixed", params := [⟨"s", .union "Mixed"⟩], result := .int
+                      body := on "b" (.int 0) (on "a" ofMixed (.bin .add ofMixed (.int 1))) }]
+
+-- Inside an arm the variant is known: a test on the same name whose other arms read a field this variant lacks becomes the
+-- one arm that applies. A test that has a form for every variant stays. A field's binder moves out of the way of a local only
+-- where the local would hide it.
+#eval throwAll <|
+  let defs := renderDefs leftModule "Left"
+  missing defs [
+    "  | .«open» _ => k", "  | .worker _ id => id", "  | .team _ size => size",
+    "  | .worker s__n _ =>", "    s__n * n",
+    "  | .worker s__n _ => xs.foldl (fun t n => t + (s__n * n)) (0 : Int)",
+    "  | .worker n _ =>", "    let n : Int := n"] ++
+  missing (renderDefs inlinedModule "Inlined") ["  | .worker s__n _ =>", "    (adder s__n) n"] ++
+  missing (renderDefs otherTypeModule "OtherType") ["  | .a v => v", "  | .b _ => 0", "  | .c v => v + 1"] ++
+  (if (defs.splitOn "def untouched (").getLast!.contains "    match s with" then [] else [s!"the inner test is gone in:\n{defs}"])
+
+#eval show Lean.Elab.Command.CommandElabM Unit from do
+  for (name, m) in [("Left", { leftModule with functions := leftModule.functions.take 6 }), ("OtherType", otherTypeModule)] do
+    elabRendered s!"{name}.lean" (renderDefs m name)
+    elabRendered s!"{name}/Equiv.lean" (renderEquiv m name)
+    for f in m.functions do axiomFree (.str (.str `Translate.Tests name) s!"{f.name}__correct")
+
+/-- Fields whose names are tokens of Lean's, in a record and in a variant. -/
+private def tokenModule : Ast.Module :=
+  let span : Ast.TypeDecl := .record "Span" [⟨"from", .int⟩, ⟨"until", nullableInt⟩]
+  let rule : Ast.TypeDecl := .union "Rule" "kind"
+    [[⟨"kind", .literal (.str "always")⟩], [⟨"kind", .literal (.str "timed")⟩, ⟨"until", .int⟩, ⟨"end", .int⟩]]
+  let spanParam : Ast.Param := ⟨"s", .record "Span"⟩
+  moduleOf [span, rule] [
+    { name := "start", params := [spanParam], result := .int, body := .field (v "s") "from" },
+    { name := "make", params := ints ["n"], result := .record "Span", body := .record "Span" [("from", v "n"), ("until", .null)] },
+    { name := "moved", params := [spanParam, ⟨"n", .int⟩], result := .record "Span"
+      body := .update "s" "Span" ["from", "until"] [("until", v "n")] },
+    { name := "timed", params := ints ["n"], result := .union "Rule"
+      body := .record "Rule" [("kind", .str "timed"), ("until", v "n"), ("end", .int 0)] },
+    { name := "last", params := [⟨"r", .union "Rule"⟩], result := .int
+      body := .match_ "r" "Rule" "kind" [(.str "always", .int 0)] (some (.bin .sub (.field (v "r") "until") (.field (v "r") "end"))) }]
+
+-- A field that is a token of Lean's is written in quotes, and the evaluated body names it as the TypeScript does. The binder
+-- of such a field needs none.
+#eval throwAll <|
+  missing (renderDefs tokenModule "Tokens") [
+    "  «from» : Int", "  «until» : Option Int",
+    "instance : Encode Span := ⟨fun r => .record [(\"from\", encode r.«from»), (\"until\", encode r.«until»)]⟩",
+    "@[translation_simp ←] theorem Span.encode__mk («from» : Int) («until» : Option Int) :",
+    "@[translation_simp] theorem Span.field__until (r : Span) : getField (encode r) \"until\" = .ok (encode r.«until») := rfl",
+    "  | timed («until» : Int) («end» : Int)",
+    "  s.«from»", "  { «from» := n, «until» := none }", "  { s with «until» := some n }", "  .timed n 0",
+    "  | .timed r__until r__end => r__until - r__end",
+    "  body := .field (.var \"s\") \"from\""]
+
+#eval show Lean.Elab.Command.CommandElabM Unit from do
+  elabRendered "Tokens.lean" (renderDefs tokenModule "Tokens")
+  elabRendered "Tokens/Equiv.lean" (renderEquiv tokenModule "Tokens")
+  for f in tokenModule.functions do axiomFree (.str `Translate.Tests.Tokens s!"{f.name}__correct")
+
+/-- Each of `words` as a field. -/
+private def wordsModule (words : List String) : Ast.Module :=
+  let fields : List Ast.Field := words.map (⟨·, .int⟩)
+  let read (x : String) : Expr := words.foldl (fun sum f => .bin .add sum (.field (v x) f)) (.int 0)
+  moduleOf [.record "R" fields, .union "U" "k" [[⟨"k", .literal (.bool true)⟩] ++ fields, [⟨"k", .literal (.bool false)⟩]]] [
+    { name := "sum", params := [⟨"r", .record "R"⟩], result := .int, body := read "r" },
+    { name := "build", params := ints ["n"], result := .record "R", body := .record "R" (words.map (·, v "n")) },
+    { name := "matched", params := [⟨"u", .union "U"⟩], result := .int
+      body := .match_ "u" "U" "k" [(.bool false, .int 0)] (some (read "u")) }]
+
+#eval show Lean.Elab.Command.CommandElabM Unit from do
+  -- Lean does not derive an equality for a record of all of them at once.
+  for i in List.range (tokenWords.length / 30 + 1) do
+    elabRendered s!"Words{i}.lean" (renderDefs (wordsModule ((tokenWords.drop (30 * i)).take 30)) s!"Words{i}")
+
 end Translate.Tests

@@ -60,9 +60,8 @@ test('the reworded codes carry their exact texts', () => {
       rewrite: 'Type it T | null and test it with === null, or use ??; never undefined, ?. or an optional property.',
     },
     S107: {
-      reason: 'Loose equality coerces, and JavaScript compares records by reference.',
-      rewrite:
-        'Use === or !== on bigint, boolean, text, tag or null values, and put a T | null in a const and test it for null before comparing it with a value.',
+      reason: 'Loose equality coerces, so it can call two different values equal.',
+      rewrite: 'Use === or !==, and equals from @zodac/stdlib for records and lists.',
     },
     S108: {
       construct:
@@ -225,7 +224,7 @@ test('diagnostic copies the reason and rewrite from the table', () => {
 test('formatDiagnostic gives one line with location, code, construct, reason and rewrite', () => {
   const d = diagnostic('S110', { file: 'src/p.theorem.ts', line: 12, column: 9 }, '/')
   expect(formatDiagnostic(d)).toBe(
-    'src/p.theorem.ts:12:9 S110 /: Division needs a divisor known not to be zero, and truncates toward zero as JavaScript does. Rewrite: Divide by a NonZero from nonZero(n), or use divide(a, b) and remainder(a, b) from @zodac/stdlib.',
+    'src/p.theorem.ts:12:9 S110 /: Division needs a divisor known not to be zero, and truncates toward zero as JavaScript does. Rewrite: Divide by a literal other than zero or by a NonZero from nonZero(n), or use divide(a, b) and remainder(a, b) from @zodac/stdlib.',
   )
 })
 

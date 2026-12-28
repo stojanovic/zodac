@@ -4,8 +4,9 @@ import type { AstFunction, AstImport, AstModule, AstSignature, AstTypeDecl } fro
 import { type Checked, openFile, ts } from './checker.ts'
 import { brandConstructor } from './constructs/brand.ts'
 import { loopRecords } from './constructs/loop.ts'
-import { type Context, declareImport, emptyLifting, reject } from './context.ts'
-import { type Diagnostic, type DiagnosticCode, diagnostic, STDLIB_NAMES } from './diagnostics.ts'
+import { isBooleanLiteral } from './constructs/literal.ts'
+import { type Context, declareImport, emptyLifting, isName, reject } from './context.ts'
+import { type Detail, type Diagnostic, type DiagnosticCode, diagnostic, STDLIB_NAMES } from './diagnostics.ts'
 import { compileExpr } from './expressions.ts'
 import { compileFunction } from './functions.ts'
 import { compileBlock } from './statements.ts'
@@ -108,7 +109,7 @@ function compileOne(session: Session, file: string): CompileResult {
       if (brand !== undefined) constructors.set(brand, [...(constructors.get(brand) ?? []), fn])
       // A lambda becomes a definition the closure in its parent names, so Lean must see it first.
       functions.push(...ctx.lifting.lifted.splice(0).map(serialise), serialise(fn))
-    } else reject(ctx, topLevelCode(statement), statement)
+    } else reject(ctx, { code: topLevelCode(statement), detail: constantDetail(ctx, statement) }, statement)
   }
   for (const [name, node] of checkedBrands) {
     if (constructors.get(name)?.length !== 1) reject(ctx, 'S123', node)
@@ -277,6 +278,26 @@ function serialise(fn: TypedFunction | undefined): AstFunction | undefined {
     ...(lifted === undefined ? {} : { lifted }),
     body: toAst(fn.body),
   }
+}
+
+/** A top-level constant, written as the function that can stand for it. */
+function constantDetail({ checked }: Context, statement: ts.Statement): Detail | undefined {
+  if (!ts.isVariableStatement(statement)) return undefined
+  const reason = 'A theorem file holds only types and functions at the top level.'
+  const example = {
+    reason,
+    rewrite: 'Write a function without parameters and call it where the constant is used, such as function maxAmount(): bigint { return 100n }.',
+  }
+  const [declaration, ...extra] = statement.declarationList.declarations
+  if (declaration?.initializer === undefined || extra.length > 0 || !ts.isIdentifier(declaration.name) || !isName(declaration.name.text)) return example
+  const text = (node: ts.Node) => node.getText(checked.sourceFile)
+  const { initializer } = declaration
+  const plain = checked.isBigInt(initializer) ? 'bigint' : isBooleanLiteral(initializer) ? 'boolean' : undefined
+  const type = declaration.type === undefined ? plain : text(declaration.type)
+  if (type === undefined) return example
+  const modifiers = (statement.modifiers ?? []).map((modifier) => `${text(modifier)} `).join('')
+  const written = `${modifiers}function ${text(declaration.name)}(): ${type} { return ${text(declaration.initializer)} }`
+  return { reason, rewrite: `Write a function without parameters: ${written}` }
 }
 
 function topLevelCode(statement: ts.Statement): DiagnosticCode {
