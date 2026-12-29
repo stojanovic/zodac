@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { AstModule } from '@zodac/frontend'
+import type { AstModule } from '@zodacjs/frontend'
 import { afterAll, expect, onTestFinished, vi } from 'vitest'
 
 const root = resolve(import.meta.dirname, '../../..')

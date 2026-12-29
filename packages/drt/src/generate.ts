@@ -8,7 +8,7 @@ import {
   type AstParam,
   type AstType,
   type AstTypeDecl,
-} from '@zodac/frontend'
+} from '@zodacjs/frontend'
 import fc from 'fast-check'
 import { integers, TEXT_IDS } from './arbitrary.ts'
 import { type FunctionType, poolServes } from './pool.ts'

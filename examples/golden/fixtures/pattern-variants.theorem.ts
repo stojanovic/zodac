@@ -1,4 +1,4 @@
-import { uncons, elementAt, length, min, err, ok, type Result } from '@zodac/stdlib'
+import { uncons, elementAt, length, min, err, ok, type Result } from '@zodacjs/stdlib'
 
 export type Box = { readonly kind: 'small' } | { readonly kind: 'large'; readonly weight: bigint }
 export type Route = { readonly kind: 'pickup' } | { readonly kind: 'post'; readonly miles: bigint; readonly box: Box }

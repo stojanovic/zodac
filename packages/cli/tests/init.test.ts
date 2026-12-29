@@ -37,7 +37,7 @@ name = "Shop"
 globs = ["Shop.*"]
 `
 
-const EXAMPLE = `import { max } from '@zodac/stdlib'
+const EXAMPLE = `import { max } from '@zodacjs/stdlib'
 
 /** What is left to pay after a discount, never below zero. */
 export function total(price: bigint, discount: bigint): bigint {

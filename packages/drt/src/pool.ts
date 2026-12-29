@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { FunctionRef } from '@zodac/codec'
-import { type AstExpr, type AstField, type AstFunction, type AstModule, type AstType, type AstTypeDecl, substitute, typeVars } from '@zodac/frontend'
+import { FunctionRef } from '@zodacjs/codec'
+import { type AstExpr, type AstField, type AstFunction, type AstModule, type AstType, type AstTypeDecl, substitute, typeVars } from '@zodacjs/frontend'
 import { printModule } from './print-js.ts'
 
 type Types = ReadonlyMap<string, AstTypeDecl>

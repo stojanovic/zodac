@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { AstModule } from '@zodac/frontend'
+import type { AstModule } from '@zodacjs/frontend'
 import { expect, test } from 'vitest'
 import { loadConfig } from '../src/config.ts'
 import { compileModules } from '../src/generate.ts'

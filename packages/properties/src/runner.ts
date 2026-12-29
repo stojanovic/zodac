@@ -2,8 +2,8 @@ import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { toJson, type Value } from '@zodac/codec'
-import type { AstExpr, AstModule, AstType, AstTypeDecl } from '@zodac/frontend'
+import { toJson, type Value } from '@zodacjs/codec'
+import type { AstExpr, AstModule, AstType, AstTypeDecl } from '@zodacjs/frontend'
 import { leanProgramFile, toolProject } from './lean-project.ts'
 
 /** A hypothesis or a term as `property-run describe` prints it: the AST's expressions and two kinds of its own. */

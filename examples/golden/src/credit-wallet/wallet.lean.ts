@@ -1,6 +1,6 @@
 // A prepaid credit wallet that closes one billing cycle.
 // Days are integer offsets inside the cycle (0 = first day).
-import { length, max, min, nonZero, uncons } from '@zodac/stdlib'
+import { length, max, min, nonZero, uncons } from '@zodacjs/stdlib'
 import { isAmount, maxAmount, sumBy } from './money.lean.ts'
 import { type PlanRules, isValidLastDay, spendFloor } from './rules.lean.ts'
 

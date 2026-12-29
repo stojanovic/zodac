@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test } from 'vitest'
-import { compileFile, formatDiagnostic } from '@zodac/frontend'
+import { compileFile, formatDiagnostic } from '@zodacjs/frontend'
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..')
 

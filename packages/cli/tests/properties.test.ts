@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { type Approval, checkProperties, fullName, parseRegistry, propertyDigest, type Registry, renderRegistry, signApproval } from '@zodac/governance'
+import { type Approval, checkProperties, fullName, parseRegistry, propertyDigest, type Registry, renderRegistry, signApproval } from '@zodacjs/governance'
 import { beforeAll, expect, test } from 'vitest'
 import { loadConfig } from '../src/config.ts'
 import { propertyFingerprint } from '../src/lock.ts'

@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
-import type { Registry } from '@zodac/governance'
+import type { Registry } from '@zodacjs/governance'
 import { expect, test } from 'vitest'
 import { parseArgs } from '../src/args.ts'
 import { compile } from '../src/compile.ts'

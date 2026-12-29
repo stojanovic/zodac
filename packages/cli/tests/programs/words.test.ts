@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { compileFiles, RESERVED_NAMES } from '@zodac/frontend'
+import { compileFiles, RESERVED_NAMES } from '@zodacjs/frontend'
 import { afterAll, expect, test } from 'vitest'
 import { ADJECTIVES, LEAN_WORDS, NOUNS, VERBS } from '../../src/programs/words.ts'
 

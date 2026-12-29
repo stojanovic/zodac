@@ -1,5 +1,5 @@
 {
-  "name": "@zodac/drt",
+  "name": "@zodacjs/drt",
   "version": "0.0.0",
   "private": true,
   "description": "Differential random testing: Node against Lean, for the semantics and for each compiled function.",
@@ -13,9 +13,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@zodac/codec": "workspace:*",
-    "@zodac/frontend": "workspace:*",
-    "@zodac/stdlib": "workspace:*",
+    "@zodacjs/codec": "workspace:*",
+    "@zodacjs/frontend": "workspace:*",
+    "@zodacjs/stdlib": "workspace:*",
     "fast-check": "4.11.0"
   }
 }

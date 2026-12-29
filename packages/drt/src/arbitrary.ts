@@ -1,5 +1,5 @@
-import type { Value } from '@zodac/codec'
-import { type AstExpr, type AstField, type AstFunction, type AstModule, type AstType, type AstTypeDecl, mentions } from '@zodac/frontend'
+import type { Value } from '@zodacjs/codec'
+import { type AstExpr, type AstField, type AstFunction, type AstModule, type AstType, type AstTypeDecl, mentions } from '@zodacjs/frontend'
 import fc from 'fast-check'
 import { BOX, BOX_DECL, instantiate, shapesOf, type Pool } from './pool.ts'
 import type { Call } from './protocol.ts'

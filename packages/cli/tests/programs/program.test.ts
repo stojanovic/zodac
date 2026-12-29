@@ -1,13 +1,13 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { compileFiles, formatDiagnostic } from '@zodac/frontend'
+import { compileFiles, formatDiagnostic } from '@zodacjs/frontend'
 import { afterAll, expect, test } from 'vitest'
 import { type FunctionDecl, type Program, printProgram, type Type, type TypeDecl, typeText, without } from '../../src/programs/program.ts'
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zodac-program-'))
-fs.mkdirSync(path.join(dir, 'node_modules/@zodac'), { recursive: true })
-fs.symlinkSync(path.resolve(import.meta.dirname, '../../../stdlib'), path.join(dir, 'node_modules/@zodac/stdlib'))
+fs.mkdirSync(path.join(dir, 'node_modules/@zodacjs'), { recursive: true })
+fs.symlinkSync(path.resolve(import.meta.dirname, '../../../stdlib'), path.join(dir, 'node_modules/@zodacjs/stdlib'))
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
 
 function reports(source: string): readonly string[] {
@@ -84,7 +84,7 @@ test('the import names what the types and functions use, sorted, with the types 
     { ...fn('between'), text: between },
   ]
   const source = printProgram({ types: [{ name: 'Points', text: points, uses: [] }], functions })
-  expect(source.split('\n')[0]).toBe("import { type Checked, max, min } from '@zodac/stdlib'")
+  expect(source.split('\n')[0]).toBe("import { type Checked, max, min } from '@zodacjs/stdlib'")
   expect(reports(source)).toEqual([])
 })
 

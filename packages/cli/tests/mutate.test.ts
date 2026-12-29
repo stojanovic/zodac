@@ -177,7 +177,7 @@ const LIMITS = [
   {
     name: 'takes the bound from a range does not fill the memory',
     change: 'drop days <= 400n',
-    source: `import { range } from '@zodac/stdlib'
+    source: `import { range } from '@zodacjs/stdlib'
 export function isPlan(days: bigint, rate: bigint): boolean {
   return days <= 400n && range(0n, days).every((d) => d * rate <= 100000n)
 }
@@ -187,7 +187,7 @@ export function isPlan(days: bigint, rate: bigint): boolean {
   {
     name: 'takes the bound from a range over a product does not either',
     change: 'drop nights * guests * rooms <= 400n',
-    source: `import { range } from '@zodac/stdlib'
+    source: `import { range } from '@zodacjs/stdlib'
 export function isPlan(nights: bigint, guests: bigint, rooms: bigint): boolean {
   return nights * guests * rooms <= 400n && range(0n, nights * guests * rooms).every((d) => d <= 4000n)
 }
@@ -197,7 +197,7 @@ export function isPlan(nights: bigint, guests: bigint, rooms: bigint): boolean {
   {
     name: 'does the same where the import holds a comment',
     change: 'drop a * a * a * a <= 400n',
-    source: `import { range } from /* shared */ '@zodac/stdlib'
+    source: `import { range } from /* shared */ '@zodacjs/stdlib'
 export function isPlan(a: bigint): boolean {
   return a * a * a * a <= 400n && range(0n, a * a * a * a).every((d) => d <= 4000n)
 }
@@ -219,8 +219,8 @@ export function isPlan(a: bigint): boolean {
 
 test.for(LIMITS)('a change that $name', { timeout: 900_000 }, ({ change, source, theorem }) => {
   const { dir, configure, run } = project()
-  mkdirSync(join(dir, 'node_modules/@zodac'), { recursive: true })
-  symlinkSync(join(root, 'packages/stdlib'), join(dir, 'node_modules/@zodac/stdlib'))
+  mkdirSync(join(dir, 'node_modules/@zodacjs'), { recursive: true })
+  symlinkSync(join(root, 'packages/stdlib'), join(dir, 'node_modules/@zodacjs/stdlib'))
   writeFileSync(join(dir, 'small.theorem.ts'), source)
   writeFileSync(join(dir, 'lean/Fix/Properties.lean'), `import Fix.Small\nnamespace Fix\n${theorem}\nend Fix\n`)
   const registry = { version: 1, module: 'Fix.Properties', checks: [], acceptedSurvivors: [], approvals: [], properties: [listed({ theorem: 'bounded' })] }
@@ -234,7 +234,7 @@ test.for(LIMITS)('a change that $name', { timeout: 900_000 }, ({ change, source,
   expect(kills.map((kill) => kill.change)).toContain(change)
 })
 
-const RULES = `import type { Checked } from '@zodac/stdlib'
+const RULES = `import type { Checked } from '@zodacjs/stdlib'
 export type Point = { readonly x: bigint; readonly y: bigint }
 export type Unused = Checked<bigint, 'Unused'>
 export function isTen(a: bigint, b: bigint): boolean {
@@ -253,9 +253,9 @@ export function unused(n: bigint): Unused | null {
 
 test('mutate judges a changed assumption, a property that uses a helper file, and each file with its own inputs', { timeout: 900_000 }, () => {
   const { dir, configure, run } = project()
-  mkdirSync(join(dir, 'node_modules/@zodac'), { recursive: true })
+  mkdirSync(join(dir, 'node_modules/@zodacjs'), { recursive: true })
   symlinkSync(join(root, 'packages/drt/node_modules/fast-check'), join(dir, 'node_modules/fast-check'))
-  symlinkSync(join(root, 'packages/stdlib'), join(dir, 'node_modules/@zodac/stdlib'))
+  symlinkSync(join(root, 'packages/stdlib'), join(dir, 'node_modules/@zodacjs/stdlib'))
   writeFileSync(join(dir, 'small.theorem.ts'), RULES)
   writeFileSync(join(dir, 'lean/Fix/Base.lean'), 'namespace Fix\ndef step : Int := 1\nend Fix\n')
   writeFileSync(

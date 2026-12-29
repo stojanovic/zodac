@@ -1,4 +1,4 @@
-import { readBase } from '@zodac/governance'
+import { readBase } from '@zodacjs/governance'
 import { type Config, ConfigError } from './config.ts'
 import { type Lock, parseLock, propertyFingerprint } from './lock.ts'
 import { moduleSource, type Mutation, mutationLines, mutationReport } from './report.ts'
@@ -79,7 +79,7 @@ export async function mutateProject(config: Config, options: Options): Promise<n
   const judges = files.filter((file) => file.entry.covers.some((module) => covered.includes(module)))
   await buildProperties(config, judges)
   // Loaded here, not at the top: it pulls in the TypeScript compiler, which help never needs.
-  const { BaselineError, mutateModule } = await import('@zodac/properties')
+  const { BaselineError, mutateModule } = await import('@zodacjs/properties')
   const { runs, seed } = options
   const tool = await propertyFingerprint(config)
   const modules = sourceModules(current.modules)

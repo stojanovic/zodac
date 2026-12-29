@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { AstExpr, AstFunction, AstModule, AstType, AstTypeDecl } from '@zodac/frontend'
-import { exprChildren } from '@zodac/frontend/ast'
-import { CALENDAR } from '@zodac/frontend/calendar'
-import { toolProject } from '@zodac/properties/lean-project'
+import type { AstExpr, AstFunction, AstModule, AstType, AstTypeDecl } from '@zodacjs/frontend'
+import { exprChildren } from '@zodacjs/frontend/ast'
+import { CALENDAR } from '@zodacjs/frontend/calendar'
+import { toolProject } from '@zodacjs/properties/lean-project'
 import type { Config } from './config.ts'
 import { type CompiledModule, type GeneratedModule, readIfExists } from './generate.ts'
 import { readRelease, type Release } from './release.ts'
@@ -193,7 +193,7 @@ export const isToolLibrary = (module: string): boolean => TEST.libraries.some((n
 
 /** An installed copy is bundled, so it has only the lines recorded when it was packed. */
 function linesOfPackage(name: string, release: Release | undefined): Promise<readonly string[]> | readonly string[] {
-  if (release === undefined) return packageLines(name, fileURLToPath(new URL(`../../${name}/src/`, import.meta.resolve('@zodac/frontend'))))
+  if (release === undefined) return packageLines(name, fileURLToPath(new URL(`../../${name}/src/`, import.meta.resolve('@zodacjs/frontend'))))
   const lines = release.packages[name]
   // Hashing nothing would match any tool.
   if (lines === undefined || lines.length === 0) throw new Error(`release.json lists no source files of ${name}: install zodac again`)
@@ -202,7 +202,7 @@ function linesOfPackage(name: string, release: Release | undefined): Promise<rea
 
 /** A hash of the tool's own code. Its packages carry no version that could stand for it. */
 async function fingerprint(config: Config, tool: Tool, release: Release | undefined): Promise<string> {
-  const { TYPESCRIPT_VERSION } = await import('@zodac/frontend')
+  const { TYPESCRIPT_VERSION } = await import('@zodacjs/frontend')
   const lines = [`typescript ${TYPESCRIPT_VERSION}`]
   for (const file of tool.project ?? []) {
     const text = await readIfExists(join(config.lean, file))

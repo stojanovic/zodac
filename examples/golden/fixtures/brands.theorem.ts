@@ -1,4 +1,4 @@
-import { type Checked } from '@zodac/stdlib'
+import { type Checked } from '@zodacjs/stdlib'
 
 export type Percent = Checked<bigint, 'Percent'>
 export type Outside = Checked<bigint, 'Outside'>

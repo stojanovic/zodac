@@ -15,7 +15,7 @@ import {
   type Registry,
   registryPath,
   trustedSigners,
-} from '@zodac/governance'
+} from '@zodacjs/governance'
 import { type Config, parseConfig } from './config.ts'
 import { type GeneratedModule, readIfExists } from './generate.ts'
 import { blamed, errorsIn, lakeBuild, lastLines, LEAN_PROGRAM, modulePath } from './lake.ts'
@@ -264,7 +264,7 @@ export async function checkBuilt(
 /** The full names of a built file's public theorems its registry does not list. */
 async function unlisted(lean: string, module: string, registry: Registry): Promise<readonly string[]> {
   // Loaded here, not at the top: it pulls in the TypeScript compiler, which help never needs.
-  const { describe } = await import('@zodac/properties')
+  const { describe } = await import('@zodacjs/properties')
   const listed = new Set(registry.properties.map((p) => p.theorem))
   return describe({ lean, module })
     .filter(({ theorem }) => !listed.has(theorem))

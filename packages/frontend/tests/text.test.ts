@@ -3,7 +3,7 @@ import path from 'node:path'
 import { expect, test } from 'vitest'
 import { type AstExpr, type AstModule, type CompileResult, compileFile, formatDiagnostic } from '../src/index.ts'
 
-// The directory sits inside the package so that @zodac/stdlib resolves through the package's own dependencies.
+// The directory sits inside the package so that @zodacjs/stdlib resolves through the package's own dependencies.
 function compileSource(source: string): CompileResult {
   const dir = fs.mkdtempSync(path.join(import.meta.dirname, 'tmp-text-'))
   try {
@@ -15,7 +15,7 @@ function compileSource(source: string): CompileResult {
   }
 }
 
-const TYPES = `import { type Brand, type Checked, equals, length } from '@zodac/stdlib'
+const TYPES = `import { type Brand, type Checked, equals, length } from '@zodacjs/stdlib'
 export type WorkerId = Brand<string, 'WorkerId'>
 export type State = 'open' | 'in-progress' | 'done'
 export type Paid = 'open' | 'done'

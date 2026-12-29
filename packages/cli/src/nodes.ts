@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { lstatSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
-import type { NodeName } from '@zodac/drt'
+import type { NodeName } from '@zodacjs/drt'
 
 export type FoundNode = { readonly name: NodeName; readonly version: string }
 

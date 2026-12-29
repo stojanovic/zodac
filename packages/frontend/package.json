@@ -1,5 +1,5 @@
 {
-  "name": "@zodac/frontend",
+  "name": "@zodacjs/frontend",
   "version": "0.0.0",
   "private": true,
   "description": "Checks the TypeScript subset and emits the AST JSON the Lean side reads.",
@@ -16,6 +16,6 @@
     "typescript": "6.0.3"
   },
   "devDependencies": {
-    "@zodac/stdlib": "workspace:*"
+    "@zodacjs/stdlib": "workspace:*"
   }
 }

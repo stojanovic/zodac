@@ -1,4 +1,4 @@
-import { type Brand, type Result } from '@zodac/stdlib'
+import { type Brand, type Result } from '@zodacjs/stdlib'
 
 export type RoomId = Brand<string, 'RoomId'>
 export type Access = 'full' | 'day-only' | 'none'

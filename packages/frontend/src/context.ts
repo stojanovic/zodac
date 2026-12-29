@@ -174,7 +174,7 @@ export function declareLocal(site: Site, name: ts.Identifier): boolean {
 function reservedFor(text: string): Detail | undefined {
   if (!NAME.test(text)) return undefined
   const reason = STDLIB_NAMES.has(text)
-    ? `\`${text}\` is a name of @zodac/stdlib, and taken in every theorem file.`
+    ? `\`${text}\` is a name of @zodacjs/stdlib, and taken in every theorem file.`
     : LEAN_KEYWORDS.has(text)
       ? `\`${text}\` is a word Lean keeps for itself.`
       : `\`${text}\` is a name the generated Lean uses itself.`

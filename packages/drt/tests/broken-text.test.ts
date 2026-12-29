@@ -1,6 +1,6 @@
 import path from 'node:path'
-import { encode } from '@zodac/codec'
-import { compileFile, formatDiagnostic } from '@zodac/frontend'
+import { encode } from '@zodacjs/codec'
+import { compileFile, formatDiagnostic } from '@zodacjs/frontend'
 import { expect, test } from 'vitest'
 import * as textValues from '../../../examples/golden/fixtures/text-values.theorem.ts'
 import { sampleCalls, TEXT_IDS } from '../src/arbitrary.ts'

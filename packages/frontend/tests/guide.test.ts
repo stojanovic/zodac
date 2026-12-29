@@ -14,7 +14,7 @@ const rejected = fences
   .flatMap(({ text }) => text.split(/^(?=\/\/ S\d{3}: )/m))
   .map((text) => ({ code: text.slice(3, 7), text }))
 
-// Inside the package, so that @zodac/stdlib resolves through its dependencies.
+// Inside the package, so that @zodacjs/stdlib resolves through its dependencies.
 const dir = fs.mkdtempSync(path.join(import.meta.dirname, 'tmp-guide-'))
 for (const { file, text } of accepted) if (file !== undefined) fs.writeFileSync(path.join(dir, file), text)
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))

@@ -5,8 +5,8 @@
 **Zodac is a TypeScript to Lean compiler.** It lets you ship business rules you can be sure of: proven on the TypeScript you already have, for every input and not only the ones you tested.
 
 ```sh
-npm install @zodac/stdlib
-npm install --save-dev @zodac/cli
+npm install @zodacjs/stdlib
+npm install --save-dev @zodacjs/cli
 ```
 
 [Prove your first rule](docs/getting-started.md) · [Compare old code with new, no setup](docs/comparing-a-port.md)
@@ -75,8 +75,8 @@ You don't have to know Lean, and you don't have to move the rest of your code.
 **Ready for a proof?** You need Node 22.18 or newer, git and [Lean](https://lean-lang.org/install/).
 
 ```sh
-npm install @zodac/stdlib
-npm install --save-dev @zodac/cli @zodac/lint
+npm install @zodacjs/stdlib
+npm install --save-dev @zodacjs/cli @zodacjs/lint
 npm pkg set scripts.zodac=zodac
 npm run zodac -- init
 ```
@@ -88,7 +88,7 @@ npm run zodac -- init
 | Lean (the actual language), once for all your projects | 3 GB |
 | The program that checks your proofs, with a copy of Lean inside | 255 MB |
 | Zodac's own Lean code, and this repository | 120 MB |
-| **In production:** what you use of `@zodac/stdlib` | **3 KB at most**, minified |
+| **In production:** what you use of `@zodacjs/stdlib` | **3 KB at most**, minified |
 
 If your coding agents run in Docker, [add Lean to the image](docs/installing.md#in-a-container).
 

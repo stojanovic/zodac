@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import type { Command } from './args.ts'
-import type { AstModule } from '@zodac/frontend'
+import type { AstModule } from '@zodacjs/frontend'
 import { type Config, type ConfigModule, compileOptions } from './config.ts'
 import { compileModules } from './generate.ts'
 import { astPath, modulePath } from './lake.ts'
@@ -29,7 +29,7 @@ type Compared = {
 }
 
 async function compare(target: Comparison): Promise<Compared> {
-  const { runEndToEnd } = await import('@zodac/drt')
+  const { runEndToEnd } = await import('@zodacjs/drt')
   const seed = target.seed ?? Math.floor(Math.random() * 2 ** 31)
   process.stdout.write(`seed ${seed}\n`)
   const leanProject = resolve(target.leanProject)
@@ -71,7 +71,7 @@ async function compare(target: Comparison): Promise<Compared> {
 /** The single-file form: the source root is the working directory and nothing can be imported. */
 export async function drt(command: Extract<Command, { command: 'drt' }>): Promise<number> {
   // Loaded here, not at the top: the frontend pulls in the TypeScript compiler, which help never needs.
-  const { compileFile, formatDiagnostic } = await import('@zodac/frontend')
+  const { compileFile, formatDiagnostic } = await import('@zodacjs/frontend')
   const result = compileFile(command.file, compileOptions(undefined))
   if (!result.ok) {
     for (const d of result.diagnostics) process.stderr.write(formatDiagnostic(d) + '\n')
@@ -86,7 +86,7 @@ export async function drt(command: Extract<Command, { command: 'drt' }>): Promis
 
 /** Runs every module, even after one disagrees, saves the counts beside each source hash, and returns the worst exit code. */
 export async function drtProject(config: Config, options: { readonly runs: number; readonly seed: number | undefined }): Promise<number> {
-  const { formatDiagnostic } = await import('@zodac/frontend')
+  const { formatDiagnostic } = await import('@zodacjs/frontend')
   // One compile of the whole project, so every hash and every case belongs to the same source.
   const { modules, diagnostics } = await compileModules(config)
   for (const d of diagnostics) process.stderr.write(formatDiagnostic(d) + '\n')

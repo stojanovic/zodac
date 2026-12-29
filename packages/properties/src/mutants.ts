@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { type AstModule, compileFile, type CompileResult } from '@zodac/frontend'
+import { type AstModule, compileFile, type CompileResult } from '@zodacjs/frontend'
 import ts from 'typescript'
 import type { Known } from './inputs.ts'
 import { loadFunctions, type SourceModule } from './project.ts'
@@ -143,7 +143,7 @@ export function applied(text: string, mutant: SourceMutant): string {
   const [names] = source.statements.flatMap((statement) => {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) return []
     const bindings = statement.importClause?.namedBindings
-    return statement.moduleSpecifier.text === '@zodac/stdlib' && bindings !== undefined && ts.isNamedImports(bindings) ? [bindings] : []
+    return statement.moduleSpecifier.text === '@zodacjs/stdlib' && bindings !== undefined && ts.isNamedImports(bindings) ? [bindings] : []
   })
   if (names === undefined || names.elements.some((element) => element.getText(source) === mutant.to)) return changed
   // On the line of the brace, so every other line keeps its number, and first, so a trailing comma stays valid.
@@ -183,8 +183,8 @@ export function compileMutants(modules: readonly SourceModule[], module: string,
 
 const CAPPED = 'zodac-capped-stdlib.mjs'
 // A change can take away the bound of a `range`, and Node would run out of memory on what is left.
-const CAPPED_STDLIB = `import { range as whole } from '@zodac/stdlib'
-export * from '@zodac/stdlib'
+const CAPPED_STDLIB = `import { range as whole } from '@zodacjs/stdlib'
+export * from '@zodacjs/stdlib'
 export function range(start, end) {
   if (end - start > 100000n) throw new RangeError('range is too long to try')
   return whole(start, end)
@@ -196,7 +196,7 @@ function capped(text: string): string {
   const source = ts.createSourceFile('module.ts', text, ts.ScriptTarget.ESNext, true)
   const names = source.statements.flatMap((statement) => {
     const from = ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement) ? statement.moduleSpecifier : undefined
-    return from !== undefined && ts.isStringLiteral(from) && from.text === '@zodac/stdlib' ? [from] : []
+    return from !== undefined && ts.isStringLiteral(from) && from.text === '@zodacjs/stdlib' ? [from] : []
   })
   return names.reduceRight((rest, name) => `${rest.slice(0, name.getStart(source))}'./${CAPPED}'${rest.slice(name.getEnd())}`, text)
 }

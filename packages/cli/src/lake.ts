@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 
-export { LEAN_PROGRAM } from '@zodac/properties/lean-project'
+export { LEAN_PROGRAM } from '@zodacjs/properties/lean-project'
 
 // `Golden.Purchase` becomes `Golden/Purchase`; lean/Translate/Render.lean's `modulePath` follows the same rule.
 export function modulePath(module: string): string {

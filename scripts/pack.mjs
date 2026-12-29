@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds @zodac/cli, @zodac/stdlib and @zodac/lint into .tgz files a project can install. It publishes nothing.
+// Builds @zodacjs/cli, @zodacjs/stdlib and @zodacjs/lint into .tgz files a project can install. It publishes nothing.
 import { execFileSync } from 'node:child_process'
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -22,7 +22,7 @@ const writeJson = (file, value) => writeFile(file, `${JSON.stringify(value, null
 const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 
 async function bundle(input, dir) {
-  const build = await rolldown({ input, external: ['typescript', 'fast-check', '@zodac/stdlib'], platform: 'node' })
+  const build = await rolldown({ input, external: ['typescript', 'fast-check', '@zodacjs/stdlib'], platform: 'node' })
   try {
     await build.write({ dir, format: 'esm', entryFileNames: '[name].js' })
   } finally {
@@ -92,7 +92,7 @@ async function buildCli(dir, { leanUrl, leanRev }) {
     bin: { zodac: './dist/main.js' },
     dependencies: { typescript: frontend.dependencies.typescript, 'fast-check': drt.dependencies['fast-check'] },
     // A peer, so that a project has one copy of the standard library.
-    peerDependencies: { '@zodac/stdlib': stdlib.version },
+    peerDependencies: { '@zodacjs/stdlib': stdlib.version },
   }
 }
 
@@ -124,7 +124,7 @@ async function packOne(name, { out, leanUrl, leanRev, release = false }) {
   await cp(join(ROOT, 'LICENSE'), join(dir, 'LICENSE'))
   await cp(join(packageDir(name), 'README.md'), join(dir, 'README.md'))
   execFileSync('pnpm', ['pack', '--pack-destination', out], { cwd: dir, stdio: ['ignore', 'pipe', 'inherit'] })
-  return join(out, `zodac-${name}-${version}.tgz`)
+  return join(out, `zodacjs-${name}-${version}.tgz`)
 }
 
 /** The paths of the three .tgz files: cli, stdlib, lint. */

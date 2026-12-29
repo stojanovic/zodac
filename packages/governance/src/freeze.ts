@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { LEAN_PROGRAM, leanProgramFile, toolProject } from '@zodac/properties/lean-project'
+import { LEAN_PROGRAM, leanProgramFile, toolProject } from '@zodacjs/properties/lean-project'
 import { sha256 } from './approval.ts'
 import type { Frozen } from './registry.ts'
 

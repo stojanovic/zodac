@@ -192,7 +192,7 @@ function lines(...text: readonly string[]): string {
   return text.join('\n') + '\n'
 }
 
-// The directory sits inside the package so that @zodac/stdlib resolves through the package's own dependencies.
+// The directory sits inside the package so that @zodacjs/stdlib resolves through the package's own dependencies.
 function compileFiles(entry: string, files: Readonly<Record<string, string>>, modules?: Readonly<Record<string, string>>): CompileResult {
   const dir = fs.mkdtempSync(path.join(import.meta.dirname, 'tmp-compile-'))
   try {
@@ -290,12 +290,12 @@ test('an import the last one does not import is joined to it, and a shared modul
 })
 
 test('the calendar of the standard library is a module of its own, beside a file that does not use it and once when it does', () => {
-  const uses = "import { addMonths, type Day, min } from '@zodac/stdlib'"
+  const uses = "import { addMonths, type Day, min } from '@zodacjs/stdlib'"
   const body = ['export function f(day: Day, a: bigint): Day {', '  return addMonths(day, min(a, 1n))', '}']
   expect(importedBy(compileFiles('case.theorem.ts', { 'case.theorem.ts': lines(uses, ...body) }))).toStrictEqual(['Zodac.Calendar'])
   const beside = { 'case.theorem.ts': lines("import { cents } from './b.lean.ts'", uses, ...body), 'b.lean.ts': pointFile.replace('double', 'cents') }
   expect(importedBy(compileFiles('case.theorem.ts', beside))).toStrictEqual(['M.b +', 'Zodac.Calendar'])
-  const only = lines("import { min } from '@zodac/stdlib'", 'export function f(a: bigint): bigint {', '  return min(a, 1n)', '}')
+  const only = lines("import { min } from '@zodacjs/stdlib'", 'export function f(a: bigint): bigint {', '  return min(a, 1n)', '}')
   expect(importedBy(compileFiles('case.theorem.ts', { 'case.theorem.ts': only }))).toStrictEqual([])
 })
 
@@ -379,7 +379,7 @@ test('a type of a transitive import is S116 when the file declares its name, and
 })
 
 const posFile = lines(
-  "import type { Checked } from '@zodac/stdlib'",
+  "import type { Checked } from '@zodacjs/stdlib'",
   "export type Pos = Checked<bigint, 'Pos'>",
   'export function pos(n: bigint): Pos | null {',
   '  return n > 0n ? (n as Pos) : null',

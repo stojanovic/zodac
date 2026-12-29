@@ -38,20 +38,20 @@ importers:
 
   examples/golden:
     dependencies:
-      '@zodac/stdlib':
+      '@zodacjs/stdlib':
         specifier: workspace:*
         version: link:../../packages/stdlib
     devDependencies:
-      '@zodac/codec':
+      '@zodacjs/codec':
         specifier: workspace:*
         version: link:../../packages/codec
-      '@zodac/drt':
+      '@zodacjs/drt':
         specifier: workspace:*
         version: link:../../packages/drt
-      '@zodac/frontend':
+      '@zodacjs/frontend':
         specifier: workspace:*
         version: link:../../packages/frontend
-      '@zodac/governance':
+      '@zodacjs/governance':
         specifier: workspace:*
         version: link:../../packages/governance
       fast-check:
@@ -60,16 +60,16 @@ importers:
 
   packages/cli:
     dependencies:
-      '@zodac/drt':
+      '@zodacjs/drt':
         specifier: workspace:*
         version: link:../drt
-      '@zodac/frontend':
+      '@zodacjs/frontend':
         specifier: workspace:*
         version: link:../frontend
-      '@zodac/governance':
+      '@zodacjs/governance':
         specifier: workspace:*
         version: link:../governance
-      '@zodac/properties':
+      '@zodacjs/properties':
         specifier: workspace:*
         version: link:../properties
 
@@ -77,13 +77,13 @@ importers:
 
   packages/drt:
     dependencies:
-      '@zodac/codec':
+      '@zodacjs/codec':
         specifier: workspace:*
         version: link:../codec
-      '@zodac/frontend':
+      '@zodacjs/frontend':
         specifier: workspace:*
         version: link:../frontend
-      '@zodac/stdlib':
+      '@zodacjs/stdlib':
         specifier: workspace:*
         version: link:../stdlib
       fast-check:
@@ -96,16 +96,16 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
     devDependencies:
-      '@zodac/stdlib':
+      '@zodacjs/stdlib':
         specifier: workspace:*
         version: link:../stdlib
 
   packages/governance:
     dependencies:
-      '@zodac/codec':
+      '@zodacjs/codec':
         specifier: workspace:*
         version: link:../codec
-      '@zodac/properties':
+      '@zodacjs/properties':
         specifier: workspace:*
         version: link:../properties
 
@@ -123,13 +123,13 @@ importers:
 
   packages/properties:
     dependencies:
-      '@zodac/codec':
+      '@zodacjs/codec':
         specifier: workspace:*
         version: link:../codec
-      '@zodac/drt':
+      '@zodacjs/drt':
         specifier: workspace:*
         version: link:../drt
-      '@zodac/frontend':
+      '@zodacjs/frontend':
         specifier: workspace:*
         version: link:../frontend
       fast-check:

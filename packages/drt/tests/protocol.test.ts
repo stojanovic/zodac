@@ -1,5 +1,5 @@
 import { constants } from 'node:buffer'
-import { FunctionRef } from '@zodac/codec'
+import { FunctionRef } from '@zodacjs/codec'
 import { describe, expect, test } from 'vitest'
 import { exchange, parseReply, requestLine } from '../src/protocol.ts'
 

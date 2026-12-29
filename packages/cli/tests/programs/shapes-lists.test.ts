@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { compileFiles, formatDiagnostic } from '@zodac/frontend'
+import { compileFiles, formatDiagnostic } from '@zodacjs/frontend'
 import { afterAll, expect, test } from 'vitest'
 import { type FunctionDecl, type Program, printProgram, type Type, typeText } from '../../src/programs/program.ts'
 import { randomFrom } from '../../src/programs/random.ts'
@@ -21,8 +21,8 @@ const int: Type = { kind: 'int' }
 const bool: Type = { kind: 'bool' }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zodac-shapes-lists-'))
-fs.mkdirSync(path.join(dir, 'node_modules/@zodac'), { recursive: true })
-fs.symlinkSync(path.resolve(import.meta.dirname, '../../../stdlib'), path.join(dir, 'node_modules/@zodac/stdlib'))
+fs.mkdirSync(path.join(dir, 'node_modules/@zodacjs'), { recursive: true })
+fs.symlinkSync(path.resolve(import.meta.dirname, '../../../stdlib'), path.join(dir, 'node_modules/@zodacjs/stdlib'))
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
 
 /** Each rejected program with its diagnostics. */

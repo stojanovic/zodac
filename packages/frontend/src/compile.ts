@@ -255,7 +255,7 @@ export function compileImport(ctx: Context, node: ts.ImportDeclaration): string 
   const clause = node.importClause
   const bindings = clause?.namedBindings
   const specifier = ts.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : ''
-  const fromStdlib = specifier === '@zodac/stdlib'
+  const fromStdlib = specifier === '@zodacjs/stdlib'
   const target = fromStdlib ? undefined : theoremFile(ctx, specifier)
   if ((!fromStdlib && target === undefined) || clause?.name !== undefined || bindings === undefined || !ts.isNamedImports(bindings)) {
     reject(ctx, 'S113', node)

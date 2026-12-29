@@ -1,4 +1,4 @@
-import type { AstExpr, AstField, AstFunction, AstModule, AstType, AstTypeDecl } from '@zodac/frontend'
+import type { AstExpr, AstField, AstFunction, AstModule, AstType, AstTypeDecl } from '@zodacjs/frontend'
 import { expect, test } from 'vitest'
 import { TEXT_IDS } from '../src/arbitrary.ts'
 import { BODY_SIZE, coverage, sampleProgramModule } from '../src/generate.ts'

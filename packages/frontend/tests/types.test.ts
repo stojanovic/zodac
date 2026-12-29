@@ -11,7 +11,7 @@ import { compileExpr } from '../src/expressions.ts'
 import { compileBlock } from '../src/statements.ts'
 import { compileTypeDecl } from '../src/types.ts'
 
-// The directory sits inside the package so that @zodac/stdlib resolves through the package's own dependencies.
+// The directory sits inside the package so that @zodacjs/stdlib resolves through the package's own dependencies.
 function withFile<T>(source: string, use: (file: string, dir: string) => T, siblings: Readonly<Record<string, string>> = {}): T {
   const dir = fs.mkdtempSync(path.join(import.meta.dirname, 'tmp-types-'))
   try {
@@ -125,7 +125,7 @@ test('of two common literal fields the first declared is the tag, and the other 
 
 test('Brand<bigint, Name> declares an unchecked brand, and its uses are brand types', () => {
   const source = lines(
-    "import type { Brand } from '@zodac/stdlib'",
+    "import type { Brand } from '@zodacjs/stdlib'",
     "export type Amount = Brand<bigint, 'Amount'>",
     'export type Line = {',
     '  readonly amount: Amount',
@@ -143,7 +143,7 @@ test('Brand<bigint, Name> declares an unchecked brand, and its uses are brand ty
 
 test('Checked<bigint, Name> declares a brand and records it as checked; without a constructor it is S123', () => {
   const source = lines(
-    "import type { Brand, Checked } from '@zodac/stdlib'",
+    "import type { Brand, Checked } from '@zodacjs/stdlib'",
     "export type Percent = Checked<bigint, 'Percent'>",
     "export type Amount = Brand<bigint, 'Amount'>",
   )
@@ -203,7 +203,7 @@ test.each([
   ['a label that is not the alias name', "export type Amount = Brand<bigint, 'Other'>"],
   ['a base other than bigint', "export type Flag = Brand<boolean, 'Flag'>"],
 ])('a brand with %s is S112', (_, declaration) => {
-  expect(found(compileSource(lines("import type { Brand } from '@zodac/stdlib'", declaration)))).toStrictEqual(['S112:2'])
+  expect(found(compileSource(lines("import type { Brand } from '@zodacjs/stdlib'", declaration)))).toStrictEqual(['S112:2'])
 })
 
 test('boolean is bool, and T | null in either order is nullable', () => {
@@ -228,7 +228,7 @@ test.each(['bigint | undefined', '(bigint | null) | null', 'bigint | null | null
 
 test('Result<T, E>, NonZero and DivisionByZero from the standard library are result and library types', () => {
   const source = lines(
-    "import type { DivisionByZero, NonZero, Result } from '@zodac/stdlib'",
+    "import type { DivisionByZero, NonZero, Result } from '@zodacjs/stdlib'",
     'export type Totals = {',
     '  readonly approved: bigint',
     '}',
@@ -255,7 +255,7 @@ test('Result<T, E>, NonZero and DivisionByZero from the standard library are res
 
 test('OrderedMap<V> and Entry<V> from the standard library are orderedMap and entry types', () => {
   const source = lines(
-    "import type { Entry, OrderedMap } from '@zodac/stdlib'",
+    "import type { Entry, OrderedMap } from '@zodacjs/stdlib'",
     'export type Book = {',
     '  readonly totals: OrderedMap<bigint>',
     '  readonly first: Entry<bigint>',
@@ -279,17 +279,17 @@ test('OrderedMap<V> and Entry<V> from the standard library are orderedMap and en
 })
 
 test.each(['OrderedMap<bigint | null>', 'Entry<bigint | null>', 'OrderedMap<null | boolean>'])('a %s, whose value is nullable, is S112', (type) => {
-  const source = lines("import type { Entry, OrderedMap } from '@zodac/stdlib'", 'export type Book = {', `  readonly m: ${type}`, '}')
+  const source = lines("import type { Entry, OrderedMap } from '@zodacjs/stdlib'", 'export type Book = {', `  readonly m: ${type}`, '}')
   expect(found(compileSource(source))).toStrictEqual(['S112:3'])
 })
 
-test('named imports from @zodac/stdlib are accepted, type-only or not', () => {
+test('named imports from @zodacjs/stdlib are accepted, type-only or not', () => {
   const source = lines(
-    "import { type Brand, type Checked, type Result, ok, err, type NonZero, nonZero, divide, remainder } from '@zodac/stdlib'",
-    "import type { DivisionByZero } from '@zodac/stdlib'",
-    "import { type Entry, type OrderedMap, length, elementAt, slice, range, sortBy, equals } from '@zodac/stdlib'",
-    "import { emptyMap, get, set, remove, size, entries } from '@zodac/stdlib'",
-    "import { type Uncons, uncons, min, max } from '@zodac/stdlib'",
+    "import { type Brand, type Checked, type Result, ok, err, type NonZero, nonZero, divide, remainder } from '@zodacjs/stdlib'",
+    "import type { DivisionByZero } from '@zodacjs/stdlib'",
+    "import { type Entry, type OrderedMap, length, elementAt, slice, range, sortBy, equals } from '@zodacjs/stdlib'",
+    "import { emptyMap, get, set, remove, size, entries } from '@zodacjs/stdlib'",
+    "import { type Uncons, uncons, min, max } from '@zodacjs/stdlib'",
     'export function f(a: bigint): bigint {',
     '  return a',
     '}',
@@ -300,16 +300,16 @@ test('named imports from @zodac/stdlib are accepted, type-only or not', () => {
 test.each([
   ['an import from a JavaScript path', "import type { T } from './lib.js'"],
   ['an import from a .ts file that is not a theorem file', "import type { T } from './lib.ts'"],
-  ['a renamed stdlib import', "import type { Result as Outcome } from '@zodac/stdlib'"],
-  ['a namespace import of the stdlib', "import * as stdlib from '@zodac/stdlib'"],
-  ['a bare import of the stdlib', "import '@zodac/stdlib'"],
+  ['a renamed stdlib import', "import type { Result as Outcome } from '@zodacjs/stdlib'"],
+  ['a namespace import of the stdlib', "import * as stdlib from '@zodacjs/stdlib'"],
+  ['a bare import of the stdlib', "import '@zodacjs/stdlib'"],
 ])('%s is S113', (_, declaration) => {
   const source = lines(declaration, 'export function f(a: bigint): bigint {', '  return a', '}')
   expect(found(compileSource(source, { 'lib.ts': 'export type T = { readonly a: bigint }\n' }))).toStrictEqual(['S113:1'])
 })
 
 test('a parameter that shadows a stdlib import is S116', () => {
-  const source = lines("import { divide } from '@zodac/stdlib'", 'export function f(divide: bigint): bigint {', '  return divide', '}')
+  const source = lines("import { divide } from '@zodacjs/stdlib'", 'export function f(divide: bigint): bigint {', '  return divide', '}')
   expect(found(compileSource(source))).toStrictEqual(['S116:2'])
 })
 
@@ -325,7 +325,7 @@ test.each([
   ['xs.slice()', 'readonly bigint[]', ['S108:6']],
 ])('the call %s reports its diagnostics in order', (call, result, expected) => {
   const source = lines(
-    "import { sortBy } from '@zodac/stdlib'",
+    "import { sortBy } from '@zodacjs/stdlib'",
     'function key(x: bigint): bigint {',
     '  return x',
     '}',
@@ -369,7 +369,7 @@ test.each([
 })
 
 test.each([
-  ['a brand with a type parameter', "import type { Brand } from '@zodac/stdlib'\nexport type B<T> = Brand<bigint, 'B'>", ['S112:2']],
+  ['a brand with a type parameter', "import type { Brand } from '@zodacjs/stdlib'\nexport type B<T> = Brand<bigint, 'B'>", ['S112:2']],
   ['a generic function type', 'export type R = {\n  readonly f: <T>(x: T) => T\n}', ['S133:2']],
   ['a function type with an optional parameter', 'export type R = {\n  readonly f: (x?: bigint) => bigint\n}', ['S105:2']],
   ['a type parameter named like a type', 'export type T = {\n  readonly a: bigint\n}\nexport type Box<T> = {\n  readonly v: T\n}', ['S116:4']],
@@ -422,7 +422,7 @@ test.each([
   ['a union naming itself in a function type', "export type U = { readonly kind: 'a' } | { readonly kind: 'b'; readonly f: (u: U) => bigint }", ['S131:1']],
   [
     'a union naming itself in a Result',
-    "import type { Result } from '@zodac/stdlib'\nexport type U = { readonly kind: 'a' } | { readonly kind: 'b'; readonly r: Result<U, bigint> }",
+    "import type { Result } from '@zodacjs/stdlib'\nexport type U = { readonly kind: 'a' } | { readonly kind: 'b'; readonly r: Result<U, bigint> }",
     ['S131:2'],
   ],
 ])('%s gives %j', (_, source, expected) => {

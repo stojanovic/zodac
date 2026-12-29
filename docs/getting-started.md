@@ -9,8 +9,8 @@ The first run takes a while, because it downloads Lean, about 3 GB on disk. Then
 In your project:
 
 ```sh
-npm install @zodac/stdlib
-npm install --save-dev @zodac/cli @zodac/lint
+npm install @zodacjs/stdlib
+npm install --save-dev @zodacjs/cli @zodacjs/lint
 npm pkg set scripts.zodac=zodac
 npm run zodac -- init
 ```
@@ -20,7 +20,7 @@ The third line adds a script, so that `npm run zodac` always runs the version yo
 `init` writes a config, an example and a small Lean project, and never replaces a file you have. The example is `src/total.theorem.ts`:
 
 ```ts src/total.theorem.ts
-import { max } from '@zodac/stdlib'
+import { max } from '@zodacjs/stdlib'
 
 /** What is left to pay after a discount, never below zero. */
 export function total(price: bigint, discount: bigint): bigint {

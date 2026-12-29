@@ -30,7 +30,7 @@ globs = ["StatementCheck.*"]
 name = "CheckFixtures"
 globs = ["CheckFixtures.*"]
 
-# What a project imports from @zodac/stdlib and is itself a theorem file: the calendar, its proofs and its properties. Also
+# What a project imports from @zodacjs/stdlib and is itself a theorem file: the calendar, its proofs and its properties. Also
 # `Zodac.Main`, the program below.
 [[lean_lib]]
 name = "Zodac"

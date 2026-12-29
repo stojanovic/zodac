@@ -1,7 +1,7 @@
 # Written by `zodac compile --config`. Do not edit: `zodac verify --config` recomputes every line.
 lock 1
 lean leanprover/lean4:v4.36.0
-zodac 25c509396169f0d42db341af9093396e
+zodac c8ef43f03f553cc2c0d9c6375d3b9811
 Acceptance.PayPeriods.firstOfYear ast:7d87cedcaf1ec7eb9548f8161c42ff98 definition:c74e73c21c6e58bf6cff416f4edf44ab statement:61f4bbd9a6a2549e1df504e4746d54d2
 Acceptance.PayPeriods.isWorkday ast:96a3236eda83d0c729c8475124d88bb7 definition:7709360bc7096fdbfb1ccb2b63aee2cc statement:68cdcbe97f88c1380a9f632c2486c14e
 Acceptance.PayPeriods.payment ast:785c9beb43a605c2b9853898da76c9a8 definition:adf118dcec09e19c6f9d9b1ad2a28d7d statement:0f6a1e7abb211b22ddf9345ac77afefb

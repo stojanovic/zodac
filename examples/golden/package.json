@@ -1,5 +1,5 @@
 {
-  "name": "@zodac/golden-example",
+  "name": "@zodacjs/golden-example",
   "version": "0.0.0",
   "private": true,
   "description": "The golden example: an approval policy for buying AI API tokens.",
@@ -8,13 +8,13 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@zodac/stdlib": "workspace:*"
+    "@zodacjs/stdlib": "workspace:*"
   },
   "devDependencies": {
-    "@zodac/codec": "workspace:*",
-    "@zodac/drt": "workspace:*",
-    "@zodac/frontend": "workspace:*",
-    "@zodac/governance": "workspace:*",
+    "@zodacjs/codec": "workspace:*",
+    "@zodacjs/drt": "workspace:*",
+    "@zodacjs/frontend": "workspace:*",
+    "@zodacjs/governance": "workspace:*",
     "fast-check": "4.11.0"
   }
 }

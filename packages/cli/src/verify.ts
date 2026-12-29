@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
-import type { AstModule } from '@zodac/frontend'
+import type { AstModule } from '@zodacjs/frontend'
 import type { Command } from './args.ts'
 import type { Config } from './config.ts'
 import { compileModules, type GeneratedModule, readIfExists, renderModules, staleFiles } from './generate.ts'
@@ -211,7 +211,7 @@ export type Committed = {
  * would be about another program, so on a difference this prints every one and returns undefined.
  */
 export async function committedModules(config: Config): Promise<Committed | undefined> {
-  const { formatDiagnostic } = await import('@zodac/frontend')
+  const { formatDiagnostic } = await import('@zodacjs/frontend')
   const compiled = await compileModules(config)
   if (compiled.diagnostics.length > 0) {
     for (const d of compiled.diagnostics) process.stderr.write(formatDiagnostic(d) + '\n')
@@ -305,7 +305,7 @@ async function moduleReports(config: Config, { modules, hashes }: Committed, jud
   const typesOnly = all.filter((t) => t.ast.functions.length === 0)
   const { verdicts: found, unbuilt, firstError } = await verdicts(config.lean, targets, typesOnly)
   const drtTool = await compareFingerprint(config)
-  const { functionLines } = await import('@zodac/frontend')
+  const { functionLines } = await import('@zodacjs/frontend')
   const reports: ModuleReport[] = []
   for (const { entry, ast } of modules) {
     const { module } = entry

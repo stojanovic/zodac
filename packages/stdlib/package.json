@@ -1,5 +1,5 @@
 {
-  "name": "@zodac/stdlib",
+  "name": "@zodacjs/stdlib",
   "version": "1.0.0",
   "private": true,
   "description": "The small library Zodac's theorem files import: results, branded types, lists, maps and a proven calendar.",

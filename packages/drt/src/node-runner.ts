@@ -1,6 +1,6 @@
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
-import { FunctionRef, fromJson, toJson, type Value } from '@zodac/codec'
+import { FunctionRef, fromJson, toJson, type Value } from '@zodacjs/codec'
 
 const [file, poolFile] = process.argv.slice(2)
 if (file === undefined) throw new Error('usage: node node-runner.ts <module file> [<pool module file>]')

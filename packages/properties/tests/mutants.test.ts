@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { compileFile, formatDiagnostic } from '@zodac/frontend'
+import { compileFile, formatDiagnostic } from '@zodacjs/frontend'
 import { afterAll, expect, test } from 'vitest'
 import { applied, compileMutants, loadMutant, type SourceMutant, sourceMutants } from '../src/mutants.ts'
 import type { SourceModule } from '../src/project.ts'
@@ -106,7 +106,7 @@ test('a null check that narrows a type is neither negated nor dropped', () => {
 })
 
 test('types and imports have no mutants', () => {
-  expect(sourceMutants('f.lean.ts', "import { min } from '@zodac/stdlib'\nexport type T = { readonly ok: true; readonly n: 5n }\n")).toEqual([])
+  expect(sourceMutants('f.lean.ts', "import { min } from '@zodacjs/stdlib'\nexport type T = { readonly ok: true; readonly n: 5n }\n")).toEqual([])
 })
 
 test('a constant is changed where a function reads it, and counts for that function', () => {
@@ -171,7 +171,7 @@ export function second(a: bigint): bigint {
 })
 
 test('a min-max mutant imports the other name once and keeps every line where it was', () => {
-  const withImport = (names: string) => `import {${names}} from '@zodac/stdlib'\nexport function f(a: bigint): bigint {\n  return min(a, b)\n}\n`
+  const withImport = (names: string) => `import {${names}} from '@zodacjs/stdlib'\nexport function f(a: bigint): bigint {\n  return min(a, b)\n}\n`
   const change = (names: string) => {
     const text = withImport(names)
     const [mutant] = sourceMutants('f.lean.ts', text)
@@ -185,11 +185,11 @@ test('a min-max mutant imports the other name once and keeps every line where it
 })
 
 test('a min-max mutant changes the import itself and not a comment that looks like one', () => {
-  const comment = "// import { min } from '@zodac/stdlib'\n"
-  const text = `${comment}import { min } from '@zodac/stdlib'\nexport function f(a: bigint): bigint {\n  return min(a, 1n)\n}\n`
+  const comment = "// import { min } from '@zodacjs/stdlib'\n"
+  const text = `${comment}import { min } from '@zodacjs/stdlib'\nexport function f(a: bigint): bigint {\n  return min(a, 1n)\n}\n`
   const [mutant] = sourceMutants('f.lean.ts', text)
   expect(applied(text, mutant as SourceMutant)).toBe(
-    `${comment}import { max, min } from '@zodac/stdlib'\nexport function f(a: bigint): bigint {\n  return max(a, 1n)\n}\n`,
+    `${comment}import { max, min } from '@zodacjs/stdlib'\nexport function f(a: bigint): bigint {\n  return max(a, 1n)\n}\n`,
   )
 })
 
@@ -197,7 +197,7 @@ const LIMITS = `export function topAmount(): bigint {
   return 10n
 }
 `
-const PAY = `import { min } from '@zodac/stdlib'
+const PAY = `import { min } from '@zodacjs/stdlib'
 import { topAmount } from './limits.lean.ts'
 
 export function pay(a: bigint, cap: bigint | null): bigint {

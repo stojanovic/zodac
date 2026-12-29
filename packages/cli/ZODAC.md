@@ -32,7 +32,7 @@ Run these in order. Each one succeeds with exit code 0.
 
 ## Write a theorem file
 
-1. Create a file such as `src/money.theorem.ts`. Import only from `@zodac/stdlib` and other theorem files. Use `bigint` for every number and `Day` from `@zodac/stdlib` for a date, make every field `readonly`, and write out every parameter and return type.
+1. Create a file such as `src/money.theorem.ts`. Import only from `@zodacjs/stdlib` and other theorem files. Use `bigint` for every number and `Day` from `@zodacjs/stdlib` for a date, make every field `readonly`, and write out every parameter and return type.
 2. Add it to `modules` in `zodac.config.json`, after the files it imports:
 
    ```json

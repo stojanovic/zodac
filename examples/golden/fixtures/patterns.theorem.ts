@@ -1,4 +1,4 @@
-import { uncons } from '@zodac/stdlib'
+import { uncons } from '@zodacjs/stdlib'
 
 export type Stage = { readonly kind: 'queued' } | { readonly kind: 'done' }
 export type Box = { readonly kind: 'small' } | { readonly kind: 'large' }

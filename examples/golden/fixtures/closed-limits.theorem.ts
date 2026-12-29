@@ -1,4 +1,4 @@
-import { type Checked, type OrderedMap, elementAt, emptyMap, get, length, set, uncons } from '@zodac/stdlib'
+import { type Checked, type OrderedMap, elementAt, emptyMap, get, length, set, uncons } from '@zodacjs/stdlib'
 
 export type Celsius = Checked<bigint, 'Celsius'>
 export type Mode = { readonly kind: 'fast' } | { readonly kind: 'slow'; readonly step: bigint }

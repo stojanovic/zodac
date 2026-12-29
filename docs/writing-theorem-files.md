@@ -10,7 +10,7 @@ A file compiles as a whole or not at all: each rejected construct is reported wi
 - Everything is `readonly`, and every function returns a value for every input: no `throw`, no `undefined`, no mutation.
 - Declare types and functions above their first use, and write out every parameter and return type.
 - Text is an id or a fixed value. It is held, passed on and compared, never measured, ordered or joined. See [Text](#text).
-- Import only from `@zodac/stdlib` and other theorem files. Reading the clock, a database or the network happens outside, and the result comes in as a parameter.
+- Import only from `@zodacjs/stdlib` and other theorem files. Reading the clock, a database or the network happens outside, and the result comes in as a parameter.
 
 ## Records, conditions and null
 
@@ -34,11 +34,11 @@ export function withoutDiscount(order: Order): Order {
 ```
 
 - A condition is a boolean: write `x > 0n`, not `x`.
-- `Math` works only with `number`: in Node, `Math.min(1n, 2n)` throws. Use `min` and `max` from `@zodac/stdlib`, and write `n < 0n ? -n : n` for `Math.abs`.
+- `Math` works only with `number`: in Node, `Math.min(1n, 2n)` throws. Use `min` and `max` from `@zodacjs/stdlib`, and write `n < 0n ? -n : n` for `Math.abs`.
 - `null` is the only absent value. Test it with `=== null` or use `??`. Put a nullable field in a `const` before you test it, as `discount` above.
 - `===` and `!==` also compare a `T | null` with a value: `order.discount === 5n` is false for `null`. Where a variable equals a value, it is known not to be `null`.
 - A record literal names every field, or spreads one value of the same type first.
-- `===` compares `bigint`, `boolean`, text and `null`, and a union's tag as described below. For records and arrays, use `equals` from `@zodac/stdlib`.
+- `===` compares `bigint`, `boolean`, text and `null`, and a union's tag as described below. For records and arrays, use `equals` from `@zodacjs/stdlib`.
 - Take a record apart with braces, in a `const`, a parameter, a callback or a `for...of`. Each name takes one field, without a default and one level at a time. For a list, read each item with `elementAt`.
 - A `const` at the top of a file holds a whole number, a boolean or a fixed text, written as a literal. Lean shows its value and not its name. For anything else, and where the name should show in a property, write a function without parameters.
 
@@ -125,7 +125,7 @@ There are two kinds of text:
 - **Fixed text** is a type that lists its values: `type State = 'open' | 'in-progress'`. Lean knows every value, so a `switch` can cover them all.
 
 ```ts
-import { type Brand } from '@zodac/stdlib'
+import { type Brand } from '@zodacjs/stdlib'
 
 export type WorkerId = Brand<string, 'WorkerId'>
 export type State = 'open' | 'in-progress' | 'people:read'
@@ -170,7 +170,7 @@ export function wasOpen(hold: Hold, earlier: readonly (State | null)[]): boolean
 A divisor must be known not to be zero. A literal is, when it is written in place: `amount / 10000n`. For any other divisor, `nonZero` gives a value to test once and then divide by; `divide` and `remainder` return a `Result`.
 
 ```ts
-import { type DivisionByZero, type Result, divide, nonZero } from '@zodac/stdlib'
+import { type DivisionByZero, type Result, divide, nonZero } from '@zodacjs/stdlib'
 
 export function percent(amount: bigint, basisPoints: bigint): bigint {
   return (amount * basisPoints) / 10000n
@@ -194,7 +194,7 @@ Division truncates toward zero, as in JavaScript: `-7n / 2n` is `-3n`. In a Lean
 Return a `Result` where other code would throw. The error is a tagged type of your own.
 
 ```ts
-import { type Result, err, ok } from '@zodac/stdlib'
+import { type Result, err, ok } from '@zodacjs/stdlib'
 
 export type TooLarge = { readonly kind: 'tooLarge'; readonly available: bigint }
 
@@ -216,7 +216,7 @@ A `Brand` keeps two kinds of `bigint` apart where a value is passed on: a functi
 A `Checked` brand also carries a condition: it has one constructor, in exactly this form, and a property may then rely on the condition. The condition compares the parameter with literals, also negative ones, and joins comparisons with `&&`, `||` and `!`: `-40n <= n && n <= 60n`.
 
 ```ts
-import { type Brand, type Checked } from '@zodac/stdlib'
+import { type Brand, type Checked } from '@zodacjs/stdlib'
 
 export type UserId = Brand<bigint, 'UserId'>
 
@@ -231,10 +231,10 @@ export type Account = { readonly owner: UserId; readonly balance: Cents }
 
 ## Arrays
 
-`map`, `filter`, `reduce`, `concat`, `every` and `some` are methods. Length, index, slicing, ranges and sorting come from `@zodac/stdlib`, because the JavaScript versions use `number` or `undefined`.
+`map`, `filter`, `reduce`, `concat`, `every` and `some` are methods. Length, index, slicing, ranges and sorting come from `@zodacjs/stdlib`, because the JavaScript versions use `number` or `undefined`.
 
 ```ts
-import { elementAt, length, slice, sortBy } from '@zodac/stdlib'
+import { elementAt, length, slice, sortBy } from '@zodacjs/stdlib'
 
 export type Item = { readonly id: bigint; readonly price: bigint }
 
@@ -265,7 +265,7 @@ export function add(items: readonly Item[], item: Item): readonly Item[] {
 The only loop is `for...of`, over an array or `range(start, end)`. Its body updates `let` variables declared before it, and the function returns after it. There is no loop inside a loop: put the inner one in a function of its own.
 
 ```ts
-import { elementAt, length, range } from '@zodac/stdlib'
+import { elementAt, length, range } from '@zodacjs/stdlib'
 
 export function weighted(prices: readonly bigint[]): bigint {
   let total = 0n
@@ -284,7 +284,7 @@ Give `range` an end that is bounded, such as a length. `range(0n, n)` builds an 
 A recursive call must pass a smaller value, so that Lean accepts that it ends. Three forms count: a field of the union being switched on (`paid` above), the `tail` from `uncons`, and `n - 1n` below a guard. Write it through the parameter, as `next.tail` and `years - 1n` below: a name taken from a record with braces does not count.
 
 ```ts
-import { max, uncons } from '@zodac/stdlib'
+import { max, uncons } from '@zodacjs/stdlib'
 
 export function largest(xs: readonly bigint[], soFar: bigint): bigint {
   const next = uncons(xs)
@@ -327,7 +327,7 @@ export function sumAbove(xs: readonly bigint[], floor: bigint): bigint {
 
 ## Dates
 
-A date is a `Day`: the number of days since 1 January 1970, without a time or a time zone. `@zodac/stdlib` has the calendar. Its rules are proven for every day, such as that a date and its day lead to each other.
+A date is a `Day`: the number of days since 1 January 1970, without a time or a time zone. `@zodacjs/stdlib` has the calendar. Its rules are proven for every day, such as that a date and its day lead to each other.
 
 | Function | Gives |
 | --- | --- |
@@ -342,7 +342,7 @@ A date is a `Day`: the number of days since 1 January 1970, without a time or a 
 | `daysInMonth(year, month)`, `isLeapYear(year)` | |
 
 ```ts
-import { addDays, addMonths, type Day, endOfMonth, length, min, range, weekdayOf } from '@zodac/stdlib'
+import { addDays, addMonths, type Day, endOfMonth, length, min, range, weekdayOf } from '@zodacjs/stdlib'
 
 export type Period = { readonly first: Day; readonly last: Day }
 
@@ -372,7 +372,7 @@ export function isOverdue(due: Day, today: Day): boolean {
 
 - **Days are whole numbers,** so `<`, `===`, `sortBy` and `last - first` work. A calculation gives a `bigint` again: use `addDays` for a new `Day`. So do `min` and `max`: write `min(due, endOfMonth(due)) as Day`.
 - **The time zone is decided outside.** One moment can be two different days in two places, and a rule that forgets it is wrong only for some users. The code around the theorem file turns the moment into a day of the right zone, and passes today's day as a parameter.
-- **For that code,** `@zodac/stdlib/edge` has `dayFromDate(date, timeZone)`, `startOfDay(day, timeZone)`, `dateFromDay(day)`, `dayFromText('2026-12-28')` and `textFromDay(day)`. They are tested, not proven, and a theorem file cannot import them.
+- **For that code,** `@zodacjs/stdlib/edge` has `dayFromDate(date, timeZone)`, `startOfDay(day, timeZone)`, `dateFromDay(day)`, `dayFromText('2026-12-28')` and `textFromDay(day)`. They are tested, not proven, and a theorem file cannot import them.
 - **The end of a day** is a millisecond before `startOfDay(addDays(day, 1n), timeZone)`. Don't calculate it by hand: in some zones the clocks skip midnight once a year.
 - **Adding a month twice is not adding two months:** from 31 January, two steps of one month end on 28 March. Keep the first day, and add the whole number of months to it.
 - **A moment in time** stays a `bigint`, such as milliseconds.
@@ -405,7 +405,7 @@ export function isTransfer(amount: bigint, fee: bigint): boolean {
 
 ## Names
 
-Types, fields, functions, parameters and variables are letters and digits, joined by single underscores. Tags and fixed values are free text (see [Text](#text)). Everything `@zodac/stdlib` exports and a few names of Zodac's own are taken, so `set` and `size` are rejected (S116), and so are `limit`, `lookup`, `run`, `Value`, `Shape` and `Table`. Lean keywords, such as `end`, `have`, `from`, `until` and `steps`, are rejected too, except as the name of a field: Lean writes `readonly until: bigint` as `«until»`. [diagnostics.md](diagnostics.md#reserved-words-s116) has the list.
+Types, fields, functions, parameters and variables are letters and digits, joined by single underscores. Tags and fixed values are free text (see [Text](#text)). Everything `@zodacjs/stdlib` exports and a few names of Zodac's own are taken, so `set` and `size` are rejected (S116), and so are `limit`, `lookup`, `run`, `Value`, `Shape` and `Table`. Lean keywords, such as `end`, `have`, `from`, `until` and `steps`, are rejected too, except as the name of a field: Lean writes `readonly until: bigint` as `«until»`. [diagnostics.md](diagnostics.md#reserved-words-s116) has the list.
 
 ## What is rejected
 
@@ -485,8 +485,8 @@ export function f(a: bigint): bigint {
   return a ** 2n
 }
 
-// S113: import { max } from '@zodac/stdlib'
-import * as lib from '@zodac/stdlib'
+// S113: import { max } from '@zodacjs/stdlib'
+import * as lib from '@zodacjs/stdlib'
 export function f(a: bigint): bigint {
   return lib.max(a, 0n)
 }
@@ -536,7 +536,7 @@ export function f(m: Mark): bigint {
 }
 
 // S122: build it with cents(n)
-import { type Checked } from '@zodac/stdlib'
+import { type Checked } from '@zodacjs/stdlib'
 export type Cents = Checked<bigint, 'Cents'>
 export function cents(n: bigint): Cents | null {
   return n >= 0n ? (n as Cents) : null
@@ -546,7 +546,7 @@ export function f(n: bigint): Cents {
 }
 
 // S123: give the brand its one constructor
-import { type Checked } from '@zodac/stdlib'
+import { type Checked } from '@zodacjs/stdlib'
 export type Cents = Checked<bigint, 'Cents'>
 
 // S124: give every variant a tag field
@@ -573,7 +573,7 @@ export function isSystem(id: string): boolean {
 }
 
 // S136: compare n itself, and check the rest in another function
-import { type Checked } from '@zodac/stdlib'
+import { type Checked } from '@zodacjs/stdlib'
 export type Step = Checked<bigint, 'Step'>
 export function step(n: bigint): Step | null {
   return n + 1n > 5n ? (n as Step) : null

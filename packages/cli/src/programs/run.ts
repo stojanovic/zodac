@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { type Disagreement, type NodeName, runEndToEnd } from '@zodac/drt'
-import { type AstModule, compileFiles, formatDiagnostic } from '@zodac/frontend'
+import { type Disagreement, type NodeName, runEndToEnd } from '@zodacjs/drt'
+import { type AstModule, compileFiles, formatDiagnostic } from '@zodacjs/frontend'
 import type { Config } from '../config.ts'
 import { type CompiledModule, compileModules, type GeneratedModule, renderModules } from '../generate.ts'
 import { type Built, buildPrograms, inParallel, type JudgedFunction, type Source } from './build.ts'
@@ -125,8 +125,8 @@ function counter({ progress }: RunOptions, { what, total }: { readonly what: str
 const fileName = (id: string): string => `${id}.theorem.ts`
 
 async function writeSources(dir: string, programs: readonly Runnable[], lean: string): Promise<Config> {
-  await mkdir(join(dir, 'node_modules/@zodac'), { recursive: true })
-  await symlink(STDLIB, join(dir, 'node_modules/@zodac/stdlib'))
+  await mkdir(join(dir, 'node_modules/@zodacjs'), { recursive: true })
+  await symlink(STDLIB, join(dir, 'node_modules/@zodacjs/stdlib'))
   for (const { id, source } of programs) await writeFile(join(dir, fileName(id)), source)
   const modules = programs.map(({ id }) => ({ file: join(dir, fileName(id)), module: moduleOf(id), mustProve: false }))
   return { dir, sourceRoot: dir, lean, modules, properties: [] }

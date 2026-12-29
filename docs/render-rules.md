@@ -19,7 +19,7 @@ Notation: `M` is the module name (`Golden.CreditWallet.Wallet`), `P` is `M` with
 
 ## Generated names
 
-Source names match `^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$`, so they never contain `__`. Every name the translator or the frontend writes beyond the source's own contains `__`, so the two cannot clash. Every public `Semantics` name (the list `open Semantics` makes visible) and every `@zodac/stdlib` export is reserved for source names, whether imported or not (S116).
+Source names match `^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$`, so they never contain `__`. Every name the translator or the frontend writes beyond the source's own contains `__`, so the two cannot clash. Every public `Semantics` name (the list `open Semantics` makes visible) and every `@zodacjs/stdlib` export is reserved for source names, whether imported or not (S116).
 
 A **tag or a fixed value** can be any text apart from those of S139. As a component of a Lean name it is written as it is when it is a letter followed by letters, digits and `_`, and no token of Lean's; otherwise in quotes: `.open` is `.«open»`, and `U.encode__in-progress` is `U.«encode__in-progress»`. The quotes are no part of the name. Every string in a term is escaped as a Lean string.
 

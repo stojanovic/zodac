@@ -42,9 +42,9 @@ const entriesUnder = (name, dir) => {
 
 test('pack returns the three tarballs', () => {
   expect(tarballs).toEqual({
-    cli: join(out, `zodac-cli-${VERSION}.tgz`),
-    stdlib: join(out, `zodac-stdlib-${VERSION}.tgz`),
-    lint: join(out, `zodac-lint-${VERSION}.tgz`),
+    cli: join(out, `zodacjs-cli-${VERSION}.tgz`),
+    stdlib: join(out, `zodacjs-stdlib-${VERSION}.tgz`),
+    lint: join(out, `zodacjs-lint-${VERSION}.tgz`),
   })
 })
 
@@ -66,7 +66,7 @@ test.each(['cli', 'stdlib', 'lint'])('the manifest of %s is private and has no w
   const { version, description, license, type } = await readJson(join(root, 'packages', name, 'package.json'))
   expect(text).not.toContain('workspace:')
   expect(JSON.parse(text)).toMatchObject({
-    name: `@zodac/${name}`,
+    name: `@zodacjs/${name}`,
     version,
     description,
     license,
@@ -108,7 +108,7 @@ test('the manifests name the entry points and the exact dependencies', async () 
   expect(JSON.parse(packedFile('cli', 'package.json'))).toMatchObject({
     bin: { zodac: './dist/main.js' },
     dependencies: { typescript: frontend.dependencies.typescript, 'fast-check': drt.dependencies['fast-check'] },
-    peerDependencies: { '@zodac/stdlib': stdlib.version },
+    peerDependencies: { '@zodacjs/stdlib': stdlib.version },
   })
   expect(stdlib.exports).toEqual({
     '.': { types: './dist/index.d.ts', default: './dist/index.js' },
@@ -119,8 +119,8 @@ test('the manifests name the entry points and the exact dependencies', async () 
 
 test('a bundler leaves out what a project does not use of the library', async () => {
   const dir = join(temporary, 'shaken')
-  await mkdir(join(dir, 'node_modules/@zodac'), { recursive: true })
-  await symlink(join(out, 'build/stdlib'), join(dir, 'node_modules/@zodac/stdlib'))
+  await mkdir(join(dir, 'node_modules/@zodacjs'), { recursive: true })
+  await symlink(join(out, 'build/stdlib'), join(dir, 'node_modules/@zodacjs/stdlib'))
   const bundled = async (code) => {
     const input = join(dir, 'app.js')
     await writeFile(input, code)
@@ -132,8 +132,8 @@ test('a bundler leaves out what a project does not use of the library', async ()
       await build.close()
     }
   }
-  expect(await bundled("import '@zodac/stdlib'\nimport '@zodac/stdlib/edge'\n")).not.toContain('function')
-  const one = await bundled("import { max } from '@zodac/stdlib'\nconsole.log(max(1n, 2n))\n")
+  expect(await bundled("import '@zodacjs/stdlib'\nimport '@zodacjs/stdlib/edge'\n")).not.toContain('function')
+  const one = await bundled("import { max } from '@zodacjs/stdlib'\nconsole.log(max(1n, 2n))\n")
   expect(one.match(/function \w+/g)).toEqual(['function max'])
 })
 
@@ -156,10 +156,10 @@ test('the container in the install guide has the Lean version of the release', a
 
 test('the built command prints the same usage as the source', async () => {
   const modules = join(temporary, 'node_modules')
-  await mkdir(join(modules, '@zodac'), { recursive: true })
+  await mkdir(join(modules, '@zodacjs'), { recursive: true })
   await symlink(join(root, 'packages/frontend/node_modules/typescript'), join(modules, 'typescript'))
   await symlink(join(root, 'packages/drt/node_modules/fast-check'), join(modules, 'fast-check'))
-  await symlink(join(out, 'build/stdlib'), join(modules, '@zodac/stdlib'))
+  await symlink(join(out, 'build/stdlib'), join(modules, '@zodacjs/stdlib'))
   const help = (main) => execFileSync('node', [main, 'help'], { encoding: 'utf8' })
   const printed = help(join(out, 'build/cli/dist/main.js'))
   expect(printed).toContain('zodac compile')

@@ -32,7 +32,7 @@ const filesIn = (markdown) => new Map([...markdown.matchAll(/^```\w+ (\S+)\n([\s
 const GUIDE = filesIn(readFileSync(join(ROOT, 'docs/getting-started.md'), 'utf8'))
 const PROPERTIES = GUIDE.get('lean/Shop/Properties.lean')
 
-const DUE = `import { addMonths, type Day } from '@zodac/stdlib'
+const DUE = `import { addMonths, type Day } from '@zodacjs/stdlib'
 
 export function dueOn(sent: Day): Day {
   return addMonths(sent, 1n)
@@ -158,7 +158,7 @@ async function main() {
     if (read(EXAMPLE) !== GUIDE.get(EXAMPLE)) fail(`expected ${EXAMPLE} as docs/getting-started.md shows it`, result)
     // As the page says to run it.
     run(['npm', 'pkg', 'set', 'scripts.zodac=zodac'])
-    run(['npm', 'run', 'zodac', '--', '--version'], { shows: [JSON.parse(read('node_modules/@zodac/cli/package.json')).version] })
+    run(['npm', 'run', 'zodac', '--', '--version'], { shows: [JSON.parse(read('node_modules/@zodacjs/cli/package.json')).version] })
   })
 
   await check('init again replaces nothing', () => {
@@ -217,9 +217,9 @@ async function main() {
   })
 
   await check('lint', () => {
-    const blocks = filesIn(read('node_modules/@zodac/lint/README.md'))
+    const blocks = filesIn(read('node_modules/@zodacjs/lint/README.md'))
     for (const name of ['oxlint.config.ts', 'check.theorem.ts']) {
-      if (!blocks.has(name)) throw new Failure(`the README of @zodac/lint has no code block named ${name}`)
+      if (!blocks.has(name)) throw new Failure(`the README of @zodacjs/lint has no code block named ${name}`)
       write(name, blocks.get(name))
     }
     run([inProject('node_modules/.bin/oxlint'), 'check.theorem.ts'], { exit: 1, shows: ['S101', 'S107'] })

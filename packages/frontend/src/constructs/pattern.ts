@@ -31,7 +31,7 @@ const RESERVED = 'A field can have this name, but a variable cannot: Lean keeps 
 
 const LIST: Detail = {
   reason: 'A list can be of any length, so an item taken by its place may be missing.',
-  rewrite: 'Read each item with elementAt(xs, 0n) from @zodac/stdlib, which gives null when there is none, or use a record with a name for each part.',
+  rewrite: 'Read each item with elementAt(xs, 0n) from @zodacjs/stdlib, which gives null when there is none, or use a record with a name for each part.',
 }
 
 /** The names a pattern gives, also a rejected one, so that their uses are not reported as unknown. */

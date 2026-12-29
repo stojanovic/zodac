@@ -12,7 +12,7 @@ import { generatedProblems } from './verify.ts'
 export async function compile(command: Extract<Command, { command: 'compile' }>): Promise<number> {
   moduleName(command.module)
   // Loaded here, not at the top: the frontend pulls in the TypeScript compiler, which verify and help never need.
-  const { compileFile, formatDiagnostic } = await import('@zodac/frontend')
+  const { compileFile, formatDiagnostic } = await import('@zodacjs/frontend')
   const result = compileFile(command.file, compileOptions(undefined))
   if (!result.ok) {
     for (const d of result.diagnostics) process.stderr.write(formatDiagnostic(d) + '\n')
@@ -36,7 +36,7 @@ export async function compile(command: Extract<Command, { command: 'compile' }>)
 
 /** Compiles every module or none: a lock written beside a module that failed would not describe the source. */
 export async function compileProject(config: Config, { check }: { readonly check: boolean }): Promise<number> {
-  const { formatDiagnostic } = await import('@zodac/frontend')
+  const { formatDiagnostic } = await import('@zodacjs/frontend')
   const compiled = await compileModules(config)
   if (compiled.diagnostics.length > 0) {
     for (const d of compiled.diagnostics) process.stderr.write(formatDiagnostic(d) + '\n')

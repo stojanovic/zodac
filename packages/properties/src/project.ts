@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url'
-import type { AstModule } from '@zodac/frontend'
-import { CALENDAR, calendarFunctions } from '@zodac/frontend/calendar'
+import type { AstModule } from '@zodacjs/frontend'
+import { CALENDAR, calendarFunctions } from '@zodacjs/frontend/calendar'
 import type { Known } from './inputs.ts'
 
 /** A configured module: its TypeScript file, its Lean module name and the AST compiled from the file. */

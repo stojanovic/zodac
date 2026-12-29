@@ -1,4 +1,4 @@
-import { type OrderedMap, elementAt, emptyMap, entries, equals, get, length, range, remove, set, size, slice, sortBy } from '@zodac/stdlib'
+import { type OrderedMap, elementAt, emptyMap, entries, equals, get, length, range, remove, set, size, slice, sortBy } from '@zodacjs/stdlib'
 
 export type Request = {
   readonly id: bigint

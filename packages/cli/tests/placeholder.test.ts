@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
-import { toolProject } from '@zodac/properties/lean-project'
+import { toolProject } from '@zodacjs/properties/lean-project'
 import { beforeAll, expect, test, vi } from 'vitest'
 import { lakeBuild } from '../src/lake.ts'
 import { compileCopy, type Failed, recheck } from '../src/placeholder.ts'

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { Readable } from 'node:stream'
-import { encode, fromJson, toJson, type Value } from '@zodac/codec'
+import { encode, fromJson, toJson, type Value } from '@zodacjs/codec'
 
 /** With `then`, the function's result is a function value, applied to each argument list in turn. */
 export type Call = { readonly function: string; readonly args: readonly Value[]; readonly then?: readonly (readonly Value[])[] }

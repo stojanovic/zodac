@@ -35,7 +35,7 @@ export function incomparable(types: Types, given: Type): Detail {
   return {
     reason: BY_REFERENCE,
     rewrite:
-      'Use equals(a, b) from @zodac/stdlib. Where only one of the two can be null, check it for null first. === and !== compare bigint, boolean, text, a tag, and any of these with null.',
+      'Use equals(a, b) from @zodacjs/stdlib. Where only one of the two can be null, check it for null first. === and !== compare bigint, boolean, text, a tag, and any of these with null.',
   }
 }
 
@@ -47,8 +47,8 @@ export function unfindable(types: Types, element: Type): Detail {
     reason: 'JavaScript finds a record or a list by reference, not by what it holds.',
     rewrite:
       element.kind === 'nullable'
-        ? 'Use some with equals from @zodac/stdlib: xs.some((x) => x !== null && equals(x, y)), where y is not null.'
-        : 'Use some with equals from @zodac/stdlib: xs.some((x) => equals(x, y)).',
+        ? 'Use some with equals from @zodacjs/stdlib: xs.some((x) => x !== null && equals(x, y)), where y is not null.'
+        : 'Use some with equals from @zodacjs/stdlib: xs.some((x) => equals(x, y)).',
   }
 }
 

@@ -21,7 +21,7 @@ const DIAGNOSTICS = {
   },
   S107: {
     reason: 'Loose equality coerces, so it can call two different values equal.',
-    rewrite: 'Use === or !==, and equals from @zodac/stdlib for records and lists.',
+    rewrite: 'Use === or !==, and equals from @zodacjs/stdlib for records and lists.',
   },
   S108: {
     reason:
@@ -38,12 +38,12 @@ const DIAGNOSTICS = {
   },
   S112: {
     reason:
-      'The subset has bigint and boolean values, text ids and fixed text, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, a record taken apart as { a, b }, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, includes, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min, max and the calendar from @zodac/stdlib.',
+      'The subset has bigint and boolean values, text ids and fixed text, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, a record taken apart as { a, b }, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, includes, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min, max and the calendar from @zodacjs/stdlib.',
     rewrite: 'Rewrite it with the constructs listed in the reason.',
   },
   S113: {
-    reason: "Theorem files import only @zodac/stdlib and other theorem files (.theorem.ts, .zodac.ts or .lean.ts), by name, with the file's real extension.",
-    rewrite: "Write import { name } from './other.lean.ts' or from '@zodac/stdlib'.",
+    reason: "Theorem files import only @zodacjs/stdlib and other theorem files (.theorem.ts, .zodac.ts or .lean.ts), by name, with the file's real extension.",
+    rewrite: "Write import { name } from './other.lean.ts' or from '@zodacjs/stdlib'.",
   },
   S114: {
     reason: 'A record value names every field of its declared type once, or spreads one value of that type first and overrides some of its fields.',
@@ -59,7 +59,7 @@ const DIAGNOSTICS = {
   },
   S116: {
     reason:
-      'Names become Lean identifiers: letters and digits with single underscores between them, never a reserved word, a @zodac/stdlib export or a name the Lean semantics defines, imported or not. Names with __ are kept for generated code.',
+      'Names become Lean identifiers: letters and digits with single underscores between them, never a reserved word, a @zodacjs/stdlib export or a name the Lean semantics defines, imported or not. Names with __ are kept for generated code.',
     rewrite: 'Rename it to letters and digits, joined by single underscores, that are not reserved.',
   },
   S118: {
@@ -81,7 +81,7 @@ const DIAGNOSTICS = {
   },
   S127: {
     reason: "An array's length and index are number in JavaScript, and xs[i] is undefined past the end.",
-    rewrite: 'Use length(xs) or elementAt(xs, i) from @zodac/stdlib.',
+    rewrite: 'Use length(xs) or elementAt(xs, i) from @zodacjs/stdlib.',
   },
   S132: {
     reason: 'JavaScript captures the variable, which later assignments change, while the Lean translation captures its value.',
@@ -249,7 +249,7 @@ export const STDLIB_NAMES = new Set([...STDLIB_TYPES, ...STDLIB_FUNCTIONS])
 
 const CALENDAR_TYPES = new Set(['CalendarDate', 'Day'])
 
-/** The calendar of @zodac/stdlib is a theorem file, so its names are like those of any other: free unless a file imports them. */
+/** The calendar of @zodacjs/stdlib is a theorem file, so its names are like those of any other: free unless a file imports them. */
 export const CALENDAR_NAMES = new Set([
   ...CALENDAR_TYPES,
   ...'addDays addMonths addYears dateOf dayInMonth dayOf daysInMonth endOfMonth isLeapYear monthsBetween startOfMonth weekdayOf'.split(' '),
@@ -428,7 +428,7 @@ function checkBrand(a, alias) {
 const isTheoremPath = (source) => /^\.\.?\//.test(source) && THEOREM_SUFFIXES.some((suffix) => source.endsWith(suffix))
 
 const isNamedImport = (node) =>
-  (node.source.value === '@zodac/stdlib' || isTheoremPath(node.source.value)) && node.specifiers.every((specifier) => specifier.type === 'ImportSpecifier')
+  (node.source.value === '@zodacjs/stdlib' || isTheoremPath(node.source.value)) && node.specifiers.every((specifier) => specifier.type === 'ImportSpecifier')
 
 // import {} from 'x' and import 'x' both have no specifiers; only the braces tell them apart.
 const hasBraces = (context, node) =>
@@ -443,7 +443,7 @@ function checkImport(a, node) {
     const { imported, local } = specifier
     // `x as x` is a rename the frontend rejects, so only a specifier whose two names are one token binds the name.
     if (startOf(imported) !== startOf(local)) continue
-    if (node.source.value === '@zodac/stdlib') {
+    if (node.source.value === '@zodacjs/stdlib') {
       if (STDLIB_NAMES.has(local.name)) a.env.stdlib.add(local.name)
       else if (CALENDAR_TYPES.has(local.name)) a.env.types.add(local.name)
       else if (CALENDAR_NAMES.has(local.name)) a.env.functions.add(local.name)

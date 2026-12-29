@@ -65,7 +65,7 @@ test('the reworded codes carry their exact texts', () => {
     },
     S107: {
       reason: 'Loose equality coerces, so it can call two different values equal.',
-      rewrite: 'Use === or !==, and equals from @zodac/stdlib for records and lists.',
+      rewrite: 'Use === or !==, and equals from @zodacjs/stdlib for records and lists.',
     },
     S108: {
       construct:
@@ -76,13 +76,14 @@ test('the reworded codes carry their exact texts', () => {
     },
     S112: {
       reason:
-        'The subset has bigint and boolean values, text ids and fixed text, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, a record taken apart as { a, b }, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, includes, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min, max and the calendar from @zodac/stdlib.',
+        'The subset has bigint and boolean values, text ids and fixed text, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, a record taken apart as { a, b }, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, includes, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min, max and the calendar from @zodacjs/stdlib.',
       rewrite: 'Rewrite it with the constructs listed in the reason.',
     },
     S113: {
-      construct: 'an import other than named imports from @zodac/stdlib or from a relative theorem file, a default or namespace import, or a re-export',
-      reason: "Theorem files import only @zodac/stdlib and other theorem files (.theorem.ts, .zodac.ts or .lean.ts), by name, with the file's real extension.",
-      rewrite: "Write import { name } from './other.lean.ts' or from '@zodac/stdlib'.",
+      construct: 'an import other than named imports from @zodacjs/stdlib or from a relative theorem file, a default or namespace import, or a re-export',
+      reason:
+        "Theorem files import only @zodacjs/stdlib and other theorem files (.theorem.ts, .zodac.ts or .lean.ts), by name, with the file's real extension.",
+      rewrite: "Write import { name } from './other.lean.ts' or from '@zodacjs/stdlib'.",
     },
     S114: {
       construct: 'an object literal that does not list exactly the fields of a declared record type, other than one leading spread of a value of that type',
@@ -191,12 +192,12 @@ test('the codes for loops, accumulators, names and raw array access carry their 
     },
     S116: {
       reason:
-        'Names become Lean identifiers: letters and digits with single underscores between them, never a reserved word, a @zodac/stdlib export or a name the Lean semantics defines, imported or not. Names with __ are kept for generated code.',
+        'Names become Lean identifiers: letters and digits with single underscores between them, never a reserved word, a @zodacjs/stdlib export or a name the Lean semantics defines, imported or not. Names with __ are kept for generated code.',
       rewrite: 'Rename it to letters and digits, joined by single underscores, that are not reserved.',
     },
     S127: {
       reason: "An array's length and index are number in JavaScript, and xs[i] is undefined past the end.",
-      rewrite: 'Use length(xs) or elementAt(xs, i) from @zodac/stdlib.',
+      rewrite: 'Use length(xs) or elementAt(xs, i) from @zodacjs/stdlib.',
     },
   })
 })
@@ -223,7 +224,7 @@ test('diagnostic copies the reason and rewrite from the table', () => {
 test('formatDiagnostic gives one line with location, code, construct, reason and rewrite', () => {
   const d = diagnostic('S110', { file: 'src/p.theorem.ts', line: 12, column: 9 }, '/')
   expect(formatDiagnostic(d)).toBe(
-    'src/p.theorem.ts:12:9 S110 /: Division needs a divisor known not to be zero, and truncates toward zero as JavaScript does. Rewrite: Divide by a literal other than zero or by a NonZero from nonZero(n), or use divide(a, b) and remainder(a, b) from @zodac/stdlib.',
+    'src/p.theorem.ts:12:9 S110 /: Division needs a divisor known not to be zero, and truncates toward zero as JavaScript does. Rewrite: Divide by a literal other than zero or by a NonZero from nonZero(n), or use divide(a, b) and remainder(a, b) from @zodacjs/stdlib.',
   )
 })
 
@@ -245,14 +246,14 @@ test('RESERVED_NAMES holds the Lean and semantics names, not ordinary ones', () 
   expect(RESERVED_NAMES.has('month_totals')).toBe(false)
 })
 
-test('CALENDAR_NAMES is what @zodac/stdlib exports from the calendar, and its AST is the one the Lean was made from', () => {
+test('CALENDAR_NAMES is what @zodacjs/stdlib exports from the calendar, and its AST is the one the Lean was made from', () => {
   const source = fs.readFileSync(path.join(repoRoot, 'packages/stdlib/src/index.ts'), 'utf8')
   const [, listed = ''] = source.match(/^export \{([^}]+)\} from '\.\/calendar\.theorem\.ts'$/m) ?? []
   expect([...CALENDAR_NAMES].sort()).toStrictEqual([...listed.matchAll(/(?:type )?(\w+),/g)].map(([, name]) => name).sort())
   expect(CALENDAR.ast).toStrictEqual(JSON.parse(fs.readFileSync(path.join(repoRoot, 'lean/Zodac/Calendar.ast.json'), 'utf8')))
 })
 
-test('STDLIB_NAMES is exactly what the rest of @zodac/stdlib exports', () => {
+test('STDLIB_NAMES is exactly what the rest of @zodacjs/stdlib exports', () => {
   const [source = ''] = fs.readFileSync(path.join(repoRoot, 'packages/stdlib/src/index.ts'), 'utf8').split(/^export \{/m)
   const exported = [...source.matchAll(/^export (?:declare )?(?:type|function|const|let|class|interface) (\w+)/gm)].map((m) => m[1])
   expect(source).not.toMatch(/^export (?!(?:declare )?(?:type|function|const|let|class|interface) \w)/m)

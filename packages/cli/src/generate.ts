@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import type { AstModule, Diagnostic } from '@zodac/frontend'
+import type { AstModule, Diagnostic } from '@zodacjs/frontend'
 import { type Config, type ConfigModule, checkImportOrder, compileOptions } from './config.ts'
 import { astPath, LEAN_PROGRAM, modulePath, runLake } from './lake.ts'
 
@@ -19,7 +19,7 @@ export type Compiled = { readonly modules: readonly CompiledModule[]; readonly d
 /** Compiles every configured module. A module that was rejected, or imports one that was, is left out of `modules`. */
 export async function compileModules(config: Config): Promise<Compiled> {
   // Loaded here, not at the top: the frontend pulls in the TypeScript compiler, which help never needs.
-  const { compileFiles } = await import('@zodac/frontend')
+  const { compileFiles } = await import('@zodacjs/frontend')
   const { modules: asts, diagnostics } = compileFiles(
     config.modules.map((m) => m.file),
     compileOptions(config),

@@ -3,7 +3,7 @@ import { closeSync, openSync, readSync, writeSync } from 'node:fs'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { isatty } from 'node:tty'
-import { type Call, requestLine } from '@zodac/drt'
+import { type Call, requestLine } from '@zodacjs/drt'
 import {
   type Approval,
   approvedDigest,
@@ -22,7 +22,7 @@ import {
   registryPath,
   renderRegistry,
   signApproval,
-} from '@zodac/governance'
+} from '@zodacjs/governance'
 import type { PropertyRequest } from './args.ts'
 import type { Config } from './config.ts'
 import { readIfExists } from './generate.ts'
@@ -259,7 +259,7 @@ async function heldCases(
   const { module, covers } = facts.entry
   await buildProperties(config, [facts])
   // Loaded here, not at the top: it pulls in the TypeScript compiler, which help never needs.
-  const { describe, loadFunctions, requestsFor, run, withImports } = await import('@zodac/properties')
+  const { describe, loadFunctions, requestsFor, run, withImports } = await import('@zodacjs/properties')
   const theorem = facts.registry.properties[facts.theorems.indexOf(name)]?.theorem ?? name
   const { lean } = config
   const described = describe({ lean, module }).find((entry) => entry.theorem === theorem)

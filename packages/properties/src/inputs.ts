@@ -1,6 +1,6 @@
-import { encode, type Value } from '@zodac/codec'
-import { arbitraryFor, shapesOf, texts, UndrawableError } from '@zodac/drt'
-import type { AstExpr, AstField, AstFunction, AstType, AstTypeDecl } from '@zodac/frontend'
+import { encode, type Value } from '@zodacjs/codec'
+import { arbitraryFor, shapesOf, texts, UndrawableError } from '@zodacjs/drt'
+import type { AstExpr, AstField, AstFunction, AstType, AstTypeDecl } from '@zodacjs/frontend'
 import fc from 'fast-check'
 import type { BinderType, Requests, Spec, Term } from './runner.ts'
 

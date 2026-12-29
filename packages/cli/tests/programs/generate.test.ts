@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { compileFiles, formatDiagnostic } from '@zodac/frontend'
+import { compileFiles, formatDiagnostic } from '@zodacjs/frontend'
 import { afterAll, expect, test } from 'vitest'
 import { generateProgram, SHAPES, SHAPES_PER_PROGRAM } from '../../src/programs/generate.ts'
 import { type Program, printProgram } from '../../src/programs/program.ts'
@@ -16,8 +16,8 @@ const run = (seed: number, count: number): readonly Program[] => Array.from({ le
 const shapesIn = (program: Program): ReadonlySet<string> => new Set(program.functions.map((fn) => fn.shape))
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zodac-generate-'))
-fs.mkdirSync(path.join(dir, 'node_modules/@zodac'), { recursive: true })
-fs.symlinkSync(path.resolve(import.meta.dirname, '../../../stdlib'), path.join(dir, 'node_modules/@zodac/stdlib'))
+fs.mkdirSync(path.join(dir, 'node_modules/@zodacjs'), { recursive: true })
+fs.symlinkSync(path.resolve(import.meta.dirname, '../../../stdlib'), path.join(dir, 'node_modules/@zodacjs/stdlib'))
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
 
 test('SHAPES has every shape once: values, then lists, then texts, then ordinary comparisons', () => {

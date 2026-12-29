@@ -1,4 +1,4 @@
-import { addDays, addMonths, addYears, dateOf, type Day, dayOf, endOfMonth, length, min, range, startOfMonth, weekdayOf } from '@zodac/stdlib'
+import { addDays, addMonths, addYears, dateOf, type Day, dayOf, endOfMonth, length, min, range, startOfMonth, weekdayOf } from '@zodacjs/stdlib'
 import { type Contract, firstPayment, type Frequency, LEAST_PAYMENT, perPeriod } from './pay-rules.theorem.ts'
 
 /** Both days belong to the period. */

@@ -1,5 +1,5 @@
 {
-  "name": "@zodac/lint",
+  "name": "@zodacjs/lint",
   "version": "1.0.0",
   "private": true,
   "description": "Lint rules for Zodac's theorem files, one plugin for ESLint and oxlint.",

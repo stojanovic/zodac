@@ -3,7 +3,7 @@ import path from 'node:path'
 import { expect, test } from 'vitest'
 import { type AstExpr, type CompileResult, compileFile, formatDiagnostic } from '../src/index.ts'
 
-const TYPES = `import { type Brand, length } from '@zodac/stdlib'
+const TYPES = `import { type Brand, length } from '@zodacjs/stdlib'
 export type Id = Brand<string, 'Id'>
 export type Cover = 'all' | 'part' | 'off'
 export type Seat = { readonly kind: 'open' } | { readonly kind: 'worker'; readonly id: Id; readonly n: bigint } | { readonly kind: 'team'; readonly n: bigint; readonly seats: bigint }
@@ -12,7 +12,7 @@ export type Stock = { readonly kind: 'full'; readonly value: bigint } | { readon
 export type Row = { readonly cover: Cover | null; readonly id: Id | null; readonly n: bigint | null; readonly stock: Stock }
 `
 
-// The directory sits inside the package so that @zodac/stdlib resolves through the package's own dependencies.
+// The directory sits inside the package so that @zodacjs/stdlib resolves through the package's own dependencies.
 function compiled(body: string): CompileResult {
   const dir = fs.mkdtempSync(path.join(import.meta.dirname, 'tmp-ordinary-'))
   try {

@@ -30,7 +30,7 @@ export const DIAGNOSTICS = {
   },
   S107: {
     reason: 'Loose equality coerces, so it can call two different values equal.',
-    rewrite: 'Use === or !==, and equals from @zodac/stdlib for records and lists.',
+    rewrite: 'Use === or !==, and equals from @zodacjs/stdlib for records and lists.',
   },
   S108: {
     construct:
@@ -45,7 +45,7 @@ export const DIAGNOSTICS = {
   },
   S110: {
     reason: 'Division needs a divisor known not to be zero, and truncates toward zero as JavaScript does.',
-    rewrite: 'Divide by a literal other than zero or by a NonZero from nonZero(n), or use divide(a, b) and remainder(a, b) from @zodac/stdlib.',
+    rewrite: 'Divide by a literal other than zero or by a NonZero from nonZero(n), or use divide(a, b) and remainder(a, b) from @zodacjs/stdlib.',
   },
   S111: {
     reason: 'Theorem files take only readonly data.',
@@ -53,13 +53,13 @@ export const DIAGNOSTICS = {
   },
   S112: {
     reason:
-      'The subset has bigint and boolean values, text ids and fixed text, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, a record taken apart as { a, b }, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, includes, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min, max and the calendar from @zodac/stdlib.',
+      'The subset has bigint and boolean values, text ids and fixed text, readonly records, arrays and discriminated unions, T | null, Result, brands, OrderedMap, generics, function values, const, a record taken apart as { a, b }, if, ?:, switch, calls to earlier, imported or structurally recursive functions, reduce, map, filter, concat, every, some, includes, record and array spread, for...of loops over let accumulators, and length, elementAt, slice, range, sortBy, equals, emptyMap, get, set, remove, size, entries, uncons, min, max and the calendar from @zodacjs/stdlib.',
     rewrite: 'Rewrite it with the constructs listed in the reason.',
   },
   S113: {
-    construct: 'an import other than named imports from @zodac/stdlib or from a relative theorem file, a default or namespace import, or a re-export',
-    reason: "Theorem files import only @zodac/stdlib and other theorem files (.theorem.ts, .zodac.ts or .lean.ts), by name, with the file's real extension.",
-    rewrite: "Write import { name } from './other.lean.ts' or from '@zodac/stdlib'.",
+    construct: 'an import other than named imports from @zodacjs/stdlib or from a relative theorem file, a default or namespace import, or a re-export',
+    reason: "Theorem files import only @zodacjs/stdlib and other theorem files (.theorem.ts, .zodac.ts or .lean.ts), by name, with the file's real extension.",
+    rewrite: "Write import { name } from './other.lean.ts' or from '@zodacjs/stdlib'.",
   },
   S114: {
     construct: 'an object literal that does not list exactly the fields of a declared record type, other than one leading spread of a value of that type',
@@ -83,7 +83,7 @@ export const DIAGNOSTICS = {
   },
   S116: {
     reason:
-      'Names become Lean identifiers: letters and digits with single underscores between them, never a reserved word, a @zodac/stdlib export or a name the Lean semantics defines, imported or not. Names with __ are kept for generated code.',
+      'Names become Lean identifiers: letters and digits with single underscores between them, never a reserved word, a @zodacjs/stdlib export or a name the Lean semantics defines, imported or not. Names with __ are kept for generated code.',
     rewrite: 'Rename it to letters and digits, joined by single underscores, that are not reserved.',
   },
   S118: {
@@ -121,7 +121,7 @@ export const DIAGNOSTICS = {
   },
   S127: {
     reason: "An array's length and index are number in JavaScript, and xs[i] is undefined past the end.",
-    rewrite: 'Use length(xs) or elementAt(xs, i) from @zodac/stdlib.',
+    rewrite: 'Use length(xs) or elementAt(xs, i) from @zodacjs/stdlib.',
   },
   S128: {
     construct: "retired in phase 4: a loop body's ifs share the rest of the body",

@@ -1,4 +1,4 @@
-import type { AstExpr, AstFunction, AstModule } from '@zodac/frontend'
+import type { AstExpr, AstFunction, AstModule } from '@zodacjs/frontend'
 
 const BIN = { add: '+', sub: '-', mul: '*', div: '/', mod: '%' } as const
 const DIVIDE = { div: '/', mod: '%' } as const
@@ -9,7 +9,7 @@ const CMP = { lt: '<', le: '<=', gt: '>', ge: '>=', eq: '===', ne: '!==' } as co
 type Unions = ReadonlyMap<string, string | undefined>
 
 // The printed module is written outside this package, where the bare specifier would not resolve.
-const STDLIB = import.meta.resolve('@zodac/stdlib')
+const STDLIB = import.meta.resolve('@zodacjs/stdlib')
 
 const IMPORTABLE = ['elementAt', 'equals', 'get', 'max', 'min', 'range', 'remove', 'set', 'slice', 'sortBy', 'uncons'] as const
 type Importable = (typeof IMPORTABLE)[number]

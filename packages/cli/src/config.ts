@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
-import type { AstExpr, AstFunction, AstModule } from '@zodac/frontend'
+import type { AstExpr, AstFunction, AstModule } from '@zodacjs/frontend'
 // The light entry point: the package root loads the TypeScript compiler, which verify never needs.
-import { exprChildren } from '@zodac/frontend/ast'
-import { isShipped } from '@zodac/frontend/calendar'
+import { exprChildren } from '@zodacjs/frontend/ast'
+import { isShipped } from '@zodacjs/frontend/calendar'
 import { MODULE_NAME } from './args.ts'
 
 export type ConfigModule = { readonly file: string; readonly module: string; readonly mustProve: boolean }

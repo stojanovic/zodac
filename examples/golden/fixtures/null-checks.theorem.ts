@@ -1,4 +1,4 @@
-import { type Checked, elementAt, length, min, uncons } from '@zodac/stdlib'
+import { type Checked, elementAt, length, min, uncons } from '@zodacjs/stdlib'
 
 export type Cents = Checked<bigint, 'Cents'>
 export type Fees = { readonly fixed: bigint; readonly extra: bigint | null; readonly waived: boolean }

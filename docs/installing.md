@@ -12,13 +12,13 @@ New to Zodac? [Getting started](getting-started.md) goes from an empty folder to
 ## Install
 
 ```sh
-npm install --save-exact @zodac/stdlib
-npm install --save-dev --save-exact @zodac/cli @zodac/lint
+npm install --save-exact @zodacjs/stdlib
+npm install --save-dev --save-exact @zodacjs/cli @zodacjs/lint
 ```
 
 With pnpm, use `pnpm add -E` and `pnpm add -DE`. All three have to be of one version, so pin it: a new version also needs the steps under [Upgrade](#upgrade).
 
-`@zodac/stdlib` is a normal dependency, because production code imports it. The CLI and the lint plugin are development dependencies.
+`@zodacjs/stdlib` is a normal dependency, because production code imports it. The CLI and the lint plugin are development dependencies.
 
 ## Set up the project
 
@@ -43,7 +43,7 @@ Then run `zodac compile`, `zodac verify` and `zodac drt`, each with `--config zo
 | Zodac's Lean modules, compiled, including the calendar and its proofs | 68 MB |
 | This repository, with its history | about 50 MB |
 
-None of it goes to production. Your code imports only `@zodac/stdlib`, which is 3 KB minified, and a bundler leaves out the functions you don't use.
+None of it goes to production. Your code imports only `@zodacjs/stdlib`, which is 3 KB minified, and a bundler leaves out the functions you don't use.
 
 ## In a container
 
@@ -86,7 +86,7 @@ Before it uses Lean, an installed copy checks that the project has the Lean vers
 ## Upgrade
 
 1. Install the new version of all three packages. [CHANGELOG.md](../CHANGELOG.md) says what changed.
-2. In the same change, set `rev` in `lean/lakefile.toml` to the new commit. It is `lean.rev` in `node_modules/@zodac/cli/dist/release.json`. If the Lean version changed, write `lean.toolchain` from that file into `lean/lean-toolchain`.
+2. In the same change, set `rev` in `lean/lakefile.toml` to the new commit. It is `lean.rev` in `node_modules/@zodacjs/cli/dist/release.json`. If the Lean version changed, write `lean.toolchain` from that file into `lean/lean-toolchain`.
 3. Run `lake update zodac` in `lean/`.
 4. Run `zodac compile --config zodac.config.json`, and commit the result with the changes above.
 

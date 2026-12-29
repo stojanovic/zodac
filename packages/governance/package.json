@@ -1,5 +1,5 @@
 {
-  "name": "@zodac/governance",
+  "name": "@zodacjs/governance",
   "version": "0.0.0",
   "private": true,
   "description": "The property registry, signed approvals and the rules that decide whether a property is approved.",
@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@zodac/codec": "workspace:*",
-    "@zodac/properties": "workspace:*"
+    "@zodacjs/codec": "workspace:*",
+    "@zodacjs/properties": "workspace:*"
   }
 }

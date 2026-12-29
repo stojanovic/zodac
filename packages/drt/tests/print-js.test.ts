@@ -2,8 +2,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { FunctionRef } from '@zodac/codec'
-import type { AstExpr, AstModule, AstType } from '@zodac/frontend'
+import { FunctionRef } from '@zodacjs/codec'
+import type { AstExpr, AstModule, AstType } from '@zodacjs/frontend'
 import { afterAll, expect, test } from 'vitest'
 import { sampleCalls } from '../src/arbitrary.ts'
 import { sampleProgramModule } from '../src/generate.ts'
@@ -377,7 +377,7 @@ const PHASE_THREE: AstModule = {
   ],
 }
 
-const STDLIB = JSON.stringify(import.meta.resolve('@zodac/stdlib'))
+const STDLIB = JSON.stringify(import.meta.resolve('@zodacjs/stdlib'))
 
 const PHASE_THREE_JS = [
   `import { elementAt, equals, get, range, remove, set, slice, sortBy } from ${STDLIB};`,

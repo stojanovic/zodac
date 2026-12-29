@@ -3,7 +3,7 @@ import path from 'node:path'
 import { expect, test } from 'vitest'
 import { compileFile, DIAGNOSTICS } from '../src/index.ts'
 
-const TYPES = `import { type Brand } from '@zodac/stdlib'
+const TYPES = `import { type Brand } from '@zodacjs/stdlib'
 export type Scope = { readonly kind: 'guest' } | { readonly kind: 'member'; readonly id: bigint } | { readonly kind: 'owner'; readonly id: bigint; readonly since: bigint }
 export type Box = { readonly scope: Scope }
 export type Mixed = { readonly kind: 'a'; readonly v: bigint } | { readonly kind: 'b'; readonly v: boolean }
@@ -103,12 +103,12 @@ test('S107 on a strict comparison and on includes does not speak of loose equali
   const [code, reason, rewrite] = message(f('a: Box, b: Box', 'boolean', 'return a === b'))
   expect([code, reason]).toEqual(['S107', 'JavaScript compares records, lists and functions by reference, not by what they hold.'])
   expect(rewrite).toBe(
-    'Use equals(a, b) from @zodac/stdlib. Where only one of the two can be null, check it for null first. === and !== compare bigint, boolean, text, a tag, and any of these with null.',
+    'Use equals(a, b) from @zodacjs/stdlib. Where only one of the two can be null, check it for null first. === and !== compare bigint, boolean, text, a tag, and any of these with null.',
   )
   expect(message(f('as: readonly Box[], b: Box', 'boolean', 'return as.includes(b)'))).toEqual([
     'S107',
     'JavaScript finds a record or a list by reference, not by what it holds.',
-    'Use some with equals from @zodac/stdlib: xs.some((x) => equals(x, y)).',
+    'Use some with equals from @zodacjs/stdlib: xs.some((x) => equals(x, y)).',
   ])
   expect(message(f('a: bigint', 'boolean', 'return a === null'))).toEqual([
     'S107',
@@ -126,7 +126,7 @@ test('S116 on a name that is taken says so', () => {
   ])
   const reason = (name: string) => message(f(`${name}: bigint`, 'bigint', `return ${name}`))[1]
   expect(reason('until')).toBe('`until` is a word Lean keeps for itself.')
-  expect(reason('length')).toBe('`length` is a name of @zodac/stdlib, and taken in every theorem file.')
+  expect(reason('length')).toBe('`length` is a name of @zodacjs/stdlib, and taken in every theorem file.')
   expect(reason('limit')).toBe('`limit` is a name the generated Lean uses itself.')
   expect(reason('a__b')).toBe(DIAGNOSTICS.S116.reason)
 })

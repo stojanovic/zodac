@@ -41,7 +41,7 @@ const SAMPLE = [
 ].join('\n')
 
 const LOOPS = [
-  "import { elementAt, length, range } from '@zodac/stdlib'",
+  "import { elementAt, length, range } from '@zodacjs/stdlib'",
   '',
   'export function loops(xs: readonly bigint[], ys: readonly bigint[]): bigint {',
   '  let total = 0n',
@@ -70,7 +70,7 @@ const REJECTED_LOOPS = [
 ].join('\n')
 
 const ACCEPTED = [
-  "import { divide } from '@zodac/stdlib'",
+  "import { divide } from '@zodacjs/stdlib'",
   '',
   "type Figure = { readonly kind: 'circle'; readonly r: bigint } | { readonly kind: 'square'; readonly s: bigint }",
   '',
@@ -111,15 +111,15 @@ const EXPECTED_LOOPS = [
 
 type SampleFiles = { readonly name?: string; readonly others?: Readonly<Record<string, string>> }
 
-// The frontend type-checks the sample, so it needs an ES module package that resolves @zodac/stdlib.
+// The frontend type-checks the sample, so it needs an ES module package that resolves @zodacjs/stdlib.
 function writeSample(source = SAMPLE, { name = 'sample.theorem.ts', others = {} }: SampleFiles = {}): string {
   const dir = mkdtempSync(join(tmpdir(), 'zodac-lint-'))
   const file = join(dir, name)
   writeFileSync(file, source)
   for (const [other, text] of Object.entries(others)) writeFileSync(join(dir, other), text)
   writeFileSync(join(dir, 'package.json'), '{ "type": "module" }\n')
-  mkdirSync(join(dir, 'node_modules/@zodac'), { recursive: true })
-  symlinkSync(join(repo, 'packages/stdlib'), join(dir, 'node_modules/@zodac/stdlib'), 'dir')
+  mkdirSync(join(dir, 'node_modules/@zodacjs'), { recursive: true })
+  symlinkSync(join(repo, 'packages/stdlib'), join(dir, 'node_modules/@zodacjs/stdlib'), 'dir')
   return file
 }
 
@@ -183,7 +183,7 @@ test('a .theorem.ts, .zodac.ts or .lean.ts file is a theorem file, and the confi
   }
 })
 
-test('booleans, division, null, string tags and @zodac/stdlib imports give no report in either linter', async () => {
+test('booleans, division, null, string tags and @zodacjs/stdlib imports give no report in either linter', async () => {
   const file = writeSample(ACCEPTED)
   expect(await eslintReports(file)).toEqual([])
   expect(oxlintReports(file)).toEqual([])
@@ -221,7 +221,7 @@ test('a loop body with twelve ifs gives no report in either linter, and the fron
 }, 30_000)
 
 const NAMES = [
-  "import { sortBy } from '@zodac/stdlib'",
+  "import { sortBy } from '@zodacjs/stdlib'",
   '',
   "export type Two__parts = { readonly kind: 'two words'; readonly match: bigint; readonly rec: bigint }",
   '',
@@ -330,7 +330,7 @@ const RETURNS = [
 ]
 
 const CALLS = [
-  "import { type Checked, length } from '@zodac/stdlib'",
+  "import { type Checked, length } from '@zodacjs/stdlib'",
   '',
   'export function early(xs: readonly bigint[]): bigint {',
   '  return later(xs) + (length)(xs)',
@@ -379,7 +379,7 @@ const RECURSIVE_UNION = [
 ]
 
 const DECLARATIONS = [
-  "import { type Result, length, ok, sortBy } from '@zodac/stdlib'",
+  "import { type Result, length, ok, sortBy } from '@zodacjs/stdlib'",
   '',
   "export type Item = { readonly kind: 'small'; readonly amount: bigint } | { readonly kind: 'large'; readonly weight: bigint }",
   '',
@@ -424,7 +424,7 @@ const IMPORTS = [
   "import { type Pair, pick } from './pick.theorem.ts'",
   "import { twice } from './twice.zodac.ts'",
   "import type { Unit } from './unit.lean.ts'",
-  "import { length } from '@zodac/stdlib'",
+  "import { length } from '@zodacjs/stdlib'",
   "import halve from './halve.theorem.ts'",
   "import * as both from './twice.zodac.ts'",
   "import './unit.lean.ts'",
@@ -439,10 +439,10 @@ const IMPORTS = [
 ]
 
 const STDLIB_IMPORTS = [
-  "import * as lib from '@zodac/stdlib'",
-  "import '@zodac/stdlib'",
-  "import {} from '@zodac/stdlib'",
-  "import { addMonths, type Day, length } from '@zodac/stdlib'",
+  "import * as lib from '@zodacjs/stdlib'",
+  "import '@zodacjs/stdlib'",
+  "import {} from '@zodacjs/stdlib'",
+  "import { addMonths, type Day, length } from '@zodacjs/stdlib'",
   '',
   'export function count(xs: readonly bigint[]): bigint {',
   '  return length(xs)',
@@ -670,12 +670,12 @@ const SAMPLES: readonly Sample[] = [
     ],
   },
   {
-    name: 'S113 at a namespace or side-effect import of @zodac/stdlib, not at a named or empty named one',
+    name: 'S113 at a namespace or side-effect import of @zodacjs/stdlib, not at a named or empty named one',
     source: STDLIB_IMPORTS,
     matchesFrontend: true,
     expected: [
-      expected('1:1 subset/no-imports', 'S113', "import * as lib from '@zodac/stdlib'"),
-      expected('2:1 subset/no-imports', 'S113', "import '@zodac/stdlib'"),
+      expected('1:1 subset/no-imports', 'S113', "import * as lib from '@zodacjs/stdlib'"),
+      expected('2:1 subset/no-imports', 'S113', "import '@zodacjs/stdlib'"),
     ],
   },
   {
@@ -868,7 +868,7 @@ for (const sample of SAMPLES) {
   }, 30_000)
 }
 
-test('the reserved and @zodac/stdlib names are the frontend names exactly, each listed once', () => {
+test('the reserved and @zodacjs/stdlib names are the frontend names exactly, each listed once', () => {
   expect(RESERVED_NAMES).toEqual(FRONTEND_RESERVED)
   expect(LEAN_TOKENS).toEqual(FRONTEND_TOKENS)
   expect(STDLIB_NAMES).toEqual(FRONTEND_STDLIB)

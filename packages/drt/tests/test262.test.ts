@@ -1,8 +1,8 @@
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
-import { encode } from '@zodac/codec'
-import { compileFile } from '@zodac/frontend'
+import { encode } from '@zodacjs/codec'
+import { compileFile } from '@zodacjs/frontend'
 import { expect, test } from 'vitest'
 import { runLean } from '../src/run-lean.ts'
 

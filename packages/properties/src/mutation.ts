@@ -1,7 +1,7 @@
-import { type AstExpr, type AstModule, type AstTypeDecl, exprChildren } from '@zodac/frontend'
+import { type AstExpr, type AstModule, type AstTypeDecl, exprChildren } from '@zodacjs/frontend'
 import { drawRequests, type ModuleInputs } from './inputs.ts'
 import { type CompiledMutant, compileMutants, loadMutant, type SourceMutant } from './mutants.ts'
-import { CALENDAR } from '@zodac/frontend/calendar'
+import { CALENDAR } from '@zodacjs/frontend/calendar'
 import { loadFunctions, sourceModule, type SourceModule, usesCalendar, withImports } from './project.ts'
 import { describe, mutate, type Mutant, type MutantResult, type Spec } from './runner.ts'
 

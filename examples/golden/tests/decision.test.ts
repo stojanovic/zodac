@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { runEndToEnd } from '@zodac/drt'
-import { compileFile, formatDiagnostic } from '@zodac/frontend'
-import type { NonZero } from '@zodac/stdlib'
+import { runEndToEnd } from '@zodacjs/drt'
+import { compileFile, formatDiagnostic } from '@zodacjs/frontend'
+import type { NonZero } from '@zodacjs/stdlib'
 import { expect, test } from 'vitest'
 import { averageAmount, budgetUsedBasisPoints, decide, validate, type Cents, type Request, type RequestId } from '../src/decision.theorem.ts'
 

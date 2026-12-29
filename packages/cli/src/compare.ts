@@ -4,7 +4,7 @@ import { availableParallelism } from 'node:os'
 import { join, parse, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { inspect } from 'node:util'
-import type { Example, PortReport } from '@zodac/drt/port'
+import type { Example, PortReport } from '@zodacjs/drt/port'
 import type { Command } from './args.ts'
 
 /** How many items of a list the screen shows. A report file has them all. */
@@ -113,7 +113,7 @@ export async function compareFiles(command: Compare): Promise<number> {
   if (!existsSync(path)) throw new Error(`there is no file ${file}`)
   if (seeds > 1) return compareSeeds(command)
   // Loaded here, not at the top: it pulls in fast-check, which help never needs.
-  const { comparePort, comparisonOf } = await import('@zodac/drt/port')
+  const { comparePort, comparisonOf } = await import('@zodacjs/drt/port')
   const { comparison } = (await import(pathToFileURL(path).href)) as { readonly comparison?: unknown }
   const progress = (done: number) => void process.stderr.write(`${done} of ${runs} random inputs compared\n`)
   const report = comparePort(comparisonOf(comparison), { runs, seed: seed ?? newSeed(), progress })

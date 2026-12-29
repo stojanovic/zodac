@@ -1,6 +1,6 @@
 import fc from 'fast-check'
-import type { AstExpr, AstFunction, AstModule, AstType, AstTypeDecl } from '@zodac/frontend'
-import { decode, encode, FunctionRef, type Value } from '@zodac/codec'
+import type { AstExpr, AstFunction, AstModule, AstType, AstTypeDecl } from '@zodacjs/frontend'
+import { decode, encode, FunctionRef, type Value } from '@zodacjs/codec'
 import { describe, expect, test } from 'vitest'
 import { argumentsFor, arbitraryFor, sampleCalls, TEXT_IDS } from '../src/arbitrary.ts'
 import { BOX, BOX_DECL, createPool } from '../src/pool.ts'

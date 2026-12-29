@@ -1,4 +1,4 @@
-import { type Brand, type Checked, type DivisionByZero, type NonZero, type Result, divide, err, ok } from '@zodac/stdlib'
+import { type Brand, type Checked, type DivisionByZero, type NonZero, type Result, divide, err, ok } from '@zodacjs/stdlib'
 
 export type Cents = Checked<bigint, 'Cents'>
 

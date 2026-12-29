@@ -4,7 +4,7 @@ import { expect, test } from 'vitest'
 import type { AstExpr, AstFunction } from '../src/ast.ts'
 import { compileFile, type CompileResult } from '../src/index.ts'
 
-const TYPES = `import { type Brand, uncons } from '@zodac/stdlib'
+const TYPES = `import { type Brand, uncons } from '@zodacjs/stdlib'
 export type State = 'open' | 'closed'
 export type Line = { readonly price: bigint; readonly count: bigint; readonly state: State }
 export type Order = { readonly lines: readonly Line[]; readonly credit: bigint | null; readonly first: Line }
@@ -177,7 +177,7 @@ test('a constant guards a recursion as its literal does', () => {
 })
 
 test('an entry of a map is taken apart like a record', () => {
-  const imported = "import { entries, type OrderedMap } from '@zodac/stdlib'\n"
+  const imported = "import { entries, type OrderedMap } from '@zodacjs/stdlib'\n"
   const body = 'return entries(m).reduce((sum: bigint, { key, value }) => sum + key * value, 0n)'
   expect(rejected(imported + f('m: OrderedMap<bigint>', 'bigint', body))).toEqual([])
 })
@@ -197,8 +197,8 @@ test.each([
 })
 
 test.each([
-  ['Math.min(a, b)', 'min(a, b) from @zodac/stdlib'],
-  ['Math.max(1n, b)', 'max(a, b) from @zodac/stdlib'],
+  ['Math.min(a, b)', 'min(a, b) from @zodacjs/stdlib'],
+  ['Math.max(1n, b)', 'max(a, b) from @zodacjs/stdlib'],
   ['Math.abs(a - b)', '-n : n'],
   ['Math.floor(a)', 'a / b'],
   ['Math.sqrt(a)', 'outside the theorem file'],
@@ -210,7 +210,7 @@ test.each([
 
 test('Math on numbers names what to write too, and another TypeScript error keeps its own text', () => {
   const found = rejected(f('a: number, b: number', 'number', 'return Math.min(a, b)'))
-  expect(found.find(([code]) => code === 'S108')?.[1]).toContain('min(a, b) from @zodac/stdlib')
+  expect(found.find(([code]) => code === 'S108')?.[1]).toContain('min(a, b) from @zodacjs/stdlib')
   expect(rejected(f('a: bigint', 'number', 'return Math.min(missing, 1)'))).toEqual([['S100', 'Fix the TypeScript error first.']])
 })
 

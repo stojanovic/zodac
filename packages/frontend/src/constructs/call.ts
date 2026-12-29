@@ -359,7 +359,7 @@ function otherMethod(name: string | undefined, args: readonly ts.Expression[]): 
     return {
       reason: 'A comparison function can put items in an order that depends on the engine.',
       rewrite:
-        'Sort by a whole number with sortBy(xs, (x) => x.day) from @zodac/stdlib, which keeps the order of equal items. For the other direction, negate it.',
+        'Sort by a whole number with sortBy(xs, (x) => x.day) from @zodacjs/stdlib, which keeps the order of equal items. For the other direction, negate it.',
     }
   }
   if (name === 'forEach') {

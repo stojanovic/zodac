@@ -2,8 +2,8 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { runEndToEnd } from '@zodac/drt'
-import { runSemantics } from '@zodac/drt/semantics'
+import { runEndToEnd } from '@zodacjs/drt'
+import { runSemantics } from '@zodacjs/drt/semantics'
 import { loadApproved, loadRecorded, PORT, replay, unapproved } from '../replay/replay.ts'
 
 const LEAN = fileURLToPath(new URL('../../../lean/', import.meta.url))

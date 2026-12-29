@@ -4,7 +4,7 @@ import type { Detail } from '../diagnostics.ts'
 const REASON = 'Math works with number, and a theorem file has only whole numbers, as bigint.'
 
 function rewriteOf(name: string): string {
-  if (name === 'min' || name === 'max') return `Write ${name}(a, b) from @zodac/stdlib. For three values, write ${name}(a, ${name}(b, c)).`
+  if (name === 'min' || name === 'max') return `Write ${name}(a, b) from @zodacjs/stdlib. For three values, write ${name}(a, ${name}(b, c)).`
   if (name === 'abs') return 'Write n < 0n ? -n : n.'
   if (['trunc', 'floor', 'ceil', 'round'].includes(name)) {
     return 'Write a / b, which already drops the rest, toward zero. To round up numbers that are not negative, write (a + b - 1n) / b.'

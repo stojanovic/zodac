@@ -1,5 +1,5 @@
 // refused: checkBonus: Lean accepts the proof and the checker does not: statement differs from the expected statement
-import { min } from '@zodac/stdlib'
+import { min } from '@zodacjs/stdlib'
 
 export function checkBonus<T>(catalog: readonly T[], fixedBid: (cost: T) => bigint, shift: bigint): bigint {
   return catalog.reduce((rate, cost) => min(rate, (fixedBid(cost) * shift)), 8n)

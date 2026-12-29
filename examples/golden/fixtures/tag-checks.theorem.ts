@@ -1,4 +1,4 @@
-import { length } from '@zodac/stdlib'
+import { length } from '@zodacjs/stdlib'
 export type Scope = { readonly kind: 'all' } | { readonly kind: 'category'; readonly id: bigint } | { readonly kind: 'medical'; readonly level: bigint }
 export type Status = { readonly kind: 'active' } | { readonly kind: 'lifted'; readonly day: bigint }
 export type Hold = { readonly scope: Scope; readonly status: Status; readonly rank: bigint }

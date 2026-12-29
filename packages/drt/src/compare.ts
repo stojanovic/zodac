@@ -1,4 +1,4 @@
-import { decode, encode } from '@zodac/codec'
+import { decode, encode } from '@zodacjs/codec'
 import type { Call, Outcome } from './protocol.ts'
 
 export type Disagreement = {

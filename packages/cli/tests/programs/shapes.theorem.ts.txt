@@ -18,7 +18,7 @@ import {
   set,
   sortBy,
   uncons,
-} from '@zodac/stdlib'
+} from '@zodacjs/stdlib'
 
 export type Status = { readonly kind: 'active' } | { readonly kind: 'closed' }
 export type Discount = { readonly kind: 'nothing' } | { readonly kind: 'fixed'; readonly amount: bigint } | { readonly kind: 'percent'; readonly points: bigint; readonly ceiling: bigint }

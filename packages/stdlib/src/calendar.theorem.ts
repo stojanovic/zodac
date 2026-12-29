@@ -1,4 +1,4 @@
-import type { Brand } from '@zodac/stdlib'
+import type { Brand } from '@zodacjs/stdlib'
 
 /** A date without a time or a time zone: the number of days since 1 January 1970. */
 export type Day = Brand<bigint, 'Day'>

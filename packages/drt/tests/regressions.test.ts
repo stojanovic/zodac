@@ -1,8 +1,8 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { FunctionRef } from '@zodac/codec'
-import type { AstFunction } from '@zodac/frontend'
+import { FunctionRef } from '@zodacjs/codec'
+import type { AstFunction } from '@zodacjs/frontend'
 import { describe, expect, test } from 'vitest'
 import { loadRegressions, saveRegressions } from '../src/regressions.ts'
 

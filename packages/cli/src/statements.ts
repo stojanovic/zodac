@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { AstModule } from '@zodac/frontend'
+import type { AstModule } from '@zodacjs/frontend'
 import { readIfExists } from './generate.ts'
 import { type LakeRun, type LeanError, modulePath } from './lake.ts'
 import type { Verdict } from './report.ts'

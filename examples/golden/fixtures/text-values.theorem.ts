@@ -1,4 +1,4 @@
-import { type Brand, elementAt, emptyMap, equals, err, get, length, ok, type OrderedMap, type Result, set, uncons } from '@zodac/stdlib'
+import { type Brand, elementAt, emptyMap, equals, err, get, length, ok, type OrderedMap, type Result, set, uncons } from '@zodacjs/stdlib'
 export type WorkerId = Brand<string, 'WorkerId'>
 export type State = 'open' | 'in-progress' | 'people:read' | '2xx' | 'not "found"' | 'done'
 export type Kind = 'medical' | 'payroll' | 'encode' | 'State' | '🙂'

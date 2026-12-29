@@ -1,4 +1,4 @@
-// Candidate @zodac/stdlib: the whole package, as small as it must stay (it runs in production).
+// Candidate @zodacjs/stdlib: the whole package, as small as it must stay (it runs in production).
 declare const brand: unique symbol
 
 export type Brand<T, Name extends string> = T & { readonly [brand]: Name }

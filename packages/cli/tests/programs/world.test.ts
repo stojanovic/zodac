@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { compileFiles, formatDiagnostic, RESERVED_NAMES } from '@zodac/frontend'
+import { compileFiles, formatDiagnostic, RESERVED_NAMES } from '@zodacjs/frontend'
 import { afterAll, expect, test } from 'vitest'
 import { type FunctionDecl, type Program, printProgram, type Type, typeText } from '../../src/programs/program.ts'
 import { type Random, randomFrom } from '../../src/programs/random.ts'
@@ -14,8 +14,8 @@ const nullable = (of: Type): Type => ({ kind: 'nullable', of })
 const array = (of: Type): Type => ({ kind: 'array', of })
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zodac-world-'))
-fs.mkdirSync(path.join(dir, 'node_modules/@zodac'), { recursive: true })
-fs.symlinkSync(path.resolve(import.meta.dirname, '../../../stdlib'), path.join(dir, 'node_modules/@zodac/stdlib'))
+fs.mkdirSync(path.join(dir, 'node_modules/@zodacjs'), { recursive: true })
+fs.symlinkSync(path.resolve(import.meta.dirname, '../../../stdlib'), path.join(dir, 'node_modules/@zodacjs/stdlib'))
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
 
 function reports(programs: readonly Program[]): readonly string[] {

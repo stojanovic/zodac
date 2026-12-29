@@ -4,7 +4,7 @@ import type { Command } from './args.ts'
 import { announcedNodes } from './nodes.ts'
 
 export async function semantics(command: Extract<Command, { command: 'semantics' }>): Promise<number> {
-  const { runSemantics } = await import('@zodac/drt/semantics')
+  const { runSemantics } = await import('@zodacjs/drt/semantics')
   const seed = command.seed ?? Math.floor(Math.random() * 2 ** 31)
   process.stdout.write(`seed ${seed}\n`)
   const leanProject = resolve(command.leanProject)

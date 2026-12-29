@@ -1,4 +1,4 @@
-# @zodac/lint
+# @zodacjs/lint
 
 Reports code Zodac cannot translate while you type, with the same codes and rewrites as `zodac compile`. One plugin works in ESLint and in oxlint. Use the one your project already has.
 
@@ -10,7 +10,7 @@ ESLint 10 with a flat config, and `@typescript-eslint/parser` to read TypeScript
 
 ```js eslint.config.mjs
 import parser from '@typescript-eslint/parser'
-import zodac, { recommended, THEOREM_SUFFIXES } from '@zodac/lint'
+import zodac, { recommended, THEOREM_SUFFIXES } from '@zodacjs/lint'
 
 export default [
   {
@@ -29,10 +29,10 @@ The plugin's key must be `subset`, because the rule names in `recommended` start
 oxlint reads TypeScript itself, so it needs no parser. Use a TypeScript config, `oxlint.config.ts`, so that the rule list can be imported:
 
 ```ts oxlint.config.ts
-import { recommended, THEOREM_SUFFIXES } from '@zodac/lint'
+import { recommended, THEOREM_SUFFIXES } from '@zodacjs/lint'
 
 export default {
-  jsPlugins: ['@zodac/lint'],
+  jsPlugins: ['@zodacjs/lint'],
   overrides: [
     {
       files: THEOREM_SUFFIXES.map((suffix) => `**/*${suffix}`),

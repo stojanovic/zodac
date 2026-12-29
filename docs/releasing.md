@@ -12,7 +12,7 @@ A project gets Zodac's Lean code from the commit a release was packed from, and 
 
 ## Publish
 
-For the first release only: sign in at [npmjs.com](https://www.npmjs.com), turn on two-factor authentication, and create the organization `zodac`. The names of the packages start with it.
+For the first release only: sign in at [npmjs.com](https://www.npmjs.com), turn on two-factor authentication, and create the organization `zodacjs`. The names of the packages start with it, because `zodac` was taken.
 
 ```sh
 npm login

@@ -1,4 +1,4 @@
-import { min } from '@zodac/stdlib'
+import { min } from '@zodacjs/stdlib'
 import { isAmount } from './money.lean.ts'
 
 export type PlanRules = {

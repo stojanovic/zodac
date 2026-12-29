@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { compileFiles, formatDiagnostic } from '@zodac/frontend'
+import { compileFiles, formatDiagnostic } from '@zodacjs/frontend'
 import { afterAll, expect } from 'vitest'
 import { type FunctionDecl, type Program, printProgram } from '../../src/programs/program.ts'
 import { randomFrom } from '../../src/programs/random.ts'
@@ -25,8 +25,8 @@ type Fixture = {
 /** `label` keeps the random programs of one test file apart from those of another. */
 export function fixtureFor(shapes: readonly ShapeWriter[], label: string): Fixture {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zodac-shapes-'))
-  fs.mkdirSync(path.join(dir, 'node_modules/@zodac'), { recursive: true })
-  fs.symlinkSync(path.resolve(import.meta.dirname, '../../../stdlib'), path.join(dir, 'node_modules/@zodac/stdlib'))
+  fs.mkdirSync(path.join(dir, 'node_modules/@zodacjs'), { recursive: true })
+  fs.symlinkSync(path.resolve(import.meta.dirname, '../../../stdlib'), path.join(dir, 'node_modules/@zodacjs/stdlib'))
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
 
   const writer = (shape: string): ShapeWriter => {

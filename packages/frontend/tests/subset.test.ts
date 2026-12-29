@@ -5,7 +5,7 @@ import type { AstTypeDecl } from '../src/ast.ts'
 import { LEAN_TOKENS } from '../src/diagnostics.ts'
 import { type AstExpr, type AstModule, type CompileResult, compileFile, formatDiagnostic } from '../src/index.ts'
 
-// The directory sits inside the package so that @zodac/stdlib resolves through the package's own dependencies.
+// The directory sits inside the package so that @zodacjs/stdlib resolves through the package's own dependencies.
 function compileSource(source: string, siblings: Readonly<Record<string, string>> = {}): CompileResult {
   const dir = fs.mkdtempSync(path.join(import.meta.dirname, 'tmp-subset-'))
   try {
@@ -159,7 +159,7 @@ test('every Lean token is a field name, in a record and in a variant', () => {
 })
 
 const tagged = lines("export type U = { readonly kind: 'a'; readonly n: bigint } | { readonly kind: 'b'; readonly m: bigint }")
-const resultImport = lines("import type { Result } from '@zodac/stdlib'")
+const resultImport = lines("import type { Result } from '@zodacjs/stdlib'")
 
 // The renderer moves the name of a field out of the way of a local.
 const captures: readonly { readonly name: string; readonly source: string }[] = [
@@ -269,7 +269,7 @@ const captures: readonly { readonly name: string; readonly source: string }[] = 
     name: 'a name that is a field of another variant, outside a narrowed arm, or in the default',
     source: lines(
       tagged.trimEnd(),
-      "import type { Result } from '@zodac/stdlib'",
+      "import type { Result } from '@zodacjs/stdlib'",
       'export function f(on: U, r: Result<bigint, bigint>): bigint {',
       '  const value = 2n',
       '  if (!r.ok) {',
@@ -334,7 +334,7 @@ test.each(['n >= -100n', '-5n < n && !(n > -1n)', 'n === 0n || n !== -3n'])('a c
 
 test('a callback body has the type it returns, not the type of its const', () => {
   const source = lines(
-    "import { elementAt } from '@zodac/stdlib'",
+    "import { elementAt } from '@zodacjs/stdlib'",
     'export function f(xs: readonly bigint[], ks: readonly bigint[]): readonly bigint[] {',
     '  const found = ks.map((k) => {',
     '    const x = elementAt(xs, k)',
@@ -607,7 +607,7 @@ test.each([
     'export function f(a: OrderedMap<bigint>, b: OrderedMap<bigint>): bigint {\n  const m: OrderedMap<bigint> = entries(a).concat(entries(b))\n  return size(m)\n}',
   ],
 ])('an array of entries in place of an OrderedMap is S112: %s', (_, body) => {
-  const source = lines("import { type OrderedMap, entries, size, sortBy } from '@zodac/stdlib'", body)
+  const source = lines("import { type OrderedMap, entries, size, sortBy } from '@zodacjs/stdlib'", body)
   expect(found(compileSource(source))).toStrictEqual(['S112:3'])
 })
 
@@ -913,7 +913,7 @@ test('a field of the variant that is left is S112 in a function value, which kee
 
 test('a type alias named like a library type is S116, so a user NonZero cannot pass for the checked one', () => {
   const source = lines(
-    "import { type Brand, nonZero } from '@zodac/stdlib'",
+    "import { type Brand, nonZero } from '@zodacjs/stdlib'",
     "export type NonZero = Brand<bigint, 'NonZero'>",
     'export function f(a: bigint, xs: readonly bigint[]): bigint {',
     '  const nz = nonZero(1n)',
@@ -949,7 +949,7 @@ test('a conditional joining a narrowed variable with an unnarrowed one does not 
 test('ok and err take the expected result type, and if (!r.ok) is matchResult with the branches swapped', () => {
   const r = { kind: 'var', name: 'r' } as const
   const source = lines(
-    "import { type Result, ok, err } from '@zodac/stdlib'",
+    "import { type Result, ok, err } from '@zodacjs/stdlib'",
     'export function check(a: bigint): Result<bigint, bigint> {',
     '  return a > 0n ? ok(a) : err(0n - a)',
     '}',
@@ -975,7 +975,7 @@ test('/ and % by a NonZero are bin, nonZero is a checked cast, and remainder is 
   const d = { kind: 'var', name: 'd' } as const
   const n = { kind: 'var', name: 'n' } as const
   const source = lines(
-    "import { type DivisionByZero, type NonZero, type Result, nonZero, remainder } from '@zodac/stdlib'",
+    "import { type DivisionByZero, type NonZero, type Result, nonZero, remainder } from '@zodacjs/stdlib'",
     'export function f(a: bigint, d: NonZero): bigint {',
     '  return a / d - a % d',
     '}',
@@ -1001,7 +1001,7 @@ test('/ and % by a NonZero are bin, nonZero is a checked cast, and remainder is 
 test('a cast to an unchecked brand is cast, and the checked brand takes its check from its one constructor', () => {
   const n = { kind: 'var', name: 'n' } as const
   const source = lines(
-    "import type { Brand, Checked } from '@zodac/stdlib'",
+    "import type { Brand, Checked } from '@zodacjs/stdlib'",
     "export type Id = Brand<bigint, 'Id'>",
     "export type Pos = Checked<bigint, 'Pos'>",
     'export function pos(n: bigint): Pos | null {',
@@ -1093,7 +1093,7 @@ test('!== on the tag in ?: puts the else branch in the arm', () => {
 
 test('a value from a nullable brand branch and a bigint branch is a nullable bigint', () => {
   const source = lines(
-    "import type { Brand } from '@zodac/stdlib'",
+    "import type { Brand } from '@zodacjs/stdlib'",
     "export type Id = Brand<bigint, 'Id'>",
     'export function f(c: boolean, x: Id | null, y: bigint): bigint | null {',
     '  const z = c ? x : y',
@@ -1103,7 +1103,7 @@ test('a value from a nullable brand branch and a bigint branch is a nullable big
   expect(bodyOf(source, 'f')).toMatchObject({ kind: 'let', name: 'z', type: { kind: 'nullable', inner: { kind: 'int' } } })
 })
 
-const checkedPos = lines("import type { Checked } from '@zodac/stdlib'", "export type Pos = Checked<bigint, 'Pos'>")
+const checkedPos = lines("import type { Checked } from '@zodacjs/stdlib'", "export type Pos = Checked<bigint, 'Pos'>")
 const posConstructor = lines('export function pos(n: bigint): Pos | null {', '  return n > 0n ? (n as Pos) : null', '}')
 
 const positioned: readonly { readonly name: string; readonly source: string; readonly diagnostics: readonly string[] }[] = [
@@ -1180,7 +1180,7 @@ const positioned: readonly { readonly name: string; readonly source: string; rea
   },
   {
     name: 'S112 for reading ok as a value rather than testing it',
-    source: lines("import type { Result } from '@zodac/stdlib'", 'export function f(r: Result<bigint, bigint>): boolean {', '  return r.ok', '}'),
+    source: lines("import type { Result } from '@zodacjs/stdlib'", 'export function f(r: Result<bigint, bigint>): boolean {', '  return r.ok', '}'),
     diagnostics: ['S112:3:10'],
   },
   {
@@ -1352,7 +1352,7 @@ test.each([
   {
     name: 'a cast',
     source: lines(
-      "import type { Brand } from '@zodac/stdlib'",
+      "import type { Brand } from '@zodacjs/stdlib'",
       "export type Id = Brand<bigint, 'Id'>",
       shape.trimEnd(),
       circleArm('s: Figure): Id', '(s.r as Id)', '(0n as Id)'),
@@ -1372,24 +1372,24 @@ test.each([
   },
   {
     name: '/ and % by a NonZero',
-    source: lines("import type { NonZero } from '@zodac/stdlib'", shape.trimEnd(), circleArm('s: Figure, d: NonZero): bigint', 's.r / d + s.r % d', '0n')),
+    source: lines("import type { NonZero } from '@zodacjs/stdlib'", shape.trimEnd(), circleArm('s: Figure, d: NonZero): bigint', 's.r / d + s.r % d', '0n')),
   },
   {
     name: 'divide',
     source: lines(
-      "import { type DivisionByZero, type Result, divide } from '@zodac/stdlib'",
+      "import { type DivisionByZero, type Result, divide } from '@zodacjs/stdlib'",
       shape.trimEnd(),
       circleArm('s: Figure): Result<bigint, DivisionByZero>', 'divide(s.r, s.r)', 'divide(0n, 1n)'),
     ),
   },
   {
     name: 'nonZero',
-    source: lines("import { type NonZero, nonZero } from '@zodac/stdlib'", shape.trimEnd(), circleArm('s: Figure): NonZero | null', 'nonZero(s.r)', 'null')),
+    source: lines("import { type NonZero, nonZero } from '@zodacjs/stdlib'", shape.trimEnd(), circleArm('s: Figure): NonZero | null', 'nonZero(s.r)', 'null')),
   },
   {
     name: 'ok and err',
     source: lines(
-      "import { type Result, err, ok } from '@zodac/stdlib'",
+      "import { type Result, err, ok } from '@zodacjs/stdlib'",
       shape.trimEnd(),
       circleArm('s: Figure): Result<bigint, bigint>', '(s.r > 0n ? ok(s.r) : err(s.r))', 'err(0n)'),
     ),
@@ -1517,7 +1517,7 @@ test.each([
 
 const commonField = (first: string, second: string) =>
   lines(
-    "import type { Brand, Result } from '@zodac/stdlib'",
+    "import type { Brand, Result } from '@zodacjs/stdlib'",
     "export type Id = Brand<bigint, 'Id'>",
     "export type Code = Brand<bigint, 'Code'>",
     'export type U =',
@@ -1559,7 +1559,7 @@ test.each([
   { call: 'nonZero(...none, 1n)', result: 'NonZero | null' },
 ])('$call is S112 at the call, without compiling its arguments', ({ call, result }) => {
   const source = lines(
-    "import { type DivisionByZero, type NonZero, type Result, divide, err, nonZero, ok, remainder } from '@zodac/stdlib'",
+    "import { type DivisionByZero, type NonZero, type Result, divide, err, nonZero, ok, remainder } from '@zodacjs/stdlib'",
     `export function f(none: readonly [], one: readonly [bigint], two: readonly [bigint, bigint]): ${result} {`,
     `  return ${call}`,
     '}',
@@ -1568,7 +1568,7 @@ test.each([
 })
 
 const collectionImport = lines(
-  "import { type OrderedMap, elementAt, emptyMap, entries, equals, get, length, range, remove, set, size, slice, sortBy } from '@zodac/stdlib'",
+  "import { type OrderedMap, elementAt, emptyMap, entries, equals, get, length, range, remove, set, size, slice, sortBy } from '@zodacjs/stdlib'",
 )
 const xs = { kind: 'var', name: 'xs' } as const
 const ys = { kind: 'var', name: 'ys' } as const
@@ -1905,7 +1905,7 @@ test('a loop with two accumulators folds over a generated record, and an assignm
 
 test('a loop over range() folds over the range node', () => {
   const source = lines(
-    "import { range } from '@zodac/stdlib'",
+    "import { range } from '@zodacjs/stdlib'",
     'export function squares(n: bigint): bigint {',
     '  let total = 0n',
     '  for (const i of range(1n, n)) {',
@@ -2303,7 +2303,7 @@ test('a generic function declares its type parameters, and a call infers them fr
 
 test('a type argument that two arguments infer differently is S112, as Lean has no subtyping to reconcile them', () => {
   const source = lines(
-    "import type { Brand } from '@zodac/stdlib'",
+    "import type { Brand } from '@zodacjs/stdlib'",
     "export type Id = Brand<bigint, 'Id'>",
     'export function firstOr<T>(xs: readonly T[], fallback: T): T {',
     '  return xs.reduce((acc, x) => acc, fallback)',
@@ -2449,7 +2449,7 @@ test('a callback binding stays inside the callback or the narrowed arm whose nam
 
 const loopWith = (...body: readonly string[]) =>
   lines(
-    "import { length } from '@zodac/stdlib'",
+    "import { length } from '@zodacjs/stdlib'",
     'export function above(n: bigint): (x: bigint) => boolean {',
     '  return (x) => x > n',
     '}',
@@ -2524,7 +2524,7 @@ test.each([
   {
     name: 'S112 for equals on function values',
     source: lines(
-      "import { equals } from '@zodac/stdlib'",
+      "import { equals } from '@zodacjs/stdlib'",
       'export function f(g: (x: bigint) => bigint, h: (x: bigint) => bigint): boolean {',
       '  return equals(g, h)',
       '}',
@@ -2567,7 +2567,7 @@ const rule = lines(
 )
 const ruleType = { kind: 'union', name: 'Rule' } as const
 const ruleVar = named('rule')
-const unconsImport = lines("import { type Uncons, max, min, uncons } from '@zodac/stdlib'")
+const unconsImport = lines("import { type Uncons, max, min, uncons } from '@zodacjs/stdlib'")
 
 test('a self call on a field of the narrowed variant is union recursion on that parameter', () => {
   const source = lines(
@@ -2927,7 +2927,7 @@ test.each([
   ['min of an accumulator', '    q = { x: min(n, q.x), y: q.y }'],
 ])('with two accumulators, %s never reads an accumulator from before the loop', (_, line) => {
   const source = lines(
-    "import { length, min } from '@zodac/stdlib'",
+    "import { length, min } from '@zodacjs/stdlib'",
     point.trimEnd(),
     'export function f(xs: readonly bigint[], p: Point): Point {',
     '  let q = p',
@@ -3015,7 +3015,7 @@ test.each([
   { name: 'an empty array literal without an expected type', value: 'length([])', diagnostics: ['S112:3:17'] },
   { name: 'an array literal of a bigint and a boolean', value: 'length([a, true])', diagnostics: ['S112:3:17'] },
 ])('S112 for $name', ({ value, diagnostics }) => {
-  const source = lines("import { length } from '@zodac/stdlib'", 'export function f(a: bigint): bigint {', `  return ${value}`, '}')
+  const source = lines("import { length } from '@zodacjs/stdlib'", 'export function f(a: bigint): bigint {', `  return ${value}`, '}')
   expect(foundAt(compileSource(source))).toStrictEqual(diagnostics)
 })
 
@@ -3063,7 +3063,7 @@ test('min and max are bin with op min and max', () => {
 
 test('equals on a recursive union, or on a record holding one, is S112', () => {
   const source = lines(
-    "import { equals } from '@zodac/stdlib'",
+    "import { equals } from '@zodacjs/stdlib'",
     rule.trimEnd(),
     'export type Box = {',
     '  readonly rule: Rule',

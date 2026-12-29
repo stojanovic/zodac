@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
-import { toolProject } from '@zodac/properties/lean-project'
+import { toolProject } from '@zodacjs/properties/lean-project'
 import { readIfExists } from './generate.ts'
 import { lastLines, modulePath, runLake } from './lake.ts'
 import { type Release, readRelease } from './release.ts'

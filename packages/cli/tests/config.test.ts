@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { AstExpr, AstFunction, AstModule } from '@zodac/frontend'
+import type { AstExpr, AstFunction, AstModule } from '@zodacjs/frontend'
 import { expect, test } from 'vitest'
 import { ConfigError, checkImportOrder, constructs, loadConfig, modulesMap, parseConfig } from '../src/config.ts'
 

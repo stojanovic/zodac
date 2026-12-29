@@ -1,4 +1,4 @@
-# @zodac/cli
+# @zodacjs/cli
 
 **Zodac is a TypeScript to Lean compiler.** It takes a strict part of TypeScript, and proves for each function that the Lean code does the same.
 
@@ -11,8 +11,8 @@ You write the most important part of your business logic in `*.theorem.ts` files
 You need Node 22.18 or newer, git, and Lean through [elan](https://lean-lang.org/install/).
 
 ```sh
-npm install @zodac/stdlib
-npm install --save-dev @zodac/cli @zodac/lint
+npm install @zodacjs/stdlib
+npm install --save-dev @zodacjs/cli @zodacjs/lint
 npm pkg set scripts.zodac=zodac
 npm run zodac -- init
 ```

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { encode, fromJson, FunctionRef, toJson, type Value } from '@zodac/codec'
-import type { AstFunction } from '@zodac/frontend'
+import { encode, fromJson, FunctionRef, toJson, type Value } from '@zodacjs/codec'
+import type { AstFunction } from '@zodacjs/frontend'
 import type { Call } from './protocol.ts'
 
 /** A saved call, with the definitions of the pool functions its arguments name: a later run's pool names differ. */

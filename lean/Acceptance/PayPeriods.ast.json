@@ -3,7 +3,7 @@
   "source": "examples/golden/fixtures/pay-periods.theorem.ts",
   "imports": [
     {
-      "source": "@zodac/stdlib/calendar",
+      "source": "@zodacjs/stdlib/calendar",
       "module": "Zodac.Calendar",
       "types": [
         {

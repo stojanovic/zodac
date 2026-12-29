@@ -1,4 +1,4 @@
-import { RESERVED_NAMES } from '@zodac/frontend'
+import { RESERVED_NAMES } from '@zodacjs/frontend'
 import { type ChoiceType, type Field, type FunctionDecl, type Program, type RecordType, type Type, type TypeDecl, typeText, type UnionType } from './program.ts'
 import type { Random } from './random.ts'
 import { ADJECTIVES, NOUNS, VERBS } from './words.ts'

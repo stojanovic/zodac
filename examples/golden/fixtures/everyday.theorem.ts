@@ -1,4 +1,4 @@
-import { max, min, uncons } from '@zodac/stdlib'
+import { max, min, uncons } from '@zodacjs/stdlib'
 
 export type State = 'open' | 'in-progress' | 'closed'
 export type Stock = { readonly unit: 'grams'; readonly value: bigint } | { readonly unit: 'pieces'; readonly value: bigint; readonly each: bigint }

@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url'
-import type { ModuleInputs, SourceModule } from '@zodac/properties'
+import type { ModuleInputs, SourceModule } from '@zodacjs/properties'
 import type { Config } from './config.ts'
 import type { CompiledModule } from './generate.ts'
 import { lakeBuild, lastLines, LEAN_PROGRAM } from './lake.ts'
@@ -31,7 +31,7 @@ export async function testProject(config: Config, options: { readonly runs: numb
   const current = await committedModules(config)
   if (current === undefined) return 1
   // Loaded here, not at the top: it pulls in the TypeScript compiler, which help never needs.
-  const { testProperties, withImports } = await import('@zodac/properties')
+  const { testProperties, withImports } = await import('@zodacjs/properties')
   const { runs, seed } = options
   const files = await loadPropertyFacts(config, current.hashes)
   const tool = await propertyFingerprint(config)

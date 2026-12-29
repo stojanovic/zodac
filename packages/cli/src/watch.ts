@@ -44,7 +44,7 @@ async function pass({ configFile, print, checked }: Watch): Promise<Pass> {
   try {
     if (!checked.has(config.lean)) await checkInstall(config.lean)
     checked.add(config.lean)
-    const { formatDiagnostic } = await import('@zodac/frontend')
+    const { formatDiagnostic } = await import('@zodacjs/frontend')
     const { modules, diagnostics } = await compileModules(config)
     errors = diagnostics.length
     for (const d of diagnostics) print(formatDiagnostic({ ...d, file: shown(resolve(config.sourceRoot, d.file)) }))

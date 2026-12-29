@@ -1,4 +1,4 @@
-import { STDLIB_NAMES } from '@zodac/frontend'
+import { STDLIB_NAMES } from '@zodacjs/frontend'
 
 export type Type =
   | { readonly kind: 'int' }
@@ -60,13 +60,13 @@ function operand(type: Type): string {
   return /^\w+$/.test(text) ? text : `(${text})`
 }
 
-/** The TypeScript source: the import of what it uses from @zodac/stdlib, then the types, then the functions, in order. */
+/** The TypeScript source: the import of what it uses from @zodacjs/stdlib, then the types, then the functions, in order. */
 export function printProgram(program: Program): string {
   const types = program.types.map((decl) => decl.text)
   const functions = program.functions.map((fn) => fn.text)
   const names = stdlibNames([...types, ...functions].join('\n'))
   const listed = names.map((name) => (/^[A-Z]/.test(name) ? `type ${name}` : name)).join(', ')
-  const imports = names.length === 0 ? [] : [`import { ${listed} } from '@zodac/stdlib'`]
+  const imports = names.length === 0 ? [] : [`import { ${listed} } from '@zodacjs/stdlib'`]
   return `${[...imports, ...types, ...functions].join('\n\n')}\n`
 }
 
