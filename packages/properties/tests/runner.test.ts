@@ -14,7 +14,7 @@ const FIXTURES = 'PropertyRun.Fixtures'
 const WALLET = 'Golden.CreditWallet.Properties'
 
 beforeAll(() => {
-  const built = spawnSync('lake', ['build', 'property-run', FIXTURES, WALLET], { cwd: lean, encoding: 'utf8' })
+  const built = spawnSync('lake', ['build', 'zodac-lean', FIXTURES, WALLET], { cwd: lean, encoding: 'utf8' })
   if (built.status !== 0) throw new Error(`${built.stdout}\n${built.stderr}`)
 }, LEAN_TIMEOUT)
 
@@ -176,7 +176,7 @@ fs.writeSync(1, reply.out)
 fs.writeSync(2, 'stub stderr')
 process.exit(reply.code)
 `
-  fs.writeFileSync(path.join(bin, 'property-run'), script, { mode: 0o755 })
+  fs.writeFileSync(path.join(bin, 'zodac-lean'), script, { mode: 0o755 })
   const seen = () =>
     fs
       .readFileSync(path.join(root, 'seen.jsonl'), 'utf8')

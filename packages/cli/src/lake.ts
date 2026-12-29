@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process'
 
+export { LEAN_PROGRAM } from '@zodac/properties/lean-project'
+
 // `Golden.Purchase` becomes `Golden/Purchase`; lean/Translate/Render.lean's `modulePath` follows the same rule.
 export function modulePath(module: string): string {
   return module.replaceAll('.', '/')
@@ -47,5 +49,5 @@ export function runProgram(file: string, args: readonly string[], options: RunOp
   })
 }
 
-/** Zodac's own programs need their package, as in `@zodac/translate`: Lake prefers a program of the project with the same name. */
+/** Zodac's own program needs its package, as in `@zodac/zodac-lean`: Lake prefers a program of the project with the same name. */
 export const runLake = (cwd: string, args: readonly string[]): Promise<LakeRun> => runProgram('lake', args, { cwd })

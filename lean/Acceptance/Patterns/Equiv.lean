@@ -1,4 +1,4 @@
--- Generated from Acceptance/Patterns.ast.json by `lake exe translate`. Do not edit.
+-- Generated from Acceptance/Patterns.ast.json by `zodac compile`. Do not edit.
 import Acceptance.Patterns
 
 namespace Acceptance.Patterns

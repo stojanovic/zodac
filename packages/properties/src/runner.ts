@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { toJson, type Value } from '@zodac/codec'
 import type { AstExpr, AstModule, AstType, AstTypeDecl } from '@zodac/frontend'
-import { toolProject } from './lean-project.ts'
+import { leanProgramFile, toolProject } from './lean-project.ts'
 
 /** A hypothesis or a term as `property-run describe` prints it: the AST's expressions and two kinds of its own. */
 export type Term = AstExpr | { readonly kind: 'perm'; readonly left: Term; readonly right: Term } | { readonly kind: 'other'; readonly text: string }
@@ -104,13 +104,13 @@ function program(lean: string) {
   const cwd = path.resolve(lean)
   const { dir, leanPath } = toolProject(cwd)
   const env = { ...process.env, LEAN_PATH: leanPath }
-  return { file: path.join(dir, '.lake/build/bin/property-run'), options: { cwd, env } }
+  return { file: leanProgramFile(dir), options: { cwd, env } }
 }
 
 function invoke(lean: string, args: readonly string[]): Ended {
   const { file, options } = program(lean)
-  const ended = spawnSync(file, args, { ...options, encoding: 'utf8', maxBuffer: 2 ** 30 })
-  if (ended.error !== undefined) throw new Error(`${file} ${args[0]}: ${ended.error.message}`)
+  const ended = spawnSync(file, ['property-run', ...args], { ...options, encoding: 'utf8', maxBuffer: 2 ** 30 })
+  if (ended.error !== undefined) throw new Error(`property-run ${args[0]}: ${ended.error.message}`)
   return { code: ended.status ?? ended.signal, stdout: ended.stdout, stderr: ended.stderr }
 }
 
@@ -253,7 +253,7 @@ function resultsOf(batch: readonly Mutant[], { code, stdout, stderr }: Ended): r
 function invokeAsync(lean: string, args: readonly string[]): Promise<Ended> {
   return new Promise((resolve, reject) => {
     const { file, options } = program(lean)
-    const child = spawn(file, args, options)
+    const child = spawn(file, ['property-run', ...args], options)
     let stdout = ''
     let stderr = ''
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))

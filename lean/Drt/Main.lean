@@ -9,7 +9,7 @@ replies with the list of results. Exit 0 at end of input, 2 on a usage or load e
 value of its parameter's type, with the function, parameter and reason on stderr.
 -/
 
-def main (args : List String) : IO UInt32 := do
+def Drt.main (args : List String) : IO UInt32 := do
   if args.isEmpty then
     IO.eprintln "usage: drt-eval <import.ast.json>... <module.ast.json>"
     IO.eprintln "drt-eval: expected at least one argument"

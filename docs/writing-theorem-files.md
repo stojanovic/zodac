@@ -641,6 +641,7 @@ A function that compiles can still be reported as unproven, because Lean could n
 | A function that chooses which function to return: `if (up) return (x) => x + 1n`, then another `return` | Return one arrow and choose inside it. |
 | A function parameter passed on inside a callback: `xs.reduce((sum, x) => sum + twice(f, x), 0n)` | Use `f` in the callback itself, or map with `f` first. |
 | A function that takes a function, called inside a callback: `orders.map((order) => apply(priceOf, order))` | Move the call into a function that takes `order`, and map with that one. |
+| `equals` on two `T \| null` or two `Result` values | Check both for `null`, or for `ok`, and use `equals` on what is left. |
 | A null check on a generic value: `pick<T>(first: T \| null, next: T)` | Write the function for the type you use it with. |
 | A function value that reads a `const` or a union and is passed to your own function: `apply((x) => rate * x, n)` after `const rate = ...` | Move the call into a function that takes `rate` as a parameter. |
 | Two `T \| null` compared twice in one loop body: `if (x === m) t += 1n`, then `if (x !== m && x !== null) t += x` | Move the body into a function that returns what to add. |

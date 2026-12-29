@@ -1,4 +1,4 @@
--- Generated from Zodac/Calendar.ast.json by `lake exe translate`. Do not edit.
+-- Generated from Zodac/Calendar.ast.json by `zodac compile`. Do not edit.
 import Zodac.Calendar
 
 namespace Zodac.Calendar

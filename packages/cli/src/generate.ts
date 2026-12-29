@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { AstModule, Diagnostic } from '@zodac/frontend'
 import { type Config, type ConfigModule, checkImportOrder, compileOptions } from './config.ts'
-import { astPath, modulePath, runLake } from './lake.ts'
+import { astPath, LEAN_PROGRAM, modulePath, runLake } from './lake.ts'
 
 export type FunctionText = { readonly name: string; readonly definition: string; readonly statement: string }
 
@@ -48,7 +48,7 @@ export async function renderModules(config: Config, modules: readonly CompiledMo
       await writeFile(file, asts[i] ?? '')
       targets.push(file, entry.module)
     }
-    const run = await runLake(config.lean, ['exe', '@zodac/translate', '--json', ...targets])
+    const run = await runLake(config.lean, ['exe', LEAN_PROGRAM, 'translate', '--json', ...targets])
     if (run.code !== 0) throw new Error(`translate failed (exit ${run.code}): ${run.stderr.trimEnd()}`)
     const rendered = run.stdout
       .trimEnd()

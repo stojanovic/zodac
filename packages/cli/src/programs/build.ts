@@ -1,7 +1,7 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { delimiter, join, resolve } from 'node:path'
 import type { AstModule } from '@zodac/frontend'
-import { toolProject } from '@zodac/properties/lean-project'
+import { LEAN_PROGRAM, leanProgramFile, toolProject } from '@zodac/properties/lean-project'
 import { astPath, lakeBuild, type LakeRun, lastLines, modulePath, runProgram } from '../lake.ts'
 import { blame, compileCopy, type Options, SORRY, startLean } from '../placeholder.ts'
 import { brokenProofs, checkedVerdicts, CheckError, type Target } from '../statements.ts'
@@ -25,7 +25,7 @@ export type Built =
   | { readonly kind: 'judged'; readonly functions: readonly JudgedFunction[] }
 
 export type BuildOptions = {
-  /** A Lean project whose Semantics, translate and check-statements are used. It may be another checkout's. */
+  /** A Lean project whose Semantics and zodac-lean are used. It may be another checkout's. */
   readonly lean: string
   /** An empty directory of the caller's. */
   readonly dir: string
@@ -46,8 +46,8 @@ export async function buildPrograms(sources: readonly Source[], options: BuildOp
   rejectSharedFiles(sources)
   const lean = resolve(options.lean)
   const { dir, leanPath } = toolProject(lean)
-  const build = await lakeBuild(lean, ['@zodac/check-statements'])
-  if (!build.ok) throw new CheckError(`check-statements did not build:\n${lastLines(build.log)}`)
+  const build = await lakeBuild(lean, [LEAN_PROGRAM])
+  if (!build.ok) throw new CheckError(`zodac-lean did not build:\n${lastLines(build.log)}`)
   const source = join(resolve(options.dir), 'source')
   const built = join(resolve(options.dir), 'built')
   await mkdir(source)
@@ -55,7 +55,7 @@ export async function buildPrograms(sources: readonly Source[], options: BuildOp
   // `lean` is elan's proxy, which picks the version from its working directory.
   await symlink(join(lean, 'lean-toolchain'), join(source, 'lean-toolchain'))
   const env = { ...process.env, LEAN_PATH: [built, leanPath].join(delimiter) }
-  const place = { source, built, checker: join(dir, '.lake/build/bin/check-statements'), run: { cwd: source, env, timeout: timeLimitMs } }
+  const place = { source, built, checker: leanProgramFile(dir), run: { cwd: source, env, timeout: timeLimitMs } }
   return inParallel(sources, workers, async (each) => {
     const result = await buildProgram(place, each)
     options.onBuilt?.()
@@ -115,7 +115,7 @@ async function buildProgram(place: Place, { module, ast, definitions, equivalenc
   }
 
   const rejected = await brokenProofs(source, target, errors)
-  const check = await limited(run.timeout, () => runProgram(checker, [join(source, astPath(module)), module], run))
+  const check = await limited(run.timeout, () => runProgram(checker, ['check-statements', join(source, astPath(module)), module], run))
   if (check.timedOut) return { kind: 'timeout', stage: 'check' }
   const checked = checkedVerdicts(check, [target])
   const refusals = new Map(checked.flat().map(({ name, status, reasons }) => [name, status === 'proven' ? '' : refusal(status, reasons)]))

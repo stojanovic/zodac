@@ -87,7 +87,7 @@ private unsafe def run (request : Request) : IO UInt32 := do
 
 end PropertyCheck
 
-unsafe def main (args : List String) : IO UInt32 := do
+unsafe def PropertyCheck.main (args : List String) : IO UInt32 := do
   let [path] := args
     | IO.eprintln "usage: check-properties <request.json>"
       return 2

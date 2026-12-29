@@ -1,8 +1,8 @@
 {
   "name": "@zodac/cli",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "The command people run: compile theorem files to Lean and verify the translation.",
+  "description": "A TypeScript to Lean compiler: prove rules about the TypeScript you ship.",
   "license": "MIT",
   "bin": {
     "zodac": "./src/main.ts"

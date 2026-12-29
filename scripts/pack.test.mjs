@@ -2,15 +2,17 @@ import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { rolldown } from 'rolldown'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { LIBRARY_ROOTS, PACKAGES } from '../packages/cli/src/sources.ts'
-import { leanChanges, pack, parseOptions } from './pack.mjs'
+import { leanChanges, pack, parseOptions, releaseProblem } from './pack.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const LEAN_URL = 'https://example.com/invented.git'
 const LEAN_REV = '0123456789abcdef0123456789abcdef01234567'
 
 const readJson = async (file) => JSON.parse(await readFile(file, 'utf8'))
+const { version: VERSION } = await readJson(join(root, 'packages/cli/package.json'))
 
 let temporary
 let out
@@ -40,17 +42,17 @@ const entriesUnder = (name, dir) => {
 
 test('pack returns the three tarballs', () => {
   expect(tarballs).toEqual({
-    cli: join(out, 'zodac-cli-0.1.0.tgz'),
-    stdlib: join(out, 'zodac-stdlib-0.1.0.tgz'),
-    lint: join(out, 'zodac-lint-0.1.0.tgz'),
+    cli: join(out, `zodac-cli-${VERSION}.tgz`),
+    stdlib: join(out, `zodac-stdlib-${VERSION}.tgz`),
+    lint: join(out, `zodac-lint-${VERSION}.tgz`),
   })
 })
 
 test('each tarball has exactly its layout', () => {
-  expect(entriesUnder('cli', '')).toEqual(['LICENSE', 'ZODAC.md', 'claude', 'dist', 'package.json'])
+  expect(entriesUnder('cli', '')).toEqual(['LICENSE', 'README.md', 'ZODAC.md', 'claude', 'dist', 'package.json'])
   expect(entriesUnder('cli', 'claude/')).toEqual(['agents', 'commands', 'hooks'])
   expect(entriesUnder('cli', 'dist/')).toEqual(expect.arrayContaining(['main.js', 'node-runner.js', 'release.json']))
-  expect(entriesUnder('stdlib', '')).toEqual(['LICENSE', 'dist', 'package.json'])
+  expect(entriesUnder('stdlib', '')).toEqual(['LICENSE', 'README.md', 'dist', 'package.json'])
   expect(entriesUnder('stdlib', 'dist/')).toEqual(expect.arrayContaining(['index.d.ts', 'index.js', 'calendar.theorem.d.ts', 'edge.d.ts', 'edge.js']))
   expect(entriesUnder('lint', '')).toEqual(['LICENSE', 'README.md', 'package.json', 'src'])
 })
@@ -74,6 +76,31 @@ test.each(['cli', 'stdlib', 'lint'])('the manifest of %s is private and has no w
   })
 })
 
+test('the three packages have one version, and only a release can be published', async () => {
+  const versions = await Promise.all(['cli', 'stdlib', 'lint'].map((name) => readJson(join(root, 'packages', name, 'package.json'))))
+  expect(new Set(versions.map(({ version }) => version))).toEqual(new Set([VERSION]))
+  const released = join(temporary, 'released')
+  for (const tarball of await pack({ out: released, leanUrl: LEAN_URL, leanRev: LEAN_REV, release: true })) {
+    const manifest = JSON.parse(execFileSync('tar', ['-xOf', tarball, 'package/package.json'], { encoding: 'utf8' }))
+    expect(manifest).not.toHaveProperty('private')
+    expect(manifest.publishConfig).toEqual({ access: 'public' })
+  }
+}, 120_000)
+
+test('a release needs a commit without changes that is on origin/main', async () => {
+  const dir = join(temporary, 'repository')
+  await mkdir(dir)
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir })
+  git('init', '--quiet', '-b', 'main')
+  await writeFile(join(dir, 'a'), '1')
+  expect(releaseProblem(dir)).toContain('not committed')
+  git('add', '--all')
+  git('commit', '--quiet', '-m', 'a')
+  expect(releaseProblem(dir)).toContain('not on origin/main')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  expect(releaseProblem(dir)).toBeUndefined()
+})
+
 test('the manifests name the entry points and the exact dependencies', async () => {
   const frontend = await readJson(join(root, 'packages/frontend/package.json'))
   const drt = await readJson(join(root, 'packages/drt/package.json'))
@@ -90,16 +117,41 @@ test('the manifests name the entry points and the exact dependencies', async () 
   expect(JSON.parse(packedFile('lint', 'package.json')).exports).toEqual({ '.': './src/plugin.mjs' })
 })
 
+test('a bundler leaves out what a project does not use of the library', async () => {
+  const dir = join(temporary, 'shaken')
+  await mkdir(join(dir, 'node_modules/@zodac'), { recursive: true })
+  await symlink(join(out, 'build/stdlib'), join(dir, 'node_modules/@zodac/stdlib'))
+  const bundled = async (code) => {
+    const input = join(dir, 'app.js')
+    await writeFile(input, code)
+    const build = await rolldown({ input })
+    try {
+      const { output } = await build.generate({ format: 'esm' })
+      return output[0].code
+    } finally {
+      await build.close()
+    }
+  }
+  expect(await bundled("import '@zodac/stdlib'\nimport '@zodac/stdlib/edge'\n")).not.toContain('function')
+  const one = await bundled("import { max } from '@zodac/stdlib'\nconsole.log(max(1n, 2n))\n")
+  expect(one.match(/function \w+/g)).toEqual(['function max'])
+})
+
 test('release.json records the Lean source and every package and library', async () => {
   const release = JSON.parse(packedFile('cli', 'dist/release.json'))
   const toolchain = (await readFile(join(root, 'lean/lean-toolchain'), 'utf8')).trim()
-  expect(release.version).toBe('0.1.0')
+  expect(release.version).toBe(VERSION)
   expect(release.lean).toEqual({ url: LEAN_URL, rev: LEAN_REV, toolchain })
   expect(Object.keys(release.packages).toSorted()).toEqual([...PACKAGES].toSorted())
   expect(Object.keys(release.libraries).toSorted()).toEqual(Object.keys(LIBRARY_ROOTS).toSorted())
   expect(Object.keys(release.libraries)).toHaveLength(9)
   for (const lines of [...Object.values(release.packages), ...Object.values(release.libraries)]) expect(lines).not.toEqual([])
   expect(release.lakefile).toMatch(/^[0-9a-f]{32}$/)
+})
+
+test('the container in the install guide has the Lean version of the release', async () => {
+  const toolchain = (await readFile(join(root, 'lean/lean-toolchain'), 'utf8')).trim()
+  expect(await readFile(join(root, 'docs/installing.md'), 'utf8')).toContain(`--default-toolchain ${toolchain} `)
 })
 
 test('the built command prints the same usage as the source', async () => {
@@ -115,10 +167,11 @@ test('the built command prints the same usage as the source', async () => {
 }, 30_000)
 
 test('parseOptions reads every option', () => {
-  expect(parseOptions(['--out', '/tmp/packed', '--lean-url', LEAN_URL, '--lean-rev', LEAN_REV])).toEqual({
+  expect(parseOptions(['--out', '/tmp/packed', '--lean-url', LEAN_URL, '--lean-rev', LEAN_REV, '--release'])).toEqual({
     out: '/tmp/packed',
     leanUrl: LEAN_URL,
     leanRev: LEAN_REV,
+    release: true,
   })
 })
 
@@ -127,6 +180,7 @@ test('parseOptions defaults to dist/packages and the current commit', () => {
     out: join(root, 'dist/packages'),
     leanUrl: 'https://github.com/stojanovic/zodac.git',
     leanRev: expect.stringMatching(/^[0-9a-f]{40}$/),
+    release: false,
   })
 })
 

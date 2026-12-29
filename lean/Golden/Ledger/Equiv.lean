@@ -1,4 +1,4 @@
--- Generated from Golden/Ledger.ast.json by `lake exe translate`. Do not edit.
+-- Generated from Golden/Ledger.ast.json by `zodac compile`. Do not edit.
 import Golden.Ledger
 
 namespace Golden.Ledger

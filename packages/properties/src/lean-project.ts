@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { delimiter, join, resolve } from 'node:path'
 
 export type ToolProject = {
-  /** The absolute directory of the Lean project that has Zodac's programs. */
+  /** The absolute directory of the Lean project that has Zodac's program. */
   readonly dir: string
   readonly leanPath: string
 }
@@ -48,7 +48,12 @@ function packagesOf(root: string): readonly Package[] {
   })
 }
 
-/** Where Zodac's own programs are built for the Lean project `lean`: in its zodac package, or in the project when it has none. */
+/** What Lake builds for everything Zodac runs in Lean. The first argument of the program says what it does. */
+export const LEAN_PROGRAM = '@zodac/zodac-lean'
+
+export const leanProgramFile = (dir: string): string => join(dir, '.lake/build/bin/zodac-lean')
+
+/** Where Zodac's own program is built for the Lean project `lean`: in its zodac package, or in the project when it has none. */
 export function toolProject(lean: string): ToolProject {
   const root = resolve(lean)
   const packages = packagesOf(root)

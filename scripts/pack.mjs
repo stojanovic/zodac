@@ -69,11 +69,12 @@ async function buildStdlib(dir) {
   await bundle(entries, dist)
   emitTypes(Object.values(entries), { rootDir: src, outDir: dist })
   const exported = (name) => ({ types: `./dist/${name}.d.ts`, default: `./dist/${name}.js` })
-  return { exports: { '.': exported('index'), './edge': exported('edge') } }
+  // Importing a file does nothing by itself, so a bundler may leave out whatever is not used.
+  return { sideEffects: false, exports: { '.': exported('index'), './edge': exported('edge') } }
 }
 
 async function buildLint(dir) {
-  for (const path of ['src', 'README.md']) await cp(join(packageDir('lint'), path), join(dir, path), { recursive: true })
+  await cp(join(packageDir('lint'), 'src'), join(dir, 'src'), { recursive: true })
   return { exports: (await readManifest('lint')).exports }
 }
 
@@ -97,7 +98,9 @@ async function buildCli(dir, { leanUrl, leanRev }) {
 
 const BUILDERS = { cli: buildCli, stdlib: buildStdlib, lint: buildLint }
 
-async function packOne(name, { out, leanUrl, leanRev }) {
+const REPOSITORY = 'https://github.com/stojanovic/zodac'
+
+async function packOne(name, { out, leanUrl, leanRev, release = false }) {
   const dir = join(out, 'build', name)
   await rm(dir, { recursive: true, force: true })
   await mkdir(dir, { recursive: true })
@@ -106,25 +109,40 @@ async function packOne(name, { out, leanUrl, leanRev }) {
   await writeJson(join(dir, 'package.json'), {
     name: fullName,
     version,
-    // npm refuses to publish a private package.
-    private: true,
+    // npm refuses to publish a private package, so only a release can be published.
+    ...(release ? { publishConfig: { access: 'public' } } : { private: true }),
     description,
     license,
+    keywords: ['typescript', 'lean', 'formal-verification', 'proof', 'property-testing'],
+    homepage: `${REPOSITORY}#readme`,
+    repository: { type: 'git', url: `git+${REPOSITORY}.git`, directory: `packages/${name}` },
+    bugs: `${REPOSITORY}/issues`,
     type,
     ...own,
     engines: { node: '>=22.18' },
   })
   await cp(join(ROOT, 'LICENSE'), join(dir, 'LICENSE'))
+  await cp(join(packageDir(name), 'README.md'), join(dir, 'README.md'))
   execFileSync('pnpm', ['pack', '--pack-destination', out], { cwd: dir, stdio: ['ignore', 'pipe', 'inherit'] })
   return join(out, `zodac-${name}-${version}.tgz`)
 }
 
 /** The paths of the three .tgz files: cli, stdlib, lint. */
-export async function pack({ out, leanUrl, leanRev }) {
+export async function pack({ out, ...options }) {
   const paths = []
-  for (const name of Object.keys(BUILDERS)) paths.push(await packOne(name, { out: resolve(out), leanUrl, leanRev }))
+  for (const name of Object.keys(BUILDERS)) paths.push(await packOne(name, { out: resolve(out), ...options }))
   return paths
 }
+
+/** Why the checkout cannot be released, or undefined. A project downloads the commit, so it has to be on GitHub. */
+export function releaseProblem(root) {
+  if (git(root, ['status', '--porcelain']) !== '') return 'There are changes that are not committed.'
+  const pushed = git(root, ['branch', '--remotes', '--contains', 'HEAD', '--list', 'origin/main'])
+  return pushed === '' ? 'The commit is not on origin/main. Push it first.' : undefined
+}
+
+/** The library first, as the CLI needs it. */
+const publishCommands = ([cli, stdlib, lint]) => [stdlib, cli, lint].map((path) => `  npm publish ${path}`).join('\n')
 
 /** The Lean files a release describes that differ from the commit it pins, one per line. */
 export function leanChanges(root, leanRev) {
@@ -142,12 +160,13 @@ export function parseOptions(argv) {
       out: { type: 'string', default: join(ROOT, 'dist/packages') },
       'lean-url': { type: 'string', default: 'https://github.com/stojanovic/zodac.git' },
       'lean-rev': { type: 'string' },
+      release: { type: 'boolean', default: false },
     },
   })
   const leanRev = values['lean-rev'] ?? git(ROOT, ['rev-parse', 'HEAD'])
   // Lake refuses a short one.
   if (!/^[0-9a-f]{40}$/i.test(leanRev)) throw new Error(`invalid --lean-rev '${leanRev}': use the full commit, 40 hex digits`)
-  return { out: values.out, leanUrl: values['lean-url'], leanRev }
+  return { out: values.out, leanUrl: values['lean-url'], leanRev, release: values.release }
 }
 
 async function main(argv) {
@@ -157,7 +176,14 @@ async function main(argv) {
     console.error(`These Lean files are not as in ${options.leanRev}, which the packages would pin. Commit them, or check that commit out:\n${changes}`)
     process.exit(1)
   }
-  for (const path of await pack(options)) console.log(path)
+  const problem = options.release ? releaseProblem(ROOT) : undefined
+  if (problem !== undefined) {
+    console.error(problem)
+    process.exit(1)
+  }
+  const paths = await pack(options)
+  for (const path of paths) console.log(path)
+  if (options.release) console.log(`\nNothing is published yet. To publish, run:\n\n${publishCommands(paths)}`)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main(process.argv.slice(2))

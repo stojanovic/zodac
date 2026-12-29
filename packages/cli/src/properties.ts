@@ -18,7 +18,7 @@ import {
 } from '@zodac/governance'
 import { type Config, parseConfig } from './config.ts'
 import { type GeneratedModule, readIfExists } from './generate.ts'
-import { blamed, errorsIn, lakeBuild, lastLines, modulePath } from './lake.ts'
+import { blamed, errorsIn, lakeBuild, lastLines, LEAN_PROGRAM, modulePath } from './lake.ts'
 import type { ApprovalsReport, JudgedFile } from './report.ts'
 import { type PropertyFacts, readRegistry } from './results.ts'
 
@@ -169,8 +169,8 @@ async function droppedProblems(config: Config, base: BaseFacts): Promise<readonl
 
 /** Apart from the property files, so that a tool that does not build is never read as an unproven property. */
 export async function buildTools(lean: string): Promise<void> {
-  const tools = await lakeBuild(lean, ['@zodac/check-properties', '@zodac/property-run'])
-  if (!tools.ok) throw new Error(`check-properties and property-run did not build:\n${lastLines(tools.log)}`)
+  const program = await lakeBuild(lean, [LEAN_PROGRAM])
+  if (!program.ok) throw new Error(`zodac-lean did not build:\n${lastLines(program.log)}`)
 }
 
 /** The listed theorems of each file that did not build, by module. A file that does not build does not stop the others. */

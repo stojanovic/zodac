@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { toolProject } from '@zodac/properties/lean-project'
+import { LEAN_PROGRAM, leanProgramFile, toolProject } from '@zodac/properties/lean-project'
 import { sha256 } from './approval.ts'
 import type { Frozen } from './registry.ts'
 
@@ -137,7 +137,7 @@ function run(lean: string, request: unknown) {
   try {
     const path = join(dir, 'request.json')
     writeFileSync(path, JSON.stringify(request))
-    return spawnSync(join(tool.dir, '.lake/build/bin/check-properties'), [path], {
+    return spawnSync(leanProgramFile(tool.dir), ['check-properties', path], {
       cwd: lean,
       encoding: 'utf8',
       env: { ...process.env, LEAN_PATH: tool.leanPath },
@@ -157,7 +157,7 @@ export function checkProperties({ lean, files, generated }: CheckRequest): Check
   })
   if (error !== undefined) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-    throw new Error(`check-properties is not built: run 'lake build check-properties' in ${root}`)
+    throw new Error(`zodac-lean is not built: run 'lake build ${LEAN_PROGRAM}' in ${root}`)
   }
   const lines = stdout.split('\n').filter((line) => line !== '')
   const failure = `check-properties ended with ${status ?? signal}: ${stderr.trim()}`

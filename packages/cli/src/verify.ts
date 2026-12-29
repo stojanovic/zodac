@@ -4,7 +4,7 @@ import type { AstModule } from '@zodac/frontend'
 import type { Command } from './args.ts'
 import type { Config } from './config.ts'
 import { compileModules, type GeneratedModule, readIfExists, renderModules, staleFiles } from './generate.ts'
-import { astPath, blamed, errorsIn, lakeBuild, lastLines, modulePath, runLake } from './lake.ts'
+import { astPath, blamed, errorsIn, lakeBuild, lastLines, LEAN_PROGRAM, modulePath, runLake } from './lake.ts'
 import { compareFingerprint, currentLock, type Lock, lockPath, lockProblems, parseLock, propertyFingerprint, renderLock } from './lock.ts'
 import { type Failed, recheck } from './placeholder.ts'
 import { type Gate, propertyGate } from './properties.ts'
@@ -63,7 +63,7 @@ async function notBuilt(leanProject: string, target: Target, log: string): Promi
 
 async function checkStatements(leanProject: string, targets: readonly Target[]): Promise<readonly (readonly Verdict[])[]> {
   if (targets.length === 0) return []
-  const check = await runLake(leanProject, ['exe', '@zodac/check-statements', ...targets.flatMap((t) => [astPath(t.module), t.module])])
+  const check = await runLake(leanProject, ['exe', LEAN_PROGRAM, 'check-statements', ...targets.flatMap((t) => [astPath(t.module), t.module])])
   return checkedVerdicts(check, targets)
 }
 

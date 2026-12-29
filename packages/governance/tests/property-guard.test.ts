@@ -72,7 +72,7 @@ const project = (files: Record<string, string> = {}) =>
     'zodac.config.json': JSON.stringify(CONFIG),
     'lean/Shop/Properties.lean': PROPERTIES,
     'lean/Shop/Properties.registry.json': JSON.stringify(REGISTRY),
-    'lean/Shop/Cart.lean': '-- Generated from Shop/Cart.ast.json by `lake exe translate`. Do not edit.\nimport Semantics\n',
+    'lean/Shop/Cart.lean': '-- Generated from Shop/Cart.ast.json by `zodac compile`. Do not edit.\nimport Semantics\n',
     approvers: 'person ssh-ed25519 AAAA\n',
     'zodac.lock': '{}\n',
     'src/cart.ts': 'export const a = 1\n',

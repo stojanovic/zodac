@@ -292,6 +292,21 @@ private def matchPrints (session : StatementCheck.Session) (toolchain : Environm
     ("text_literal", "  | \"free\" => (0 : Int)\n  | \"team\" => (1 : Int)\n  | x => (2 : Int)\n", []),
     ("number_literal", "  | (-1 : Int) => (0 : Int)\n  | (12 : Int) => (1 : Int)\n  | x => (2 : Int)\n", []),
     ("character_literal", "  | 'x' => (0 : Int)\n  | x => (1 : Int)\n", []),
+    ("swapped_fields", "", ["in lengthOf: a pattern gives the field first the name last, which is another field",
+      "in lengthOf: a pattern gives the field last the name first, which is another field"]),
+    ("own_names", "", []),
+    ("swapped_inside", "", ["in innerSwapped: a pattern gives the field last the name first, which is another field"]),
+    ("swapped_deeper", "", ["in gapLength: a pattern gives the field first the name last, which is another field",
+      "in gapLength: a pattern gives the field last the name first, which is another field"]),
+    ("swapped_as", "", ["in asNames: a pattern gives the field first the name last, which is another field",
+      "in asNames: a pattern gives the field last the name first, which is another field"]),
+    ("swapped_extends", "", ["in namedLength: a pattern gives the field toPeriod the name owner, which is another field",
+      "in namedLength: a pattern gives the field owner the name last, which is another field"]),
+    ("swapped_unnamed", "", ["in valueOf: a pattern gives the field arg1 the name arg2, which is another field",
+      "in valueOf: a pattern gives the field arg2 the name arg1, which is another field"]),
+    ("swapped_cases", "", ["in byCases: a pattern gives the field first the name last, which is another field",
+      "in byCases: a pattern gives the field last the name first, which is another field"]),
+    ("own_nested", "", []), ("unused_name", "", []),
     ("nested", "", []), ("as_pattern", "", []), ("with_proof", "", [unread "proven"]), ("alias", "", []), ("record_equality", "", [])]
   let prints ← printed session toolchain {} `PropertyFixtures.Patterns `PropertyFixtures.Patterns (cases.map (·.1))
   for ((name, text, notes), print) in cases.zip prints do expectPrint name print [text] notes

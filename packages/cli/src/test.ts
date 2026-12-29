@@ -2,7 +2,7 @@ import { pathToFileURL } from 'node:url'
 import type { ModuleInputs, SourceModule } from '@zodac/properties'
 import type { Config } from './config.ts'
 import type { CompiledModule } from './generate.ts'
-import { lakeBuild, lastLines } from './lake.ts'
+import { lakeBuild, lastLines, LEAN_PROGRAM } from './lake.ts'
 import { propertyFingerprint } from './lock.ts'
 import { testText } from './report.ts'
 import { loadPropertyFacts, type PropertyFacts, saveTests } from './results.ts'
@@ -13,7 +13,7 @@ export function sourceModules(modules: readonly CompiledModule[]): readonly Sour
 }
 
 export async function buildProperties(config: Config, files: readonly PropertyFacts[]): Promise<void> {
-  const { ok, log } = await lakeBuild(config.lean, ['@zodac/property-run', ...files.map((file) => file.entry.module)])
+  const { ok, log } = await lakeBuild(config.lean, [LEAN_PROGRAM, ...files.map((file) => file.entry.module)])
   if (!ok) throw new Error(`the property files did not build:\n${lastLines(log)}`)
 }
 

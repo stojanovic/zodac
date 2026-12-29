@@ -7,9 +7,9 @@ export type LeanRun = { readonly leanProject: string; readonly ast: string; read
 export function runLean(options: LeanRun): Promise<readonly Outcome[]> {
   const files = [...(options.imports ?? []), options.ast].map((file) => resolve(file))
   return exchange({
-    label: 'lake exe drt-eval',
+    label: 'drt-eval',
     command: 'lake',
-    args: ['exe', '@zodac/drt-eval', ...files],
+    args: ['exe', '@zodac/zodac-lean', 'drt-eval', ...files],
     cwd: options.leanProject,
     calls: options.calls,
   })

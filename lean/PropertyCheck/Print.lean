@@ -399,6 +399,63 @@ where
     | .lam n _ b _ => n :: lambdaNames b
     | _ => []
 
+/-- The fields of a constructor as they are printed, each with the type it belongs to. One without a name is `arg1`, `arg2`, .. -/
+private def constructorFields (ctor : ConstructorVal) : List (Name × Expr) :=
+  (go 1 ctor.type).drop ctor.numParams
+where
+  go (i : Nat) : Expr → List (Name × Expr)
+    | .forallE n t b _ => (if n.hasMacroScopes then .mkSimple s!"arg{i}" else n, t) :: go (i + 1) b
+    | _ => []
+
+/-- The names a reader takes for fields of a constructor. What a structure extends is one field to Lean, `toBase`, and to a
+reader the fields of `Base`. -/
+private partial def readableFields (env : Environment) (ctor : ConstructorVal) : List Name :=
+  (constructorFields ctor).flatMap fun (field, type) => field :: Id.run do
+    let .const base _ := type.getAppFn | return []
+    let .str _ s := base | return []
+    unless field == .mkSimple s!"to{s}" do return []
+    let some (.inductInfo { ctors := [c], .. }) := env.find? base | return []
+    let some (.ctorInfo parent) := env.find? c | return []
+    return readableFields env parent
+
+/-- Each variable of a pattern that has the name of another field than the one it stands in, at any depth: in
+`| ⟨some last, x@first⟩ => ..` for the fields `first` and `last`, every use of `first` in the alternative is the other field.
+`above` holds the field at each constructor around `e`, the nearest one first, with all fields of that constructor. A variable
+named after the field it is directly in says what it is. -/
+private partial def misnamed (env : Environment) (names : Array (Expr × Name)) (above : List (Name × List Name)) (e : Expr) : Array String :=
+  match names.find? (·.1 == e), above with
+  | some (_, name), (own, _) :: _ =>
+    if name == own then #[] else
+      match above.find? fun (field, all) => name != field && all.contains name with
+      | some (field, _) => #[s!"a pattern gives the field {field} the name {name}, which is another field"]
+      | none => #[]
+  | some _, [] => #[]
+  | none, _ => match e.getAppFnArgs with
+    | (``namedPattern, #[_, x, p, _]) => misnamed env names above x ++ misnamed env names above p
+    | _ => Id.run do
+      let .const c _ := e.getAppFn | return #[]
+      let some (.ctorInfo ctor) := env.find? c | return #[]
+      let all := readableFields env ctor
+      let args := (e.getAppArgs.extract ctor.numParams e.getAppNumArgs).toList
+      return ((constructorFields ctor).zip args).toArray.flatMap fun ((field, _), arg) => misnamed env names ((field, all) :: above) arg
+
+/-- What the patterns of a `match`, or of a case analysis written out, call after another field. A variable that the alternative
+does not use misleads nobody. -/
+private def swappedFields (app : MatcherApp) (type : Expr) : MetaM (Array String) := do
+  forallTelescope type fun xs _ => do
+    let first := app.params.size + 1 + app.discrs.size
+    ((xs.extract first xs.size).zip app.alts).flatMapM fun (x, alt) => do
+      forallTelescope (← inferType x) fun ys result => do
+        let names ← ys.mapIdxM fun i y => return (y, (← name? alt i).getD (← y.fvarId!.getUserName).eraseMacroScopes)
+        let names := names.filter fun (_, name) => !name.isAnonymous
+        return result.getAppArgs.flatMap (misnamed (← getEnv) names [])
+where
+  /-- What `alt` calls its variable `i`: anonymous when it does not use it, and `none` when it does not say. -/
+  name? : Expr → Nat → MetaM (Option Name)
+    | .lam n _ b _, 0 => return some (if b.hasLooseBVar 0 then n.eraseMacroScopes else .anonymous)
+    | .lam _ _ b _, i + 1 => name? b i
+    | _, _ => return none
+
 private def isCaseName (n : Name) : MetaM Bool := do
   let env ← getEnv
   return (← resolveGlobalName n.eraseMacroScopes).any fun (c, rest) => rest.isEmpty && env.find? c matches some (.ctorInfo _)
@@ -417,6 +474,8 @@ private partial def instanceNotes (e : Expr) : StateT (Array String) MetaM Unit 
     withLetDecl n t v fun x => instanceNotes (b.instantiate1 x)
   | .app .. =>
     if (← isProof e) || (← whnfR (← inferType e)).isAppOf ``Decidable then return
+    if let some app ← matchMatcherApp? e (alsoCasesOn := true) then
+      for note in ← swappedFields app (← inferType e.getAppFn) do add note
     if let some app ← matchMatcherApp? e then
       for n in ← patternNames app (← inferType e.getAppFn) do
         if ← isCaseName n then

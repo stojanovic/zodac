@@ -137,7 +137,7 @@ function scripted(scripts: { readonly lean?: string; readonly checker?: string }
     chmodSync(join(bin, name), 0o755)
   }
   write('lake', 'exit 0')
-  write('check-statements', scripts.checker ?? 'exit 2')
+  write('zodac-lean', scripts.checker ?? 'exit 2')
   if (scripts.lean !== undefined) write('lean', scripts.lean)
   vi.stubEnv('PATH', scripts.lean === undefined ? bin : [bin, process.env.PATH].join(delimiter))
   onTestFinished(() => void vi.unstubAllEnvs())

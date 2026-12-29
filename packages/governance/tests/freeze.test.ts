@@ -18,7 +18,7 @@ const generated = [{ module: 'Golden.Decision', ast: join(lean, 'Golden/Decision
 const rejected = (...names: string[]) => ({ module: REJECTED, theorems: names.map((name) => `${REJECTED}.${name}`), print: false })
 
 beforeAll(() => {
-  const build = spawnSync('lake', ['build', 'check-properties', DECISION, REJECTED, HOOK], { cwd: lean, encoding: 'utf8' })
+  const build = spawnSync('lake', ['build', 'zodac-lean', DECISION, REJECTED, HOOK], { cwd: lean, encoding: 'utf8' })
   if (build.status !== 0) throw new Error(`${build.stdout}${build.stderr}`)
 }, TIMEOUT)
 
@@ -84,8 +84,8 @@ function fakeProject(lines: readonly unknown[], code: number, tool = '.'): strin
   const bin = join(project, tool, '.lake/build/bin')
   mkdirSync(bin, { recursive: true })
   writeFileSync(join(project, 'answer'), lines.map((line) => `${typeof line === 'string' ? line : JSON.stringify(line)}\n`).join(''))
-  writeFileSync(join(bin, 'check-properties'), `#!/bin/sh\necho "$LEAN_PATH" >&2\ncat answer\nexit ${code}\n`)
-  chmodSync(join(bin, 'check-properties'), 0o755)
+  writeFileSync(join(bin, 'zodac-lean'), `#!/bin/sh\n[ "$1" = check-properties ] || exit 99\necho "$LEAN_PATH" >&2\ncat answer\nexit ${code}\n`)
+  chmodSync(join(bin, 'zodac-lean'), 0o755)
   return project
 }
 
@@ -155,7 +155,7 @@ test.each([
 
 test('a program that is not built throws and says how to build it', () => {
   const project = mkdtempSync(join(tmpdir(), 'zodac-freeze-test-'))
-  expect(() => checkProperties({ lean: project, generated: [], files: [] })).toThrow("run 'lake build check-properties'")
+  expect(() => checkProperties({ lean: project, generated: [], files: [] })).toThrow("run 'lake build @zodac/zodac-lean'")
 })
 
 test('a program built in the zodac package is found and runs in the project, which is where a missing one is built', () => {
@@ -168,6 +168,6 @@ test('a program built in the zodac package is found and runs in the project, whi
   expect(checked.theorems.map(({ name, reasons }) => ({ name, reasons }))).toEqual([{ name: 'M.a', reasons: [] }])
   const libraries = [join(project, tool), project].map((dir) => join(dir, '.lake/build/lib/lean'))
   expect(checked.stderr.trim()).toBe(libraries.join(delimiter))
-  rmSync(join(project, tool, '.lake/build/bin/check-properties'))
-  expect(check).toThrow(new Error(`check-properties is not built: run 'lake build check-properties' in ${project}`))
+  rmSync(join(project, tool, '.lake/build/bin/zodac-lean'))
+  expect(check).toThrow(new Error(`zodac-lean is not built: run 'lake build @zodac/zodac-lean' in ${project}`))
 })

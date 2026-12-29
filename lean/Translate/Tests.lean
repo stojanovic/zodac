@@ -279,14 +279,14 @@ private def rOf (e : Expr) : Expr := .record "R" [("x", e)]
   let defs := renderDefs m "A.B"
   let equiv := renderEquiv m "A.B"
   mismatch "defs" defs (renderDefs elsewhere "A.B") ++ mismatch "equiv" equiv (renderEquiv elsewhere "A.B") ++
-  missing defs ["-- Generated from A/B.ast.json by `lake exe translate`. Do not edit.", "namespace A.B", "end A.B"] ++
+  missing defs ["-- Generated from A/B.ast.json by `zodac compile`. Do not edit.", "namespace A.B", "end A.B"] ++
   missing equiv ["import A.B", "namespace A.B"] ++
   (if defs.endsWith "end A.B\n" && equiv.endsWith "end A.B\n" then [] else ["missing final newline"])
 
 -- An empty module still renders a well-formed file with one blank line between blocks.
 #eval throwAll <|
   mismatch "empty defs"
-    "-- Generated from E.ast.json by `lake exe translate`. Do not edit.\nimport Semantics\n\nnamespace E\n\nopen Semantics\n\n/-- Every function of this module. -/\ndef table : Table := []\n\nend E\n"
+    "-- Generated from E.ast.json by `zodac compile`. Do not edit.\nimport Semantics\n\nnamespace E\n\nopen Semantics\n\n/-- Every function of this module. -/\ndef table : Table := []\n\nend E\n"
     (renderDefs (moduleOf [] []) "E")
 
 private def flag : Ast.TypeDecl := .union "Flag" "on"

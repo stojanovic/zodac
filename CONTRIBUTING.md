@@ -2,6 +2,17 @@
 
 These rules apply to people and agents alike. The tooling in `.claude/` assumes them.
 
+## Setup
+
+You need Node 24 (`zodac drt` also runs on Node 22), pnpm 10, and Lean through elan with the version in `lean/lean-toolchain`. The dev container has all of them:
+
+```sh
+make -C devtools init    # build the image
+make -C devtools shell   # start a shell in it
+```
+
+Then run `pnpm install`. The checks are under [Commands](#commands).
+
 ## How to work
 
 - **Think before coding.** State your assumptions, list the interpretations, push back when something simpler exists, and stop to ask when something is unclear.
@@ -40,7 +51,7 @@ These rules apply to people and agents alike. The tooling in `.claude/` assumes 
 | `pnpm format` / `pnpm format:check` | oxfmt over JS and TS. |
 | `pnpm lean:build` | `lake build` in `lean/`. |
 | `pnpm check:words` | The banned-words list. |
-| `pnpm build` | Packs the npm packages into `dist/packages`. It publishes nothing. |
+| `pnpm build` | Packs the npm packages into `dist/packages`. It publishes nothing. With `--release` they can be published, by a person: [docs/releasing.md](docs/releasing.md). |
 | `node scripts/install-test.mjs` | Installs those packages into an empty temporary project and checks everything there, signing one invented property with a throwaway key. |
 | `pnpm decision verify` | Fails if a committed row of `roadmap/decision-log.csv` was edited or removed. |
 | `pnpm zodac <command>` | The CLI from source. The commands below take `--config zodac.config.json`; [docs/config.md](docs/config.md) has their options and exit codes. |

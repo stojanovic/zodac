@@ -1744,7 +1744,7 @@ private structure Header where
   opens : List String
 
 private def file (moduleName : String) (h : Header) (decls : List String) : String :=
-  let header := s!"-- Generated from {modulePath moduleName}.ast.json by `lake exe translate`. Do not edit."
+  let header := s!"-- Generated from {modulePath moduleName}.ast.json by `zodac compile`. Do not edit."
   let blocks := [header ++ String.join (h.imports.map ("\nimport " ++ ·)), s!"namespace {moduleName}",
     "\n".intercalate (h.opens.map ("open " ++ ·))] ++ decls
   String.intercalate "\n\n" (blocks ++ [s!"end {moduleName}"]) ++ "\n"

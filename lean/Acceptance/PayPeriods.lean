@@ -1,4 +1,4 @@
--- Generated from Acceptance/PayPeriods.ast.json by `lake exe translate`. Do not edit.
+-- Generated from Acceptance/PayPeriods.ast.json by `zodac compile`. Do not edit.
 import Semantics
 import Zodac.Calendar
 import Acceptance.PayRules

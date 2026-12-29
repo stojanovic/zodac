@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import { type Command, moduleName } from './args.ts'
 import { type Config, compileOptions } from './config.ts'
 import { compileModules, renderModules, writeChanged, writeModules } from './generate.ts'
-import { astPath, modulePath, runLake } from './lake.ts'
+import { astPath, LEAN_PROGRAM, modulePath, runLake } from './lake.ts'
 import { currentLock, lockPath, renderLock } from './lock.ts'
 import { generatedProblems } from './verify.ts'
 
@@ -22,7 +22,7 @@ export async function compile(command: Extract<Command, { command: 'compile' }>)
   const astFile = join(out, astPath(command.module))
   await mkdir(dirname(astFile), { recursive: true })
   await writeFile(astFile, JSON.stringify(result.module, null, 2) + '\n')
-  const translate = await runLake(resolve(command.leanProject), ['exe', '@zodac/translate', astFile, command.module, out])
+  const translate = await runLake(resolve(command.leanProject), ['exe', LEAN_PROGRAM, 'translate', astFile, command.module, out])
   if (translate.code !== 0) {
     process.stderr.write(translate.stderr)
     throw new Error(`translate failed (exit ${translate.code})`)

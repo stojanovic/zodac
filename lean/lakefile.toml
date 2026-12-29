@@ -1,5 +1,5 @@
 name = "zodac"
-defaultTargets = ["Semantics", "Ast", "Translate", "StatementCheck", "CheckFixtures", "Zodac", "Golden", "Acceptance", "Codec", "Drt", "PropertyCheck", "PropertyFixtures", "PropertyRun", "translate", "check-statements", "drt-eval", "check-properties", "property-run"]
+defaultTargets = ["Semantics", "Ast", "Translate", "StatementCheck", "CheckFixtures", "Zodac", "Golden", "Acceptance", "Codec", "Drt", "PropertyCheck", "PropertyFixtures", "PropertyRun", "zodac-lean"]
 
 # Every library builds all of its modules through `globs`, so test modules run in
 # `lake build` without a root module importing them into everything downstream.
@@ -30,7 +30,8 @@ globs = ["StatementCheck.*"]
 name = "CheckFixtures"
 globs = ["CheckFixtures.*"]
 
-# What a project imports from @zodac/stdlib and is itself a theorem file: the calendar, its proofs and its properties.
+# What a project imports from @zodac/stdlib and is itself a theorem file: the calendar, its proofs and its properties. Also
+# `Zodac.Main`, the program below.
 [[lean_lib]]
 name = "Zodac"
 globs = ["Zodac.*"]
@@ -55,19 +56,6 @@ globs = ["Codec.*"]
 name = "Drt"
 globs = ["Drt.*"]
 
-[[lean_exe]]
-name = "translate"
-root = "Translate.Main"
-
-[[lean_exe]]
-name = "check-statements"
-root = "StatementCheck.Main"
-supportInterpreter = true
-
-[[lean_exe]]
-name = "drt-eval"
-root = "Drt.Main"
-
 # Freezes, checks and prints business properties. Trusted.
 [[lean_lib]]
 name = "PropertyCheck"
@@ -84,12 +72,8 @@ globs = ["PropertyFixtures.*"]
 name = "PropertyRun"
 globs = ["PropertyRun.*"]
 
+# Everything Zodac runs in Lean. One program, as each holds a whole copy of Lean.
 [[lean_exe]]
-name = "check-properties"
-root = "PropertyCheck.Main"
-supportInterpreter = true
-
-[[lean_exe]]
-name = "property-run"
-root = "PropertyRun.Main"
+name = "zodac-lean"
+root = "Zodac.Main"
 supportInterpreter = true

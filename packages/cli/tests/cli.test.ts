@@ -15,14 +15,14 @@ function run(args: readonly string[], env: NodeJS.ProcessEnv = process.env) {
 }
 
 // A stand-in for `lake` on the PATH: `build` fails for the targets of FAKE_FAIL, a list of `<target>=<cause>` where the
-// cause is the module Lake blames, `exe translate --json` prints a text per function that depends only on its AST, and
+// cause is the module Lake blames, `exe <program> translate --json` prints a text per function that depends only on its AST, and
 // anything else prints FAKE_CHECK_STDOUT and exits FAKE_CHECK_CODE, so a test can feed verify any checker output.
 // FAKE_CALLS names a file that gets a line per call.
 const FAKE_LAKE = `#!/usr/bin/env node
 const { appendFileSync, readFileSync } = require('node:fs')
 const { FAKE_CALLS, FAKE_FAIL = '', FAKE_CHECK_CODE = '0', FAKE_CHECK_STDOUT = '' } = process.env
 const [command, ...args] = process.argv.slice(2)
-const [exe, flag, ...targets] = args
+const [, part, flag, ...targets] = args
 if (FAKE_CALLS !== undefined) appendFileSync(FAKE_CALLS, [command, ...args].join(' ') + '\\n')
 if (command === 'build') {
   const causes = new Map(FAKE_FAIL.split(' ').map((pair) => pair.split('=')))
@@ -32,7 +32,7 @@ if (command === 'build') {
     console.log(['Some required targets logged failures:', ...failed.map((cause) => '- ' + cause)].join('\\n'))
     process.exitCode = 1
   }
-} else if (exe === '@zodac/translate' && flag === '--json') {
+} else if (part === 'translate' && flag === '--json') {
   for (let i = 0; i < targets.length; i += 2) {
     const functions = JSON.parse(readFileSync(targets[i], 'utf8')).functions.map((fn) => ({
       name: fn.name,
@@ -199,6 +199,8 @@ test('parseArgs gives help for help, --help and no arguments', () => {
   expect(parseArgs([])).toEqual({ command: 'help' })
   expect(parseArgs(['help'])).toEqual({ command: 'help' })
   expect(parseArgs(['--help'])).toEqual({ command: 'help' })
+  expect(parseArgs(['--version'])).toEqual({ command: 'version' })
+  expect(() => parseArgs(['compile', '--version'])).toThrow('--version stands alone')
 })
 
 test('parseArgs rejects an unknown command, a missing --module and a lower-case module', () => {
@@ -286,7 +288,11 @@ test('check-statements does not run initialize blocks of the modules it imports'
     const built = spawnSync('lean', ['-o', olean, join(dir, `${module}.lean`)], { cwd: dir, encoding: 'utf8', env })
     expect(built.status, built.stderr + built.stdout).toBe(0)
   }
-  const check = spawnSync(join(root, 'lean/.lake/build/bin/check-statements'), [join(dir, 'Hooked.ast.json'), 'Hooked'], { cwd: dir, encoding: 'utf8', env })
+  const check = spawnSync(join(root, 'lean/.lake/build/bin/zodac-lean'), ['check-statements', join(dir, 'Hooked.ast.json'), 'Hooked'], {
+    cwd: dir,
+    encoding: 'utf8',
+    env,
+  })
   expect(check.stderr).not.toContain('initializer ran')
   expect(check.stdout, check.stderr).toContain('"status":"proven"')
   expect(check.status).toBe(0)
@@ -750,9 +756,9 @@ test('verify --config takes one build and one checker process when everything bu
   expect(result.status, result.stderr).toBe(0)
   expect(result.stderr).toBe('')
   const lines = readFileSync(calls, 'utf8').trimEnd().split('\n')
-  expect(lines.filter((line) => !line.startsWith('exe @zodac/translate '))).toEqual([
+  expect(lines.filter((line) => !line.startsWith('exe @zodac/zodac-lean translate '))).toEqual([
     'build B.Equiv Small.Equiv Types',
-    'exe @zodac/check-statements B.ast.json B Small.ast.json Small',
+    'exe @zodac/zodac-lean check-statements B.ast.json B Small.ast.json Small',
   ])
 })
 

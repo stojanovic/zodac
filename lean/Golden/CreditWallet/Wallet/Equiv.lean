@@ -1,4 +1,4 @@
--- Generated from Golden/CreditWallet/Wallet.ast.json by `lake exe translate`. Do not edit.
+-- Generated from Golden/CreditWallet/Wallet.ast.json by `zodac compile`. Do not edit.
 import Golden.CreditWallet.Wallet
 import Golden.CreditWallet.Money.Equiv
 import Golden.CreditWallet.Rules.Equiv

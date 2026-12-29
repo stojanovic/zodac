@@ -1,4 +1,4 @@
--- Generated from Golden/Decision.ast.json by `lake exe translate`. Do not edit.
+-- Generated from Golden/Decision.ast.json by `zodac compile`. Do not edit.
 import Golden.Decision
 
 namespace Golden.Decision

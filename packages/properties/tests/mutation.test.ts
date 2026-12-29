@@ -89,7 +89,7 @@ const walletInputs: ModuleInputs = {
 
 const total = ({ scores }: MutationResult) => [scores.rules, scores.checks].flatMap((score) => Object.values(score)).reduce((a, b) => a + b, 0)
 
-beforeAll(() => sh('lake', ['build', 'property-run', PROPERTIES, 'Golden.Ledger.Properties']), LEAN_TIMEOUT)
+beforeAll(() => sh('lake', ['build', 'zodac-lean', PROPERTIES, 'Golden.Ledger.Properties']), LEAN_TIMEOUT)
 
 type Variant = { readonly name: string; readonly ts: readonly [file: string, from: string, to: string]; readonly caughtBy: string }
 
@@ -291,7 +291,7 @@ async function resultOn(answers: readonly Answer[], baseline: Answer = held): Pr
   const byModule = Object.fromEntries(answers.map((answer, k) => [`Shop${k}.Properties`, answer]))
   const described = { theorem: 't', statement: 'Shop.Twice.twice n = 0', spec: { binders: [], hypotheses: [], types: [] } }
   const script = `#!${process.execPath}
-const [mode, file] = process.argv.slice(2)
+const [mode, file] = process.argv.slice(3)
 if (mode === 'describe') console.log(${JSON.stringify(JSON.stringify(described))})
 else {
   const job = JSON.parse(require('node:fs').readFileSync(file, 'utf8'))
@@ -303,7 +303,7 @@ else {
   }
 }
 `
-  fs.writeFileSync(path.join(bin, 'property-run'), script, { mode: 0o755 })
+  fs.writeFileSync(path.join(bin, 'zodac-lean'), script, { mode: 0o755 })
   const properties = Object.keys(byModule).map((module) => ({ module, covers: ['Shop.Twice'], theorems: ['t'] }))
   return mutateModule({ lean: project, module: 'Shop.Twice', modules, properties, runs: 10, seed: 1, checks: [] })
 }

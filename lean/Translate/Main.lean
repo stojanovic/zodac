@@ -1,9 +1,9 @@
 import Translate.Render
 
-/-! `lake exe translate <ast.json> <Module.Name> <outDir>` writes `<outDir>/P.lean` and
+/-! `translate <ast.json> <Module.Name> <outDir>` writes `<outDir>/P.lean` and
 `<outDir>/P/Equiv.lean`, where `P` is the module name with `.` replaced by `/`.
 
-`lake exe translate --json (<ast.json> <Module.Name>)+` writes nothing. It prints one line of JSON per module: the text
+`translate --json (<ast.json> <Module.Name>)+` writes nothing. It prints one line of JSON per module: the text
 of both files, and each function's definition and statement. -/
 
 open Translate Lean
@@ -24,7 +24,7 @@ private def printAll : List String → IO UInt32
     IO.eprintln "usage: translate --json (<ast.json> <Module.Name>)+"
     return 2
 
-def main (args : List String) : IO UInt32 := do
+def Translate.main (args : List String) : IO UInt32 := do
   match args with
   | "--json" :: targets@(_ :: _) =>
     try printAll targets

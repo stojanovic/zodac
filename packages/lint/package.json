@@ -1,8 +1,8 @@
 {
   "name": "@zodac/lint",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "Subset lint rules for theorem files, one plugin for oxlint and ESLint.",
+  "description": "Lint rules for Zodac's theorem files, one plugin for ESLint and oxlint.",
   "license": "MIT",
   "type": "module",
   "exports": {

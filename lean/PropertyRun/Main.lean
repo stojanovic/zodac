@@ -49,7 +49,7 @@ private unsafe def mutate (path : String) : IO Unit := do
     bases := loaded
     emit line
 
-unsafe def main (args : List String) : IO UInt32 := do
+unsafe def PropertyRun.main (args : List String) : IO UInt32 := do
   try
     initSearchPath (← findSysroot)
     match args with

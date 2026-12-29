@@ -25,18 +25,12 @@ const INIT_FILES = [
   '.claude/hooks/property-guard.mjs',
 ]
 
-const PROPERTIES = `import Shop.Total.Equiv
+/** The files in a Markdown text, by the name behind the language of each code block. */
+const filesIn = (markdown) => new Map([...markdown.matchAll(/^```\w+ (\S+)\n([\s\S]*?)^```$/gm)].map(([, name, text]) => [name, text]))
 
-namespace Shop
-
-open Shop.Total
-
-theorem total_nonneg (price discount : Int) : 0 ≤ total price discount := by
-  unfold total
-  omega
-
-end Shop
-`
+/** The page a new user follows. Its files are the ones used here, so it cannot go out of date. */
+const GUIDE = filesIn(readFileSync(join(ROOT, 'docs/getting-started.md'), 'utf8'))
+const PROPERTIES = GUIDE.get('lean/Shop/Properties.lean')
 
 const DUE = `import { addMonths, type Day } from '@zodac/stdlib'
 
@@ -44,15 +38,6 @@ export function dueOn(sent: Day): Day {
   return addMonths(sent, 1n)
 }
 `
-
-const REGISTRY_CONTENT = {
-  version: 1,
-  module: 'Shop.Properties',
-  checks: [],
-  properties: [{ theorem: 'total_nonneg', sentence: 'The total is never negative.', assumptions: [], process: 'full' }],
-  acceptedSurvivors: [],
-  approvals: [],
-}
 
 // Inside a git hook these point at another repository.
 const ENV = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')))
@@ -170,6 +155,10 @@ async function main() {
     const result = run(zodacCommand(['init']))
     const missing = INIT_FILES.filter((path) => !existsSync(inProject(path)))
     if (missing.length > 0) fail(`expected init to write ${missing.join(', ')}`, result)
+    if (read(EXAMPLE) !== GUIDE.get(EXAMPLE)) fail(`expected ${EXAMPLE} as docs/getting-started.md shows it`, result)
+    // As the page says to run it.
+    run(['npm', 'pkg', 'set', 'scripts.zodac=zodac'])
+    run(['npm', 'run', 'zodac', '--', '--version'], { shows: [JSON.parse(read('node_modules/@zodac/cli/package.json')).version] })
   })
 
   await check('init again replaces nothing', () => {
@@ -192,12 +181,8 @@ async function main() {
 
   await check('verify needs a git repository for a property', () => {
     write('lean/Shop/Properties.lean', PROPERTIES)
-    writeJson(REGISTRY, REGISTRY_CONTENT)
-    writeJson(CONFIG, {
-      ...JSON.parse(read(CONFIG)),
-      properties: [{ module: 'Shop.Properties', covers: ['Shop.Total'] }],
-      approvals: { signers: 'approvers', branch: 'main' },
-    })
+    write(REGISTRY, GUIDE.get(REGISTRY))
+    writeJson(CONFIG, { ...JSON.parse(read(CONFIG)), ...JSON.parse(GUIDE.get(CONFIG)) })
     verify({ exit: 2, shows: ['there is no git repository'] })
   })
 
@@ -210,7 +195,7 @@ async function main() {
   })
 
   await check('test', () => zodac(['test'], { shows: [`${PROPERTY}: passed on`] }))
-  await check('mutate', () => zodac(['mutate'], { shows: [/[1-9]\d* of \d+ killed/] }))
+  await check('mutate', () => zodac(['mutate'], { shows: [/[1-9]\d* of \d+ killed/, /survivor .*- -> \+/] }))
   await check('property show', () => zodac(['property', 'show', PROPERTY]))
   await check('property examples', () => {
     const result = zodac(['property', 'examples', PROPERTY])
@@ -232,8 +217,7 @@ async function main() {
   })
 
   await check('lint', () => {
-    const readme = read('node_modules/@zodac/lint/README.md')
-    const blocks = new Map([...readme.matchAll(/^```\w+ (\S+)\n([\s\S]*?)^```$/gm)].map(([, name, text]) => [name, text]))
+    const blocks = filesIn(read('node_modules/@zodac/lint/README.md'))
     for (const name of ['oxlint.config.ts', 'check.theorem.ts']) {
       if (!blocks.has(name)) throw new Failure(`the README of @zodac/lint has no code block named ${name}`)
       write(name, blocks.get(name))
@@ -263,7 +247,7 @@ async function main() {
 
   await check('a program of the project does not replace the checker', () => {
     const lakefile = read('lean/lakefile.toml')
-    write('lean/lakefile.toml', `${lakefile}\n[[lean_exe]]\nname = "check-statements"\nroot = "Impostor"\n`)
+    write('lean/lakefile.toml', `${lakefile}\n[[lean_exe]]\nname = "zodac-lean"\nroot = "Impostor"\n`)
     write('lean/Impostor.lean', 'def main : IO Unit := IO.println "impostor"\n')
     verify({ shows: ['translation proven     1/1'] })
     write('lean/lakefile.toml', lakefile)

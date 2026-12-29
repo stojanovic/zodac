@@ -147,4 +147,57 @@ structure Line where
   deriving DecidableEq
 theorem record_equality (s : Line) (l : List Line) (_ : l.contains s) : (s == s) = true := by simp
 
+/-! A variable with the name of another field of the same case. -/
+
+structure Period where
+  first : Int
+  last : Int
+def lengthOf (p : Period) : Int := match p with
+  | ⟨last, first⟩ => last - first
+theorem swapped_fields (p : Period) : lengthOf p = lengthOf p := rfl
+def innerLength (p : Option Period) : Int := match p with
+  | none => 0
+  | some ⟨first, first'⟩ => first' - first
+theorem own_names (p : Option Period) : innerLength p = innerLength p := rfl
+def innerSwapped (p : Option (Period × Int)) : Int := match p with
+  | none => 0
+  | some (whole@⟨_, first⟩, n) => first + n + whole.last
+theorem swapped_inside (p : Option (Period × Int)) : innerSwapped p = innerSwapped p := rfl
+
+inductive Gap where
+  | none
+  | between (first last : Option Int)
+def gapLength : Gap → Int
+  | .between (some last) (some first) => last - first
+  | _ => 0
+theorem swapped_deeper (g : Gap) : gapLength g = gapLength g := rfl
+def asNames (p : Period) : Int := match p with
+  | ⟨x@last, y@first⟩ => last - first + 0 * x * y
+theorem swapped_as (p : Period) : asNames p = asNames p := rfl
+structure Named extends Period where
+  owner : Int
+def namedLength (n : Named) : Int := match n with
+  | ⟨⟨a, owner⟩, last⟩ => owner - a + last
+theorem swapped_extends (n : Named) : namedLength n = namedLength n := rfl
+inductive Term where
+  | lit : Int → Term
+  | minus : Int → Int → Term
+def valueOf : Term → Int
+  | .lit n => n
+  | .minus arg2 arg1 => arg1 - arg2
+theorem swapped_unnamed (t : Term) : valueOf t = valueOf t := rfl
+def byCases (p : Period) : Int := Period.casesOn p fun last first => last - first
+theorem swapped_cases (p : Period) : byCases p = byCases p := rfl
+
+structure Trip where
+  outward : Period
+  back : Period
+/-- Each name is that of its own field, and one that is not used can have any. -/
+def tripLength (t : Trip) : Int := match t with
+  | ⟨⟨first, _⟩, ⟨_, last⟩⟩ => last - first
+theorem own_nested (t : Trip) : tripLength t = tripLength t := rfl
+def firstOf (p : Period) : Int := match p with
+  | ⟨start, first⟩ => start
+theorem unused_name (p : Period) : firstOf p = firstOf p := rfl
+
 end PropertyFixtures.Patterns

@@ -9,6 +9,7 @@ import { initHere } from './init.ts'
 import { checkInstall } from './install.ts'
 import { mutateProject } from './mutate.ts'
 import { propertyProject } from './property.ts'
+import { readRelease } from './release.ts'
 import { semantics } from './semantics.ts'
 import { testProject } from './test.ts'
 import { verify, verifyProject } from './verify.ts'
@@ -72,6 +73,8 @@ const HELP = `usage:
       Generate random programs and compare the Lean semantics on random inputs with Node, and node22 when it is on the PATH.
       --programs defaults to 200 and --runs to 20; without --seed a seed is picked and printed. Disagreeing
       cases are saved as semantics.regressions.json in the lean project.
+  zodac --version
+      Print the version, and the commit its Lean code comes from.
   zodac help
       Print this text.`
 
@@ -90,6 +93,11 @@ async function runProject(command: Extract<Command, { command: 'project' }>): Pr
 async function run(command: Command): Promise<number> {
   if (command.command === 'help') {
     process.stdout.write(HELP + '\n')
+    return 0
+  }
+  if (command.command === 'version') {
+    const release = await readRelease()
+    process.stdout.write(release === undefined ? 'from source\n' : `${release.version} (Lean code ${release.lean.rev})\n`)
     return 0
   }
   if (command.command === 'init') return initHere()

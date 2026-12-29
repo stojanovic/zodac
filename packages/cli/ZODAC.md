@@ -8,7 +8,7 @@ A theorem file (`*.theorem.ts`) holds the business logic whose rules must always
 
 ## Run it
 
-Every command here is written `zodac ...`. If the shell does not find it, run it through the package manager: `npx zodac ...` or `pnpm exec zodac ...`.
+Every command here is written `zodac ...`. If the shell does not find it, use `pnpm zodac ...`, or with npm `npm run zodac -- ...` when `package.json` has the script `"zodac": "zodac"`. `node_modules/.bin/zodac ...` always works, and prints nothing but the command's own output.
 
 Run it from the project root. Every command named here takes `--config zodac.config.json`, except `zodac init` and `zodac compare`.
 
@@ -18,7 +18,7 @@ You need Node 22.18 or newer, git, and Lean through [elan](https://lean-lang.org
 
 `zodac init` writes the files that are missing. It never replaces one.
 
-The first command that uses Lean downloads and builds the Lean package. That takes a while and about 1 GB of disk space. Let it finish.
+The first command that uses Lean downloads Lean, about 3 GB on disk, when it is not there, and builds Zodac's own Lean code, about 400 MB. That can take a while. Let it finish.
 
 ## Check the install
 

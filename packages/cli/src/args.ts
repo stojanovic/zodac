@@ -49,6 +49,7 @@ export type Command =
     }
   | { readonly command: 'project'; readonly action: 'property'; readonly config: string; readonly request: PropertyRequest }
   | { readonly command: 'help' }
+  | { readonly command: 'version' }
 
 export type PropertyRequest =
   | { readonly run: 'list' }
@@ -83,6 +84,7 @@ function parseOptions(argv: readonly string[]) {
         key: { type: 'string' },
         answers: { type: 'string' },
         help: { type: 'boolean', default: false },
+        version: { type: 'boolean', default: false },
       },
     })
   } catch (error) {
@@ -184,6 +186,10 @@ function propertyCommand(config: string, { values, rest }: { values: Values; res
 export function parseArgs(argv: readonly string[]): Command {
   const { values, positionals } = parseOptions(argv)
   const [command, ...rest] = positionals
+  if (values.version) {
+    if (command !== undefined) throw new UsageError('--version stands alone')
+    return { command: 'version' }
+  }
   if (values.help || command === undefined || command === 'help') {
     if (rest.length > 0) throw new UsageError(`unexpected argument '${rest[0]}'`)
     return { command: 'help' }

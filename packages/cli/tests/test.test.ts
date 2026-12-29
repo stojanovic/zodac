@@ -136,13 +136,11 @@ test('test reports each listed property, uses an inputs file, and verify shows t
   expect(readFileSync(join(dir, 'lean/Fix/Properties.properties.json'), 'utf8')).toBe(kept)
 })
 
-test("a project's own programs never run in place of Zodac's", { timeout: 600_000 }, () => {
+test("a project's own program never runs in place of Zodac's", { timeout: 600_000 }, () => {
   const { dir, configure, run } = project()
   const lakefile = join(dir, 'lean/lakefile.toml')
-  const programs = ['translate', 'check-statements', 'drt-eval', 'check-properties', 'property-run']
-  const executables = programs.map((name, i) => `\n[[lean_exe]]\nname = "${name}"\nroot = "Own${i}"\n`)
-  writeFileSync(lakefile, readFileSync(lakefile, 'utf8') + executables.join(''))
-  for (const i of programs.keys()) writeFileSync(join(dir, `lean/Own${i}.lean`), 'this does not build\n')
+  writeFileSync(lakefile, `${readFileSync(lakefile, 'utf8')}\n[[lean_exe]]\nname = "zodac-lean"\nroot = "Own"\n`)
+  writeFileSync(join(dir, 'lean/Own.lean'), 'this does not build\n')
   writeFileSync(join(dir, 'small.theorem.ts'), 'export function doubled(a: bigint): bigint {\n  return a + a\n}\n')
   writeFileSync(
     join(dir, 'lean/Fix/Properties.lean'),

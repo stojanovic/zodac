@@ -1,6 +1,6 @@
 # How `translate` renders Lean
 
-`lake exe translate <ast.json> <M> <out>` renders a version 6 AST as two files: the definitions file `<out>/P.lean` and the equivalence file `<out>/P/Equiv.lean`. Rendering is a pure function of the decoded AST and the module name `M`; the AST's `source` never reaches the output.
+`lake exe zodac-lean translate <ast.json> <M> <out>` renders a version 6 AST as two files: the definitions file `<out>/P.lean` and the equivalence file `<out>/P/Equiv.lean`. Rendering is a pure function of the decoded AST and the module name `M`; the AST's `source` never reaches the output.
 
 The golden files are the agreed target shape. Rendering each `.ast.json` as the module named below must reproduce both files exactly, byte for byte (`lean/Translate/Tests.lean` checks it):
 
@@ -82,7 +82,7 @@ A `literal` type has no Lean form outside a union's tag field, and a `function` 
 ## Definitions file: `<out>/P.lean`
 
 ```
--- Generated from P.ast.json by `lake exe translate`. Do not edit.
+-- Generated from P.ast.json by `zodac compile`. Do not edit.
 import Semantics
 import <each used import>
 
@@ -381,7 +381,7 @@ The AST term is always printed from `Expr.erase`, so `match`, `ifNull`, `coalesc
 ## Equivalence file: `<out>/P/Equiv.lean`
 
 ```
--- Generated from P.ast.json by `lake exe translate`. Do not edit.
+-- Generated from P.ast.json by `zodac compile`. Do not edit.
 import M
 import <each used import>.Equiv
 

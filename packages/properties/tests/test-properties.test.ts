@@ -25,7 +25,7 @@ function sh(command: string, args: readonly string[]): void {
   if (ended.status !== 0) throw new Error(`${command} ${args.join(' ')}\n${ended.stdout}\n${ended.stderr}`)
 }
 
-beforeAll(() => sh('lake', ['build', 'property-run', FIXTURES, WALLET]), LEAN_TIMEOUT)
+beforeAll(() => sh('lake', ['build', 'zodac-lean', FIXTURES, WALLET]), LEAN_TIMEOUT)
 
 function walletModules(): readonly SourceModule[] {
   const config = JSON.parse(fs.readFileSync(path.join(repoRoot, 'zodac.config.json'), 'utf8')) as {
@@ -180,11 +180,11 @@ async function verdictOn(line: object, exit = 0): Promise<PropertyResult | undef
   const counts = { inputs: 100, held: 0, failed: 0, noPremise: 0, invalid: 0, hypotheses: [], conjuncts: [{ text: 'c', reached: 1 }] }
   const answers = { describe: described, run: { theorem: 't', status: 'tested', ...counts, ...line } }
   const script = `#!${process.execPath}
-const mode = process.argv[2]
+const mode = process.argv[3]
 console.log(JSON.stringify(${JSON.stringify(answers)}[mode]))
 process.exitCode = mode === 'run' ? ${exit} : 0
 `
-  fs.writeFileSync(path.join(bin, 'property-run'), script, { mode: 0o755 })
+  fs.writeFileSync(path.join(bin, 'zodac-lean'), script, { mode: 0o755 })
   return (await testProperties({ lean: project, module: 'M', modules: [], theorems: ['t'], runs: 100, seed: 1 }))['t']
 }
 

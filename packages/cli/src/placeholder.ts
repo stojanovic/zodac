@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import type { AstModule } from '@zodac/frontend'
-import { toolProject } from '@zodac/properties/lean-project'
+import { LEAN_PROGRAM, leanProgramFile, toolProject } from '@zodac/properties/lean-project'
 import { readIfExists } from './generate.ts'
 import { astPath, blamed, errorsIn, lakeBuild, type LakeRun, lastLines, type LeanError, modulePath, runProgram } from './lake.ts'
 import { functionCalls } from './lock.ts'
@@ -41,11 +41,11 @@ export async function recheck(lean: string, failed: readonly Failed[], asts: Rea
     }
     if (compiled.length === 0) return new Map()
     const targets = compiled.map((c) => c.target)
-    const build = await lakeBuild(root, ['@zodac/check-statements'])
-    if (!build.ok) throw new CheckError(`check-statements did not build:\n${lastLines(build.log)}`)
+    const build = await lakeBuild(root, [LEAN_PROGRAM])
+    if (!build.ok) throw new CheckError(`zodac-lean did not build:\n${lastLines(build.log)}`)
     const pairs = targets.flatMap(({ module }) => [join(root, astPath(module)), module])
     // `lake exe` would replace LEAN_PATH.
-    const check = await runProgram(join(dir, '.lake/build/bin/check-statements'), pairs, options)
+    const check = await runProgram(leanProgramFile(dir), ['check-statements', ...pairs], options)
     return blame(compiled, checkedVerdicts(check, targets), asts)
   } finally {
     await rm(copy, { recursive: true, force: true })

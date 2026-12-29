@@ -32,7 +32,7 @@ private def pairs : List String → Option (List (String × String))
   | astPath :: moduleName :: rest => (pairs rest).map ((astPath, moduleName) :: ·)
   | [_] => none
 
-def main (args : List String) : IO UInt32 := do
+def StatementCheck.main (args : List String) : IO UInt32 := do
   let some targets@(_ :: _) := pairs args
     | IO.eprintln "usage: check-statements (<ast.json> <Module.Name>)+"
       return 2
