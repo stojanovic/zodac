@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { leanProgramFile, toolProject } from '@zodacjs/properties/lean-project'
 
 export { LEAN_PROGRAM } from '@zodacjs/properties/lean-project'
 
@@ -50,4 +52,56 @@ export function runProgram(file: string, args: readonly string[], options: RunOp
 }
 
 /** Zodac's own program needs its package, as in `@zodac/zodac-lean`: Lake prefers a program of the project with the same name. */
-export const runLake = (cwd: string, args: readonly string[]): Promise<LakeRun> => runProgram('lake', args, { cwd })
+export async function runLake(cwd: string, args: readonly string[]): Promise<LakeRun> {
+  const stop = isBuilt(cwd) ? () => {} : reportFirstRun()
+  try {
+    return await runProgram('lake', args, { cwd })
+  } catch (error) {
+    // A working directory that is gone gives ENOENT too.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || !existsSync(cwd)) throw error
+    throw new Error(NO_LEAN, { cause: error })
+  } finally {
+    stop()
+  }
+}
+
+const NO_LEAN = `Lean is not installed, or this shell does not find it: there is no 'lake' on the PATH.
+Install elan, Lean's version manager, which downloads the version that Zodac needs:
+  curl -sSf https://elan.lean-lang.org/elan-init.sh | sh
+Then open a new terminal, or run:
+  source ~/.elan/env
+Other ways to install it: https://lean-lang.org/install/`
+
+function isBuilt(lean: string): boolean {
+  try {
+    return existsSync(leanProgramFile(toolProject(lean).dir))
+  } catch {
+    // A manifest that cannot be read is reported by what reads it next.
+    return false
+  }
+}
+
+const QUIET_MS = 3000
+const EVERY_MS = 30_000
+let isAnnounced = false
+
+/** The first run can take minutes in which Lake prints nothing here. Says so once it takes long, until the result is called. */
+function reportFirstRun(): () => void {
+  const started = performance.now()
+  const tell = () => {
+    const seconds = Math.round((performance.now() - started) / 1000)
+    process.stderr.write(isAnnounced ? `still working, ${seconds} s\n` : `${FIRST_RUN}\n`)
+    isAnnounced = true
+  }
+  let every: NodeJS.Timeout | undefined
+  const first = setTimeout(() => {
+    tell()
+    every = setInterval(tell, EVERY_MS)
+  }, QUIET_MS)
+  return () => {
+    clearTimeout(first)
+    clearInterval(every)
+  }
+}
+
+const FIRST_RUN = `The first run downloads Lean, about 3 GB on disk, when it is not there, and builds Zodac's Lean code. This can take several minutes.`

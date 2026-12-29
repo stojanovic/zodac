@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { rolldown } from 'rolldown'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { LIBRARY_ROOTS, PACKAGES } from '../packages/cli/src/sources.ts'
-import { leanChanges, pack, parseOptions, releaseProblem } from './pack.mjs'
+import { leanChanges, pack, parseOptions, publishCommands, releaseProblem } from './pack.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const LEAN_URL = 'https://example.com/invented.git'
@@ -86,6 +86,12 @@ test('the three packages have one version, and only a release can be published',
     expect(manifest.publishConfig).toEqual({ access: 'public' })
   }
 }, 120_000)
+
+test('the commands to publish start with the library, and name files from the root of the repository', () => {
+  const paths = ['cli', 'stdlib', 'lint'].map((name) => join(root, `dist/packages/${name}.tgz`))
+  const [stdlib, cli, lint] = ['stdlib', 'cli', 'lint'].map((name) => `  npm publish ./dist/packages/${name}.tgz`)
+  expect(publishCommands(paths)).toBe([stdlib, cli, lint].join('\n'))
+})
 
 test('a release needs a commit without changes that is on origin/main', async () => {
   const dir = join(temporary, 'repository')

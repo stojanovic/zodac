@@ -221,7 +221,7 @@ test('without a release nothing runs', async () => {
   await expect(checkInstall(lean)).resolves.toBeUndefined()
   await expect(checkInstall(join(lean, 'missing'))).resolves.toBeUndefined()
   installed.release = release
-  await expect(checkInstall(lean)).rejects.toThrow('spawn lake ENOENT')
+  await expect(checkInstall(lean)).rejects.toThrow('Lean is not installed')
 })
 
 async function runMain(args: readonly string[]) {

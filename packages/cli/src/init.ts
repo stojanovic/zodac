@@ -28,10 +28,12 @@ const ignored = (lean: string): readonly string[] => ['node_modules/', ...IGNORE
 
 const NEXT_STEPS = `
 Next:
-  1. Run these in order:
-       zodac compile --config zodac.config.json
-       zodac verify --config zodac.config.json
-       zodac drt --config zodac.config.json
+  1. Run these in order. With pnpm, write 'pnpm zodac' in place of 'npm run zodac --'.
+       npm run zodac -- compile --config zodac.config.json
+       npm run zodac -- verify --config zodac.config.json
+       npm run zodac -- drt --config zodac.config.json
+     They need Lean: https://lean-lang.org/install/. The first run can take several minutes.
+     npm needs the script "zodac": "zodac" in package.json: npm pkg set scripts.zodac=zodac
   2. Add a line to CLAUDE.md or AGENTS.md that names ZODAC.md, so that agents read it.
   3. A person, not an agent, adds the guard to .claude/settings.json as ZODAC.md shows.
 `

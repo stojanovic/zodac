@@ -6,6 +6,12 @@ The first run takes a while, because it downloads Lean, about 3 GB on disk. Then
 
 ## 1. Install
 
+If your terminal does not know the command `elan`, install it first, and open a new terminal. elan is Lean's version manager: on the first run, it downloads the version of Lean that Zodac needs. On Windows, or to use a package manager, see [Lean's own page](https://lean-lang.org/install/):
+
+```sh
+curl -sSf https://elan.lean-lang.org/elan-init.sh | sh
+```
+
 In your project:
 
 ```sh

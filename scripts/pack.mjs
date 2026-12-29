@@ -2,7 +2,7 @@
 // Builds @zodacjs/cli, @zodacjs/stdlib and @zodacjs/lint into .tgz files a project can install. It publishes nothing.
 import { execFileSync } from 'node:child_process'
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { rolldown } from 'rolldown'
@@ -141,8 +141,8 @@ export function releaseProblem(root) {
   return pushed === '' ? 'The commit is not on origin/main. Push it first.' : undefined
 }
 
-/** The library first, as the CLI needs it. */
-const publishCommands = ([cli, stdlib, lint]) => [stdlib, cli, lint].map((path) => `  npm publish ${path}`).join('\n')
+/** The library first, as the CLI needs it. From the repository's root, so that they also work outside a container that built them. */
+export const publishCommands = ([cli, stdlib, lint]) => [stdlib, cli, lint].map((path) => `  npm publish ./${relative(ROOT, path)}`).join('\n')
 
 /** The Lean files a release describes that differ from the commit it pins, one per line. */
 export function leanChanges(root, leanRev) {
@@ -183,7 +183,7 @@ async function main(argv) {
   }
   const paths = await pack(options)
   for (const path of paths) console.log(path)
-  if (options.release) console.log(`\nNothing is published yet. To publish, run:\n\n${publishCommands(paths)}`)
+  if (options.release) console.log(`\nNothing is published yet. To publish, run this in the root of the repository:\n\n${publishCommands(paths)}`)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main(process.argv.slice(2))

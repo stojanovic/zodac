@@ -11,6 +11,9 @@ You write the most important part of your business logic in `*.theorem.ts` files
 You need Node 22.18 or newer, git, and Lean through [elan](https://lean-lang.org/install/).
 
 ```sh
+# elan, Lean's version manager, if you don't have it. Then open a new terminal
+curl -sSf https://elan.lean-lang.org/elan-init.sh | sh
+
 npm install @zodacjs/stdlib
 npm install --save-dev @zodacjs/cli @zodacjs/lint
 npm pkg set scripts.zodac=zodac

@@ -120,7 +120,7 @@ test('an empty directory gets every file', async () => {
   })
   expect(output.startsWith(WRITTEN.map((path) => `wrote ${path}\n`).join(''))).toBe(true)
   expect(output).not.toContain('[[require]]')
-  for (const command of ['compile', 'verify', 'drt']) expect(output).toContain(`zodac ${command} --config zodac.config.json\n`)
+  for (const command of ['compile', 'verify', 'drt']) expect(output).toContain(`npm run zodac -- ${command} --config zodac.config.json\n`)
   for (const name of ['CLAUDE.md', 'AGENTS.md', '.claude/settings.json']) expect(output).toContain(name)
 })
 

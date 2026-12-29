@@ -75,13 +75,16 @@ You don't have to know Lean, and you don't have to move the rest of your code.
 **Ready for a proof?** You need Node 22.18 or newer, git and [Lean](https://lean-lang.org/install/).
 
 ```sh
+# elan, Lean's version manager, if you don't have it. Then open a new terminal
+curl -sSf https://elan.lean-lang.org/elan-init.sh | sh
+
 npm install @zodacjs/stdlib
 npm install --save-dev @zodacjs/cli @zodacjs/lint
 npm pkg set scripts.zodac=zodac
 npm run zodac -- init
 ```
 
-[Getting started](docs/getting-started.md) takes you from there to your first signed rule. The first run downloads Lean and builds Zodac from source, so get a coffee:
+[Getting started](docs/getting-started.md) takes you from there to your first signed rule. On the first run, elan downloads the version of Lean that Zodac needs, and Zodac is built from source, so get a coffee:
 
 | What | Size |
 | --- | --- |

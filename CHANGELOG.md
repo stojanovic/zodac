@@ -2,6 +2,12 @@
 
 `@zodacjs/cli`, `@zodacjs/stdlib` and `@zodacjs/lint` are released together, with one version. [Upgrade](docs/installing.md#upgrade) all three in one change.
 
+## 1.0.1
+
+- Without Lean, `zodac` says how to install it, in place of `spawn lake ENOENT`.
+- The first run says that it downloads Lean and builds Zodac, and that it is still working.
+- `zodac init` prints the next commands so that they work as they are.
+
 ## 1.0.0
 
 The first release.

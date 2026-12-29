@@ -1,6 +1,6 @@
 {
   "name": "@zodacjs/stdlib",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "The small library Zodac's theorem files import: results, branded types, lists, maps and a proven calendar.",
   "license": "MIT",
